@@ -7,13 +7,13 @@ import type { MockUserSession } from "@/mocks";
 export interface AuthContextType {
   user: MockUserSession | null;
   isLoading: boolean;
-  login: (nomorInduk: string, roleHint?: "warga" | "pustakawan" | "admin") => Promise<boolean>;
+  login: (nomorInduk: string, roleHint?: "warga" | "admin" | "admin_master") => Promise<boolean>;
   logout: () => void;
 }
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
 
-// 3 Akun Persona Resmi BILIK
+// 3 Akun Persona Resmi BILIK: Warga, Admin, dan Admin Master
 export const PRESET_ACCOUNTS: Record<string, MockUserSession> = {
   warga: {
     id: "usr-warga-1",
@@ -38,11 +38,11 @@ export const PRESET_ACCOUNTS: Record<string, MockUserSession> = {
       sisa_waktu_teks: "16 jam tersisa",
     },
   },
-  pustakawan: {
-    id: "usr-pustakawan-1",
+  admin: {
+    id: "usr-admin-1",
     nama: "Ibu Nurul Hidayah",
-    identitas: "PUST-001",
-    peran: "pustakawan",
+    identitas: "ADMIN-002",
+    peran: "admin",
     kelas_atau_unit: "Kepala Perpustakaan",
     denda_aktif: 0,
     is_blocked: false,
@@ -50,11 +50,11 @@ export const PRESET_ACCOUNTS: Record<string, MockUserSession> = {
     foto_url: "/images/avatars/user-2.png",
     reservasi_aktif: null,
   },
-  admin: {
-    id: "usr-admin",
+  admin_master: {
+    id: "usr-admin-master",
     nama: "Pak Ridwan Santoso",
     identitas: "ADMIN-001",
-    peran: "admin",
+    peran: "admin_master",
     kelas_atau_unit: "Kepala Lab & IT TEFA",
     denda_aktif: 0,
     is_blocked: false,
@@ -106,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (
     nomorInduk: string,
-    roleHint?: "warga" | "pustakawan" | "admin"
+    roleHint?: "warga" | "admin" | "admin_master"
   ): Promise<boolean> => {
     let matchedUser: MockUserSession | null = null;
 

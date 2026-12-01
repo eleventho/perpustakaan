@@ -182,7 +182,7 @@ export function BannerCarousel() {
         <div className="flex flex-col gap-3.5 lg:col-span-3">
           {/* Banner 1: Pekan Literasi / Koleksi Teknologi (Full Graphic Banner) */}
           <Link
-            href="/katalog?kategori=Teknologi"
+            href="/pencarian?kategori=Teknologi"
             className="group relative flex h-[155px] w-full overflow-hidden rounded-[14px] border border-border bg-card shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label="Pekan Literasi - Jelajahi Koleksi Teknologi"
           >
@@ -203,7 +203,7 @@ export function BannerCarousel() {
 
           {/* Banner 2: Pilihan Literasi (Background Gambar Penuh Tanpa Blur & Tanpa Sampul Buku) */}
           <Link
-            href="/katalog?kategori=Sastra"
+            href="/pencarian?kategori=Sastra"
             className="group relative flex h-[155px] w-full overflow-hidden rounded-[14px] border border-border shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label="Pilihan Literasi - Buku Inspiratif untuk Masa Depan"
           >

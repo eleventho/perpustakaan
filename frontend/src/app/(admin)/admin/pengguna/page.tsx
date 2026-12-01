@@ -1,11 +1,7 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import Link from "next/link";
-import { UtilityBar } from "@/components/layout/utility-bar";
-import { Header } from "@/components/layout/header";
-import { Footer } from "@/components/layout/footer";
-import { MobileNav } from "@/components/layout/mobile-nav";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +28,7 @@ import {
 } from "lucide-react";
 
 interface AdminUserItem extends MockMemberPersona {
-  peran: "warga" | "pustakawan" | "admin";
+  peran: "warga" | "admin" | "admin_master";
   is_blocked: boolean;
 }
 
@@ -43,16 +39,16 @@ const INITIAL_ADMIN_USERS: AdminUserItem[] = [
     is_blocked: false,
   })),
   {
-    id: "usr-pust-01",
+    id: "usr-admin-02",
     nama: "Ibu Nurul Hidayah, S.I.Pust",
-    identitas: "PUST-001",
+    identitas: "ADMIN-002",
     kelas_atau_unit: "Unit Perpustakaan",
     status_kelayakan: "memenuhi_syarat",
     denda: 0,
     pinjaman_aktif_count: 0,
     booking_aktif: null,
-    foto_url: "/images/avatars/.png",
-    peran: "pustakawan",
+    foto_url: "/images/avatars/user-2.png",
+    peran: "admin",
     is_blocked: false,
   },
   {
@@ -64,8 +60,8 @@ const INITIAL_ADMIN_USERS: AdminUserItem[] = [
     denda: 0,
     pinjaman_aktif_count: 0,
     booking_aktif: null,
-    foto_url: "/images/avatars/.png",
-    peran: "admin",
+    foto_url: "/images/avatars/user-default.png",
+    peran: "admin_master",
     is_blocked: false,
   },
 ];
@@ -73,14 +69,14 @@ const INITIAL_ADMIN_USERS: AdminUserItem[] = [
 export default function ManajemenPenggunaPage() {
   const [users, setUsers] = React.useState<AdminUserItem[]>(INITIAL_ADMIN_USERS);
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [roleFilter, setRoleFilter] = React.useState<"semua" | "warga" | "pustakawan" | "admin">("semua");
+  const [roleFilter, setRoleFilter] = React.useState<"semua" | "warga" | "admin" | "admin_master">("semua");
   const [notification, setNotification] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Dialog Tambah Pengguna
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [newNama, setNewNama] = React.useState("");
   const [newIdentitas, setNewIdentitas] = React.useState("");
-  const [newPeran, setNewPeran] = React.useState<"warga" | "pustakawan" | "admin">("warga");
+  const [newPeran, setNewPeran] = React.useState<"warga" | "admin" | "admin_master">("warga");
   const [newKelas, setNewKelas] = React.useState("X SIJA 1");
 
   // Filtered Users
@@ -148,24 +144,17 @@ export default function ManajemenPenggunaPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <UtilityBar />
-      <Header />
-
-      <main className="flex-1 py-6 sm:py-8">
-        <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6">
-          {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Link href="/" className="hover:text-foreground transition-colors">
-              Beranda
-            </Link>
-            <span>/</span>
-            <Link href="/admin" className="hover:text-foreground transition-colors">
-              Dashboard Admin
-            </Link>
-            <span>/</span>
-            <span className="text-foreground font-medium">Manajemen Pengguna</span>
-          </nav>
+    <div className="space-y-6">
+      {/* Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Link href="/admin" className="hover:text-foreground transition-colors">
+          Beranda Admin
+        </Link>
+        <span>/</span>
+        <span className="text-muted-foreground">Pengelolaan</span>
+        <span>/</span>
+        <span className="text-foreground font-medium">Data Warga</span>
+      </nav>
 
           {/* Heading */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
@@ -175,7 +164,7 @@ export default function ManajemenPenggunaPage() {
                 <span>Manajemen Pengguna &amp; Akses Sirkulasi</span>
               </h1>
               <p className="text-sm text-muted-foreground mt-1">
-                Kelola identitas warga siswa, pustakawan, dan administrator. Reset kata sandi default dan kontrol hak peminjaman.
+                Kelola identitas warga siswa dan administrator. Reset kata sandi default dan kontrol hak peminjaman.
               </p>
             </div>
 
@@ -237,11 +226,11 @@ export default function ManajemenPenggunaPage() {
               </Button>
               <Button
                 size="sm"
-                variant={roleFilter === "pustakawan" ? "default" : "outline"}
-                onClick={() => setRoleFilter("pustakawan")}
+                variant={roleFilter === "admin_master" ? "default" : "outline"}
+                onClick={() => setRoleFilter("admin_master")}
                 className="text-xs h-8"
               >
-                Pustakawan
+                Admin Master
               </Button>
               <Button
                 size="sm"
@@ -303,7 +292,7 @@ export default function ManajemenPenggunaPage() {
                         className={`text-[10px] uppercase font-semibold ${
                           item.peran === "admin"
                             ? "bg-purple-500/10 text-purple-600 border-purple-500/30"
-                            : item.peran === "pustakawan"
+                            : item.peran === "admin_master"
                             ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
                             : "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
                         }`}
@@ -379,8 +368,6 @@ export default function ManajemenPenggunaPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      </main>
 
       {/* DIALOG TAMBAH PENGGUNA */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
@@ -388,7 +375,7 @@ export default function ManajemenPenggunaPage() {
           <DialogHeader>
             <DialogTitle>Pendaftaran Akun Pengguna Baru</DialogTitle>
             <DialogDescription>
-              Buat akun warga siswa, pustakawan, atau staf. Kata sandi otomatis disetel ke default:{" "}
+              Buat akun warga siswa, admin, atau staf. Kata sandi otomatis disetel ke default:{" "}
               <strong>Bilik2026!</strong>.
             </DialogDescription>
           </DialogHeader>
@@ -425,12 +412,12 @@ export default function ManajemenPenggunaPage() {
                 <label className="text-xs font-semibold text-foreground">Peran / Role</label>
                 <select
                   value={newPeran}
-                  onChange={(e) => setNewPeran(e.target.value as "warga" | "pustakawan" | "admin")}
+                  onChange={(e) => setNewPeran(e.target.value as "warga" | "admin" | "admin_master")}
                   className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="warga">Warga Siswa</option>
-                  <option value="pustakawan">Pustakawan</option>
-                  <option value="admin">Administrator</option>
+                  <option value="admin">Admin Perpustakaan</option>
+                  <option value="admin_master">Admin Master</option>
                 </select>
               </div>
 
@@ -458,9 +445,6 @@ export default function ManajemenPenggunaPage() {
           </form>
         </DialogContent>
       </Dialog>
-
-      <Footer />
-      <MobileNav />
     </div>
   );
 }

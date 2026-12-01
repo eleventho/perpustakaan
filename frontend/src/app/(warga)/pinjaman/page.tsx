@@ -160,8 +160,8 @@ export default function PinjamanPage() {
                     Saat ini Anda tidak sedang meminjam buku. Anda memiliki kuota untuk meminjam 1 buku di perpustakaan.
                   </p>
                   <Button asChild className="mt-5 text-xs font-semibold gap-1.5 bg-primary hover:bg-primary-hover text-white rounded-[8px]">
-                    <Link href="/katalog">
-                      <span>Jelajahi Katalog Buku</span>
+                    <Link href="/pencarian">
+                      <span>Jelajahi Pencarian Buku</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </Button>

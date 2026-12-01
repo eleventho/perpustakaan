@@ -3,10 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { UtilityBar } from "@/components/layout/utility-bar";
-import { Header } from "@/components/layout/header";
-import { Footer } from "@/components/layout/footer";
-import { MobileNav } from "@/components/layout/mobile-nav";
 import { BookCover } from "@/components/media/book-cover";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { Badge } from "@/components/ui/badge";
@@ -332,43 +328,36 @@ function MejaSirkulasiContent() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <UtilityBar />
-      <Header />
+    <div className="space-y-6">
+      {/* Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Link href="/admin" className="hover:text-foreground transition-colors">
+          Beranda Admin
+        </Link>
+        <span>/</span>
+        <span className="text-muted-foreground">Sirkulasi</span>
+        <span>/</span>
+        <span className="text-foreground font-medium">Meja Sirkulasi</span>
+      </nav>
 
-      <main className="flex-1 py-6 sm:py-8">
-        <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6">
-          {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Link href="/" className="hover:text-foreground transition-colors">
-              Beranda
-            </Link>
-            <span>/</span>
-            <Link href="/pustakawan" className="hover:text-foreground transition-colors">
-              Meja Pustakawan
-            </Link>
-            <span>/</span>
-            <span className="text-foreground font-medium">Sirkulasi & Peminjaman Eksemplar</span>
-          </nav>
+      {/* Heading */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+            <ScanLine className="h-7 w-7 text-primary" />
+            <span>Meja Sirkulasi</span>
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Layanan sirkulasi terpadu: Identifikasi warga via kartu/pencarian, scan barcode eksemplar fisik, dan integrasi peminjaman online & offline.
+          </p>
+        </div>
 
-          {/* Heading */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-                <ScanLine className="h-7 w-7 text-primary" />
-                <span>Meja Sirkulasi Pustakawan</span>
-              </h1>
-              <p className="text-sm text-muted-foreground mt-1">
-                Layanan sirkulasi terpadu: Identifikasi warga via kartu/pencarian, scan barcode eksemplar fisik, dan integrasi peminjaman online & offline.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs py-1 px-3">
-                Sistem Barcode Online
-              </Badge>
-            </div>
-          </div>
+        <div className="flex items-center gap-2">
+          <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs py-1 px-3">
+            Sistem Barcode Online
+          </Badge>
+        </div>
+      </div>
 
           {/* Notifikasi Alert Global */}
           {notification && (
@@ -1069,18 +1058,13 @@ function MejaSirkulasiContent() {
               </div>
             </TabsContent>
           </Tabs>
-        </div>
-      </main>
-
-      <Footer />
-      <MobileNav />
     </div>
   );
 }
 
 export default function MejaSirkulasiPage() {
   return (
-    <React.Suspense fallback={<div className="min-h-screen bg-background" />}>
+    <React.Suspense fallback={<div className="p-8 text-center text-xs text-muted-foreground">Memuat Meja Sirkulasi...</div>}>
       <MejaSirkulasiContent />
     </React.Suspense>
   );

@@ -249,12 +249,12 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               Beranda
             </Link>
             <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
-            <Link href="/katalog" className="hover:text-primary transition-colors font-medium">
-              Katalog Buku
+            <Link href="/pencarian" className="hover:text-primary transition-colors font-medium">
+              Pencarian Buku
             </Link>
             <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
             <Link
-              href={`/katalog?kategori=${encodeURIComponent(book.kategori_nama)}`}
+              href={`/pencarian?kategori=${encodeURIComponent(book.kategori_nama)}`}
               className="hover:text-primary transition-colors font-medium"
             >
               {book.kategori_nama}
@@ -970,10 +970,10 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               </div>
 
               <Link
-                href={`/katalog?kategori=${encodeURIComponent(book.kategori_nama)}`}
+                href={`/pencarian?kategori=${encodeURIComponent(book.kategori_nama)}`}
                 className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
               >
-                <span>Lihat Katalog</span>
+                <span>Lihat Pencarian</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>

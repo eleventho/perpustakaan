@@ -67,10 +67,10 @@ export function TabBukuFavorit({ initialBooks }: TabBukuFavoritProps) {
             <Heart className="h-10 w-10 text-border mx-auto" />
             <p className="text-sm text-muted-foreground">Belum ada buku yang disimpan ke favorit.</p>
             <Link
-              href="/katalog"
+              href="/pencarian"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-heading transition-colors mt-2"
             >
-              <span>Jelajahi Katalog</span>
+              <span>Jelajahi Pencarian</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
           </div>

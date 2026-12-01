@@ -91,36 +91,36 @@ export function Header() {
         selectedCategory !== "Semua Kategori"
           ? `&kategori=${encodeURIComponent(selectedCategory)}`
           : "";
-      router.push(`/katalog?q=${encodeURIComponent(searchQuery.trim())}${catParam}`);
+      router.push(`/pencarian?q=${encodeURIComponent(searchQuery.trim())}${catParam}`);
     } else if (selectedCategory !== "Semua Kategori") {
-      router.push(`/katalog?kategori=${encodeURIComponent(selectedCategory)}`);
+      router.push(`/pencarian?kategori=${encodeURIComponent(selectedCategory)}`);
     } else {
-      router.push("/katalog");
+      router.push("/pencarian");
     }
   };
 
   const handleSelectKeyword = (term: string) => {
     setSearchQuery(term);
     setIsSuggestionsOpen(false);
-    router.push(`/katalog?q=${encodeURIComponent(term)}`);
+    router.push(`/pencarian?q=${encodeURIComponent(term)}`);
   };
 
   const handleSelectAuthor = (authorName: string) => {
     setSearchQuery(authorName);
     setIsSuggestionsOpen(false);
-    router.push(`/katalog?q=${encodeURIComponent(authorName)}&penulis=${encodeURIComponent(authorName)}`);
+    router.push(`/pencarian?q=${encodeURIComponent(authorName)}&penulis=${encodeURIComponent(authorName)}`);
   };
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-white">
       {/* Container Lebar 1280px */}
       <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)]">
-        {/* Baris Utama Header: Logo, Search + Popular Chips Terpadu, Masuk/Profil */}
-        <div className="flex items-center justify-between gap-4 sm:gap-8 py-3.5 sm:py-4">
+        {/* Baris Utama Header: Logo, Search + Rekomendasi Teks Terpadu, Masuk/Profil */}
+        <div className="flex items-start justify-between gap-4 sm:gap-8 py-3.5 sm:py-4">
           {/* Sisi Kiri: Logo + BILIK */}
           <Link
             href="/"
-            className="flex items-center gap-3 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md py-1"
+            className="flex h-[44px] items-center gap-3 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md"
           >
             <div className="relative h-11 w-11 overflow-hidden rounded-md flex items-center justify-center shrink-0">
               <Image
@@ -261,37 +261,43 @@ export function Header() {
               </div>
             )}
 
-            {/* Popular Search Chips (Tepat di bawah search bar, sejajar sisi kiri search bar) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {MOCK_POPULAR_SEARCHES.slice(0, 5).map((term) => (
-                <button
-                  key={term}
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery(term);
-                    router.push(`/katalog?q=${encodeURIComponent(term)}`);
-                  }}
-                  className="rounded-full bg-primary-soft border border-sky-blue px-3 py-0.5 text-[12px] font-medium text-primary-soft-foreground hover:bg-pale-blue hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary shrink-0"
-                >
-                  {term}
-                </button>
+            {/* Rekomendasi Pencarian Teks Minimalis (Dipisah | di bawah search bar) */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-1 pt-0.5">
+              {MOCK_POPULAR_SEARCHES.slice(0, 5).map((term, index) => (
+                <React.Fragment key={term}>
+                  {index > 0 && (
+                    <span aria-hidden="true" className="text-muted-foreground/40 text-xs select-none shrink-0">
+                      |
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery(term);
+                      router.push(`/pencarian?q=${encodeURIComponent(term)}`);
+                    }}
+                    className="text-[11.5px] font-normal text-muted-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:underline shrink-0 cursor-pointer"
+                  >
+                    {term}
+                  </button>
+                </React.Fragment>
               ))}
             </div>
           </div>
 
           {/* Sisi Kanan: Masuk / Akun Pengguna */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex h-[44px] items-center gap-2 sm:gap-3 shrink-0">
             {!isLoading && user ? (
-              // Status: SUDAH LOGIN (Reservasi Popover + User Nav)
+              // Status: SUDAH LOGIN (Notifikasi Popover + User Nav)
               <>
                 <ReservationPopover userReservation={user.reservasi_aktif} />
                 <UserNav user={user} />
               </>
             ) : (
-              // Status: BELUM LOGIN (Tombol Masuk Biru Royal Sesuai Screenshot)
+              // Status: BELUM LOGIN (Tombol Masuk Biru Royal)
               <Button
                 asChild
-                className="h-[40px] px-5 gap-2"
+                className="h-[44px] px-5 gap-2"
               >
                 <Link href="/masuk">
                   <User className="h-4 w-4" />
@@ -326,7 +332,7 @@ export function Header() {
               type="button"
               onClick={() => {
                 setSearchQuery(term);
-                router.push(`/katalog?q=${encodeURIComponent(term)}`);
+                router.push(`/pencarian?q=${encodeURIComponent(term)}`);
               }}
               className="rounded-full bg-primary-soft border border-sky-blue px-3 py-0.5 text-[11px] font-medium text-primary-soft-foreground hover:bg-pale-blue hover:text-primary transition-colors focus-visible:outline-none shrink-0"
             >

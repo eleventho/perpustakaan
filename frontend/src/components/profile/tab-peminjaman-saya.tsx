@@ -26,9 +26,11 @@ export function TabPeminjamanSaya({
 }: TabPeminjamanSayaProps) {
   const [subTab, setSubTab] = React.useState<"aktif" | "riwayat" | "pengajuan">("aktif");
 
-  // Loans & queues state
+  // Loans & ajuan peminjaman state (hanya jenis "booking", antrean ada di TabAntreanBuku)
   const [loans, setLoans] = React.useState<MockLoanItem[]>(initialLoans);
-  const [queues, setQueues] = React.useState<MockQueueItem[]>(initialQueues);
+  const [ajuanList, setAjuanList] = React.useState<MockQueueItem[]>(() =>
+    initialQueues.filter((q) => q.jenis === "booking")
+  );
 
   // Perpanjangan Modal State & Native Dialog Ref
   const [extendTarget, setExtendTarget] = React.useState<MockLoanItem | null>(null);
@@ -36,9 +38,9 @@ export function TabPeminjamanSaya({
   const extendDialogRef = React.useRef<HTMLDialogElement | null>(null);
   const lastExtendTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
-  // Pembatalan Booking State & Native Dialog Ref
-  const [cancelBookingTarget, setCancelBookingTarget] = React.useState<MockQueueItem | null>(null);
-  const cancelBookingDialogRef = React.useRef<HTMLDialogElement | null>(null);
+  // Pembatalan Ajuan Peminjaman State & Native Dialog Ref
+  const [cancelAjuanTarget, setCancelAjuanTarget] = React.useState<MockQueueItem | null>(null);
+  const cancelAjuanDialogRef = React.useRef<HTMLDialogElement | null>(null);
   const lastCancelTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
   // Toast State with Timer Cleanup
@@ -91,11 +93,11 @@ export function TabPeminjamanSaya({
       prev.map((l) =>
         l.id === extendTarget.id
           ? {
-              ...l,
-              status: "perpanjangan_diajukan",
-              bisa_diperpanjang: false,
-              alasan_perpanjangan: extendReason,
-            }
+            ...l,
+            status: "perpanjangan_diajukan",
+            bisa_diperpanjang: false,
+            alasan_perpanjangan: extendReason,
+          }
           : l
       )
     );
@@ -104,25 +106,25 @@ export function TabPeminjamanSaya({
     showToast("Permohonan perpanjangan 7 hari berhasil diajukan ke pustakawan.");
   };
 
-  // Buka dialog pembatalan booking
-  const openCancelBookingDialog = (item: MockQueueItem, e: React.MouseEvent<HTMLButtonElement>) => {
+  // Buka dialog pembatalan ajuan peminjaman
+  const openCancelAjuanDialog = (item: MockQueueItem, e: React.MouseEvent<HTMLButtonElement>) => {
     lastCancelTriggerRef.current = e.currentTarget;
-    setCancelBookingTarget(item);
-    cancelBookingDialogRef.current?.showModal();
+    setCancelAjuanTarget(item);
+    cancelAjuanDialogRef.current?.showModal();
   };
 
-  const closeCancelBookingDialog = () => {
-    cancelBookingDialogRef.current?.close();
-    setCancelBookingTarget(null);
+  const closeCancelAjuanDialog = () => {
+    cancelAjuanDialogRef.current?.close();
+    setCancelAjuanTarget(null);
     lastCancelTriggerRef.current?.focus();
   };
 
-  // Submit batal booking
-  const handleConfirmCancelBooking = () => {
-    if (!cancelBookingTarget) return;
+  // Submit batal ajuan peminjaman
+  const handleConfirmCancelAjuan = () => {
+    if (!cancelAjuanTarget) return;
 
-    setQueues((prev) => prev.filter((q) => q.id !== cancelBookingTarget.id));
-    closeCancelBookingDialog();
+    setAjuanList((prev) => prev.filter((q) => q.id !== cancelAjuanTarget.id));
+    closeCancelAjuanDialog();
     showToast("Pengajuan peminjaman berhasil dibatalkan.");
   };
 
@@ -212,7 +214,7 @@ export function TabPeminjamanSaya({
           >
             <span>Pengajuan Peminjaman</span>
             <span className="px-1.5 py-0.5 rounded-full text-xs font-bold bg-warning-bg text-warning-fg">
-              {queues.length}
+              {ajuanList.length}
             </span>
           </button>
         </div>
@@ -361,16 +363,16 @@ export function TabPeminjamanSaya({
           </div>
         )}
 
-        {/* Tab 3: Booking */}
+        {/* Tab 3: Pengajuan Peminjaman */}
         {subTab === "pengajuan" && (
           <div className="p-6 sm:p-8 space-y-4">
-            {queues.length === 0 ? (
+            {ajuanList.length === 0 ? (
               <div className="py-12 text-center text-xs text-muted-foreground">
                 Tidak ada pengajuan peminjaman aktif saat ini.
               </div>
             ) : (
               <div className="space-y-4">
-                {queues.map((item) => (
+                {ajuanList.map((item) => (
                   <div
                     key={item.id}
                     className="rounded-xl border border-border bg-background/50 p-4 sm:p-5 flex flex-col md:flex-row gap-5 items-start md:items-center justify-between"
@@ -387,7 +389,7 @@ export function TabPeminjamanSaya({
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-semibold text-warning-fg uppercase tracking-wider bg-warning-bg border border-amber-300 px-2 py-0.5 rounded">
-                            {item.jenis === "booking" ? "Pengajuan 24 Jam" : "Antrean"}
+                            Pengajuan 24 Jam
                           </span>
                           <span className="text-xs font-mono font-bold text-heading">
                             {item.kode_booking}
@@ -415,7 +417,7 @@ export function TabPeminjamanSaya({
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={(e) => openCancelBookingDialog(item, e)}
+                        onClick={(e) => openCancelAjuanDialog(item, e)}
                         className="text-xs text-destructive border-destructive/30 hover:bg-danger-bg min-h-[38px]"
                       >
                         Batalkan Pengajuan
@@ -497,11 +499,11 @@ export function TabPeminjamanSaya({
         </div>
       </dialog>
 
-      {/* Native HTML Dialog: Konfirmasi Batal Booking */}
+      {/* Native HTML Dialog: Konfirmasi Batal Ajuan Peminjaman */}
       <dialog
-        ref={cancelBookingDialogRef}
-        onClick={(e) => handleDialogBackdropClick(e, cancelBookingDialogRef.current, closeCancelBookingDialog)}
-        onClose={closeCancelBookingDialog}
+        ref={cancelAjuanDialogRef}
+        onClick={(e) => handleDialogBackdropClick(e, cancelAjuanDialogRef.current, closeCancelAjuanDialog)}
+        onClose={closeCancelAjuanDialog}
         aria-labelledby="cancel-modal-title"
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-sm w-[calc(100%-2rem)]"
       >
@@ -520,7 +522,7 @@ export function TabPeminjamanSaya({
               type="button"
               variant="outline"
               size="sm"
-              onClick={closeCancelBookingDialog}
+              onClick={closeCancelAjuanDialog}
               className="text-xs text-muted-foreground border-border min-h-[38px]"
             >
               Kembali
@@ -528,7 +530,7 @@ export function TabPeminjamanSaya({
             <Button
               type="button"
               size="sm"
-              onClick={handleConfirmCancelBooking}
+              onClick={handleConfirmCancelAjuan}
               className="bg-destructive hover:bg-destructive/90 text-destructive-foreground text-xs font-semibold min-h-[38px]"
             >
               Ya, Batalkan

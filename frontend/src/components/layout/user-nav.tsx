@@ -77,9 +77,9 @@ export function UserNav({ user }: UserNavProps) {
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href="/antrean" className="flex items-center gap-2 w-full cursor-pointer">
+            <Link href="/profil?tab=antrean" className="flex items-center gap-2 w-full cursor-pointer">
               <Clock className="h-4 w-4 text-muted-foreground" />
-              <span>Antrean &amp; Pengajuan Peminjaman</span>
+              <span>Antrean Buku</span>
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
@@ -104,35 +104,20 @@ export function UserNav({ user }: UserNavProps) {
           </DropdownMenuItem>
         </DropdownMenuGroup>
 
-        {/* Menu Khusus Staf Pustakawan & Admin */}
-        {(user.peran === "pustakawan" || user.peran === "admin") && (
+        {/* Menu Khusus Pengelola Mode Admin (Admin & Admin Master) */}
+        {(user.peran === "admin" || user.peran === "admin_master") && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link
-                href="/pustakawan/sirkulasi"
-                className="flex items-center gap-2 w-full text-primary font-semibold cursor-pointer bg-primary-soft/50"
+                href="/admin"
+                className="flex items-center gap-2 w-full text-primary font-bold cursor-pointer bg-primary-soft/50 hover:bg-primary-soft"
               >
                 <ShieldCheck className="h-4 w-4 text-primary" />
-                <span>Meja Pustakawan</span>
-              </Link>
-            </DropdownMenuItem>
-          </>
-        )}
-
-        {/* Menu Khusus Admin */}
-        {user.peran === "admin" && (
-          <>
-            <DropdownMenuItem asChild>
-              <Link href="/admin" className="flex items-center gap-2 w-full font-semibold text-primary cursor-pointer">
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                <span>Dashboard Admin</span>
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/admin/pengaturan" className="flex items-center gap-2 w-full cursor-pointer">
-                <Settings className="h-4 w-4 text-muted-foreground" />
-                <span>Pengaturan Sistem</span>
+                <span>Mode Admin</span>
+                <span className="ml-auto text-[10px] uppercase font-bold text-primary/80">
+                  {user.peran === "admin_master" ? "Master" : "Admin"}
+                </span>
               </Link>
             </DropdownMenuItem>
           </>

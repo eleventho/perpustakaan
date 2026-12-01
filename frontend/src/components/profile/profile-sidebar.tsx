@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   BookOpen,
   BookMarked,
+  Clock,
   Heart,
   User,
   Settings,
@@ -15,8 +16,9 @@ import {
 
 export type ProfileTab =
   | "dashboard"
-  | "riwayat"
   | "peminjaman"
+  | "antrean"
+  | "riwayat"
   | "favorit"
   | "data-pribadi"
   | "pengaturan"
@@ -56,8 +58,9 @@ export function ProfileSidebar({
     {
       title: "AKTIVITAS PERPUSTAKAAN",
       items: [
+        { id: "peminjaman", label: "Peminjaman Buku", icon: BookMarked },
+        { id: "antrean", label: "Antrean Buku", icon: Clock },
         { id: "riwayat", label: "Riwayat Membaca", icon: BookOpen },
-        { id: "peminjaman", label: "Peminjaman Saya", icon: BookMarked },
         { id: "favorit", label: "Buku Favorit", icon: Heart },
       ],
     },
@@ -70,13 +73,13 @@ export function ProfileSidebar({
     },
     ...(hasBlockingRecord || activeTab === "blokir"
       ? [
-          {
-            title: "LAINNYA",
-            items: [
-              { id: "blokir" as ProfileTab, label: "Daftar Blokir", icon: ShieldAlert },
-            ],
-          },
-        ]
+        {
+          title: "LAINNYA",
+          items: [
+            { id: "blokir" as ProfileTab, label: "Daftar Blokir", icon: ShieldAlert },
+          ],
+        },
+      ]
       : []),
   ];
 

@@ -14,8 +14,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Beranda", href: "/", icon: Home },
-  { label: "Katalog", href: "/katalog", icon: Compass },
-  { label: "Antrean", href: "/antrean", icon: Bookmark },
+  { label: "Pencarian", href: "/pencarian", icon: Compass },
+  { label: "Antrean", href: "/profil?tab=antrean", icon: Bookmark },
   { label: "Pinjaman", href: "/pinjaman", icon: Clock },
   { label: "Profil", href: "/profil", icon: User },
 ];

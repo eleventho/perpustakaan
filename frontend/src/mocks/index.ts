@@ -716,7 +716,7 @@ export interface MockUserSession {
   id: string;
   nama: string;
   identitas: string; // NISN / NIP
-  peran: "warga" | "pustakawan" | "admin";
+  peran: "warga" | "admin" | "admin_master";
   kelas_atau_unit: string;
   denda_aktif: number;
   is_blocked: boolean;

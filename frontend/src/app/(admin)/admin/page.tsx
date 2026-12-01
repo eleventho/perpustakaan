@@ -2,10 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { UtilityBar } from "@/components/layout/utility-bar";
-import { Header } from "@/components/layout/header";
-import { Footer } from "@/components/layout/footer";
-import { MobileNav } from "@/components/layout/mobile-nav";
 import { Badge } from "@/components/ui/badge";
 import {
   MOCK_AUDIT_LOGS,
@@ -35,20 +31,15 @@ export default function AdminDashboardPage() {
   const totalFines = MOCK_CIRCULATION_ITEMS.reduce((sum, item) => sum + item.denda, 0);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <UtilityBar />
-      <Header />
-
-      <main className="flex-1 py-6 sm:py-8">
-        <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6">
-          {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Link href="/" className="hover:text-foreground transition-colors">
-              Beranda
-            </Link>
-            <span>/</span>
-            <span className="text-foreground font-medium">Dashboard Administrator</span>
-          </nav>
+    <div className="space-y-6">
+      {/* Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Link href="/admin" className="hover:text-foreground transition-colors">
+          Beranda Admin
+        </Link>
+        <span>/</span>
+        <span className="text-foreground font-medium">Dashboard Administrator</span>
+      </nav>
 
           {/* Heading */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
@@ -175,7 +166,7 @@ export default function AdminDashboardPage() {
             </Link>
 
             <Link
-              href="/pustakawan/sirkulasi"
+              href="/admin/sirkulasi"
               className="group rounded-xl border border-border bg-card p-5 shadow-xs hover:border-blue-500/50 hover:bg-blue-500/5 transition-all space-y-3"
             >
               <div className="flex items-center justify-between">
@@ -283,11 +274,6 @@ export default function AdminDashboardPage() {
               </table>
             </div>
           </div>
-        </div>
-      </main>
-
-      <Footer />
-      <MobileNav />
     </div>
   );
 }

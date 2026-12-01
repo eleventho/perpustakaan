@@ -18,6 +18,7 @@ import {
   TabDataPribadi,
   TabRiwayatMembaca,
   TabPeminjamanSaya,
+  TabAntreanBuku,
   TabBukuFavorit,
   TabPengaturanAkun,
   TabDaftarBlokir,
@@ -27,8 +28,9 @@ import type { ProfileTab } from "@/components/profile";
 // Daftar tab yang valid sebagai guard untuk query parameter
 const VALID_TABS: ProfileTab[] = [
   "dashboard",
-  "riwayat",
   "peminjaman",
+  "antrean",
+  "riwayat",
   "favorit",
   "data-pribadi",
   "pengaturan",
@@ -38,8 +40,9 @@ const VALID_TABS: ProfileTab[] = [
 // Judul breadcrumb untuk setiap tab
 const TAB_LABELS: Record<ProfileTab, string> = {
   dashboard: "Dashboard",
+  peminjaman: "Peminjaman",
+  antrean: "Antrean Buku",
   riwayat: "Riwayat Membaca",
-  peminjaman: "Peminjaman Saya",
   favorit: "Buku Favorit",
   "data-pribadi": "Data Pribadi",
   pengaturan: "Pengaturan Akun",
@@ -151,14 +154,18 @@ export default function ProfilPage() {
                 />
               )}
 
-              {activeTab === "riwayat" && <TabRiwayatMembaca />}
-
               {activeTab === "peminjaman" && (
                 <TabPeminjamanSaya
                   initialLoans={MOCK_USER_LOANS}
                   initialQueues={MOCK_USER_QUEUES}
                 />
               )}
+
+              {activeTab === "antrean" && (
+                <TabAntreanBuku initialQueues={MOCK_USER_QUEUES} />
+              )}
+
+              {activeTab === "riwayat" && <TabRiwayatMembaca />}
 
               {activeTab === "favorit" && (
                 <TabBukuFavorit initialBooks={FAVORITE_BOOKS} />

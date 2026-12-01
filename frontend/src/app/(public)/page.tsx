@@ -40,14 +40,14 @@ export default function HomePage() {
           <BookRow
             title="Buku Terkini"
             books={newBooks.length > 0 ? newBooks : MOCK_BOOKS.slice(0, 5)}
-            viewAllHref="/katalog?filter=baru"
+            viewAllHref="/pencarian?filter=baru"
           />
 
           {/* Section 4: Section "Pilihan untuk Anda" */}
           <BookRow
             title="Pilihan untuk Anda"
             books={personalizedBooks.length > 0 ? personalizedBooks : MOCK_BOOKS.slice(0, 5)}
-            viewAllHref="/katalog?filter=pilihan"
+            viewAllHref="/pencarian?filter=pilihan"
           />
         </div>
       </main>

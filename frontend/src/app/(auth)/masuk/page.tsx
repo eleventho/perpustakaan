@@ -46,7 +46,7 @@ function LoginForm() {
     }
   };
 
-  const handleQuickDemoLogin = async (role: "warga" | "pustakawan" | "admin") => {
+  const handleQuickDemoLogin = async (role: "warga" | "admin" | "admin_master") => {
     setIsSubmitting(true);
     try {
       const ok = await login("", role);
@@ -188,10 +188,10 @@ function LoginForm() {
                   <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-transform group-hover:translate-x-0.5" />
                 </button>
 
-                {/* 2. Akun Pustakawan */}
+                {/* 2. Akun Admin Perpustakaan */}
                 <button
                   type="button"
-                  onClick={() => handleQuickDemoLogin("pustakawan")}
+                  onClick={() => handleQuickDemoLogin("admin")}
                   className="flex items-center justify-between p-3.5 rounded-xl border border-border bg-background hover:bg-emerald-50 hover:border-emerald-300 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-4px_rgba(16,185,129,0.15)] text-left group cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5">
@@ -200,20 +200,20 @@ function LoginForm() {
                     </div>
                     <div>
                       <p className="text-xs font-bold text-heading leading-tight">
-                        {PRESET_ACCOUNTS.pustakawan.nama}
+                        {PRESET_ACCOUNTS.admin.nama}
                       </p>
                       <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                        Peran: Staf Pustakawan (Meja Sirkulasi)
+                        Peran: Admin Perpustakaan (Operasional & Sirkulasi)
                       </p>
                     </div>
                   </div>
                   <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-emerald-700 transition-transform group-hover:translate-x-0.5" />
                 </button>
 
-                {/* 3. Akun Admin */}
+                {/* 3. Akun Admin Master */}
                 <button
                   type="button"
-                  onClick={() => handleQuickDemoLogin("admin")}
+                  onClick={() => handleQuickDemoLogin("admin_master")}
                   className="flex items-center justify-between p-3.5 rounded-xl border border-border bg-background hover:bg-amber-50 hover:border-amber-300 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-4px_rgba(245,158,11,0.18)] text-left group cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5">
@@ -222,10 +222,10 @@ function LoginForm() {
                     </div>
                     <div>
                       <p className="text-xs font-bold text-heading leading-tight">
-                        {PRESET_ACCOUNTS.admin.nama}
+                        {PRESET_ACCOUNTS.admin_master.nama}
                       </p>
                       <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                        Peran: Administrator Sistem
+                        Peran: Admin Master (Otoritas Penuh & Manajemen Admin)
                       </p>
                     </div>
                   </div>

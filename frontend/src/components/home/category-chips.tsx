@@ -82,7 +82,7 @@ export function CategoryChips() {
           Jelajahi Kategori
         </h2>
         <Link
-          href="/katalog"
+          href="/pencarian"
           className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
         >
           <span>Lihat Semua</span>
@@ -119,7 +119,7 @@ export function CategoryChips() {
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => router.push(`/katalog?kategori=${encodeURIComponent(cat.slug)}`)}
+                onClick={() => router.push(`/pencarian?kategori=${encodeURIComponent(cat.slug)}`)}
                 className="inline-flex shrink-0 items-center gap-2.5 rounded-full border border-border bg-white px-5 py-2.5 text-[13px] font-semibold text-heading shadow-xs hover:border-primary hover:bg-primary-soft hover:text-primary hover:shadow-sm active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer select-none [scroll-snap-align:start]"
               >
                 <IconComp className="h-4 w-4 text-primary shrink-0" />

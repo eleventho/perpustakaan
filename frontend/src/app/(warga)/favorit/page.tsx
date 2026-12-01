@@ -58,11 +58,11 @@ export default function FavoritPage() {
               </div>
               <h3 className="text-base font-semibold text-foreground">Belum Ada Buku Favorit</h3>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Temukan buku yang menarik di katalog dan tekan tombol &quot;Simpan ke Favorit&quot; untuk menyimpannya di sini.
+                Temukan buku yang menarik di pencarian dan tekan tombol &quot;Simpan ke Favorit&quot; untuk menyimpannya di sini.
               </p>
               <Button asChild className="text-xs font-semibold gap-1.5">
-                <Link href="/katalog">
-                  <span>Jelajahi Katalog Buku</span>
+                <Link href="/pencarian">
+                  <span>Jelajahi Pencarian Buku</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </Button>
