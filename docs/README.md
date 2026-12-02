@@ -2,7 +2,7 @@
 
 Selamat datang di pusat acuan resmi proyek **BILIK (Basis Informasi & Literasi Islam Terpadu Kejuruan)** untuk **SMK TI BAZMA** di bawah naungan **Yayasan BAZMA Pertamina**.
 
-Seluruh dokumen di folder `docs/` ini telah dikonsolidasikan berdasarkan keputusan arsitektur terbaru pada [`all-in-one-BILIK.md`](../all-in-one-BILIK.md) dan menjadi **Sumber Kebenaran Tunggal (Single Source of Truth)** bagi Tim Frontend, Tim Backend, dan AI Coding Agent.
+Seluruh dokumen di folder `docs/` ini telah dikonsolidasikan berdasarkan keputusan arsitektur terbaru pada [`konsolidasi-bilik.md`](01-arsitektur/konsolidasi-bilik.md) dan menjadi **Sumber Kebenaran Tunggal (Single Source of Truth)** bagi Tim Frontend, Tim Backend, dan AI Coding Agent.
 
 ---
 

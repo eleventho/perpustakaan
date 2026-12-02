@@ -1,131 +1,248 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MOCK_BOOK_COPIES } from "@/mocks";
-import { ClipboardCheck, QrCode, CheckCircle2, AlertCircle } from "lucide-react";
+import { ClipboardCheck, CheckCircle2, AlertCircle, Plus } from "lucide-react";
+
+interface OpnameDetailRow {
+  id: string;
+  kode_barcode: string;
+  judul_buku: string;
+  lokasi_rak: string;
+  status_sistem_awal: string;
+  status_fisik_temuan: string | null;
+  sudah_dipindai: boolean;
+}
+
+interface OpnameSesiRow {
+  id: string;
+  kode_sesi: string;
+  judul: string;
+  status: string;
+  petugas_nama: string;
+  pesan_commit: string | null;
+  detail: OpnameDetailRow[];
+}
 
 export default function StockOpnamePage() {
-  const [checkedList, setCheckedList] = React.useState<Record<string, boolean>>({
-    "BK-0001": true,
-    "BK-0002": true,
-    "BK-0003": true,
-  });
+  const [sesiList, setSesiList] = React.useState<OpnameSesiRow[]>([]);
+  const [judulBaru, setJudulBaru] = React.useState("");
+  const [barcodeScan, setBarcodeScan] = React.useState("");
+  const [commitMsg, setCommitMsg] = React.useState("");
+  const [isLoading, setIsLoading] = React.useState(true);
 
-  const totalCopies = MOCK_BOOK_COPIES.length;
-  const verifiedCount = Object.values(checkedList).filter(Boolean).length;
-  const progressPercent = Math.round((verifiedCount / totalCopies) * 100);
+  const loadData = React.useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/v1/admin/opname", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setSesiList(data.data || []);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  const toggleCheck = (barcode: string) => {
-    setCheckedList((prev) => ({ ...prev, [barcode]: !prev[barcode] }));
+  React.useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const activeSession = sesiList.find((s) => s.status === "berjalan") || sesiList[0];
+
+  const handleCreateSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!judulBaru.trim()) return;
+    const res = await fetch("/api/v1/admin/opname", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "buat_sesi", judul: judulBaru.trim() }),
+    });
+    if (res.ok) {
+      setJudulBaru("");
+      await loadData();
+    }
   };
+
+  const handleScan = async (kodeBarcode: string) => {
+    if (!activeSession || activeSession.status !== "berjalan") return;
+    const res = await fetch("/api/v1/admin/opname", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "pindai",
+        sesi_id: activeSession.id,
+        kode_barcode: kodeBarcode,
+        temuan: "cocok",
+      }),
+    });
+    if (res.ok) {
+      setBarcodeScan("");
+      await loadData();
+    }
+  };
+
+  const handleCommit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSession || !commitMsg.trim()) return;
+    const res = await fetch("/api/v1/admin/opname", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "commit",
+        sesi_id: activeSession.id,
+        pesan_commit: commitMsg.trim(),
+      }),
+    });
+    if (res.ok) {
+      setCommitMsg("");
+      await loadData();
+    }
+  };
+
+  const totalDetail = activeSession?.detail.length || 0;
+  const scannedCount = activeSession?.detail.filter((d) => d.sudah_dipindai).length || 0;
+  const progressPercent = totalDetail > 0 ? Math.round((scannedCount / totalDetail) * 100) : 0;
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link href="/admin" className="hover:text-foreground transition-colors">
-          Beranda Admin
-        </Link>
-        <span>/</span>
-        <span className="text-muted-foreground">Koleksi</span>
-        <span>/</span>
-        <span className="text-foreground font-medium">Stock Opname</span>
-      </nav>
-
-      {/* Heading */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-            <ClipboardCheck className="h-7 w-7 text-primary" />
-            <span>Stock Opname &amp; Audit Inventaris</span>
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Verifikasi fisik berkala untuk mencocokkan keberadaan eksemplar di rak dengan catatan basis data.
-          </p>
-        </div>
-      </div>
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <ClipboardCheck className="h-7 w-7 text-primary" />
+          <span>Stock Opname</span>
+        </h1>
 
-      {/* Progress Box */}
-      <div className="rounded-xl border border-border bg-card p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-heading">Progres Stock Opname Periode Berjalan</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {verifiedCount} dari {totalCopies} eksemplar telah diverifikasi ({progressPercent}%)
-            </p>
-          </div>
-          <Badge className="bg-primary/10 text-primary border-primary/20 text-xs">
-            Audit Aktif
-          </Badge>
-        </div>
-
-        <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
-          <div
-            className="h-full bg-primary rounded-full transition-all duration-300"
-            style={{ width: `${progressPercent}%` }}
+        <form onSubmit={handleCreateSession} className="flex gap-2">
+          <input
+            type="text"
+            value={judulBaru}
+            onChange={(e) => setJudulBaru(e.target.value)}
+            placeholder="Judul sesi opname baru..."
+            className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
           />
-        </div>
+          <Button type="submit" size="sm" className="text-xs gap-1">
+            <Plus className="h-3.5 w-3.5" />
+            <span>Buat Sesi</span>
+          </Button>
+        </form>
       </div>
 
-      {/* Tabel Checklist */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-4">
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
-              <tr>
-                <th className="py-3 px-4 w-12 text-center">Status</th>
-                <th className="py-3 px-4">Barcode</th>
-                <th className="py-3 px-4">Judul Koleksi</th>
-                <th className="py-3 px-4">Lokasi Rak</th>
-                <th className="py-3 px-4">Status Sistem</th>
-                <th className="py-3 px-4 text-right">Aksi Verifikasi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border bg-card">
-              {MOCK_BOOK_COPIES.map((item) => {
-                const isChecked = !!checkedList[item.barcode];
-                return (
-                  <tr key={item.barcode} className="hover:bg-muted/40 transition-colors">
-                    <td className="py-3 px-4 text-center">
-                      {isChecked ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 inline" />
-                      ) : (
-                        <AlertCircle className="h-4 w-4 text-muted-foreground inline" />
-                      )}
-                    </td>
-                    <td className="py-3 px-4 font-mono font-bold text-foreground">
-                      {item.barcode}
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-heading">
-                      {item.buku_judul}
-                    </td>
-                    <td className="py-3 px-4 text-muted-foreground">
-                      {item.nomor_panggil}
-                    </td>
-                    <td className="py-3 px-4 capitalize text-muted-foreground">
-                      {item.status}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <Button
-                        type="button"
-                        variant={isChecked ? "outline" : "default"}
-                        size="sm"
-                        onClick={() => toggleCheck(item.barcode)}
-                        className="h-7 text-[11px] font-semibold"
-                      >
-                        {isChecked ? "Batal Verifikasi" : "Tandai Ditemukan"}
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {isLoading ? (
+        <div className="py-12 flex justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
         </div>
-      </div>
+      ) : !activeSession ? (
+        <div className="rounded-xl border border-dashed border-border p-12 text-center text-xs text-muted-foreground">
+          Belum ada sesi stock opname. Buat sesi baru di atas untuk memulai audit fisik.
+        </div>
+      ) : (
+        <>
+          <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-heading">
+                  {activeSession.judul} ({activeSession.kode_sesi})
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {scannedCount} dari {totalDetail} eksemplar dipindai ({progressPercent}%)
+                </p>
+              </div>
+              <Badge variant="outline" className="capitalize text-xs">
+                {activeSession.status.replace("_", " ")}
+              </Badge>
+            </div>
+
+            <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+              <div
+                className="h-full bg-primary rounded-full transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+
+            {activeSession.status === "berjalan" && (
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (barcodeScan.trim()) handleScan(barcodeScan.trim());
+                  }}
+                  className="flex gap-2 flex-1"
+                >
+                  <input
+                    type="text"
+                    value={barcodeScan}
+                    onChange={(e) => setBarcodeScan(e.target.value)}
+                    placeholder="Fast-scan barcode eksemplar..."
+                    className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono"
+                  />
+                  <Button type="submit" size="sm" variant="outline" className="text-xs">
+                    Pindai
+                  </Button>
+                </form>
+
+                <form onSubmit={handleCommit} className="flex gap-2 flex-1">
+                  <input
+                    type="text"
+                    required
+                    value={commitMsg}
+                    onChange={(e) => setCommitMsg(e.target.value)}
+                    placeholder="Pesan commit pengesahan opname..."
+                    className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs"
+                  />
+                  <Button type="submit" size="sm" className="text-xs">
+                    Sahkan Opname
+                  </Button>
+                </form>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
+                  <tr>
+                    <th className="py-3 px-4 w-12 text-center">Status</th>
+                    <th className="py-3 px-4">Barcode</th>
+                    <th className="py-3 px-4">Judul Buku</th>
+                    <th className="py-3 px-4">Rak</th>
+                    <th className="py-3 px-4 text-right">Verifikasi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {activeSession.detail.map((item) => (
+                    <tr key={item.id} className="hover:bg-muted/40">
+                      <td className="py-3 px-4 text-center">
+                        {item.sudah_dipindai ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 inline" />
+                        ) : (
+                          <AlertCircle className="h-4 w-4 text-muted-foreground inline" />
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold">{item.kode_barcode}</td>
+                      <td className="py-3 px-4 font-semibold text-heading">{item.judul_buku}</td>
+                      <td className="py-3 px-4 text-muted-foreground">{item.lokasi_rak}</td>
+                      <td className="py-3 px-4 text-right">
+                        {activeSession.status === "berjalan" && !item.sudah_dipindai && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleScan(item.kode_barcode)}
+                            className="h-7 text-[11px]"
+                          >
+                            Tandai Cocok
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

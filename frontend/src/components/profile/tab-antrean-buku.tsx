@@ -14,20 +14,27 @@ import {
   AlertCircle,
   X,
 } from "lucide-react";
-import type { MockQueueItem } from "@/mocks";
+import type { UserQueueItem } from "@/types/profile";
 
 interface TabAntreanBukuProps {
-  initialQueues: MockQueueItem[];
+  initialQueues: UserQueueItem[];
+  onRefresh?: () => Promise<void> | void;
 }
 
-export function TabAntreanBuku({ initialQueues }: TabAntreanBukuProps) {
+export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps) {
   // Hanya tampilkan daftar buku yang sedang diantrekan oleh pengguna
-  const [queues, setQueues] = React.useState<MockQueueItem[]>(() =>
-    initialQueues.filter((q) => q.jenis === "antrean")
+  const [queues, setQueues] = React.useState<UserQueueItem[]>(() =>
+    initialQueues.filter((q) => q.jenis === "antrean" && ["menunggu", "siap_diambil"].includes(q.status))
   );
   const [copiedCode, setCopiedCode] = React.useState<string | null>(null);
-  const [cancelTarget, setCancelTarget] = React.useState<MockQueueItem | null>(null);
+  const [cancelTarget, setCancelTarget] = React.useState<UserQueueItem | null>(null);
   const cancelDialogRef = React.useRef<HTMLDialogElement | null>(null);
+
+  React.useEffect(() => {
+    setQueues(
+      initialQueues.filter((q) => q.jenis === "antrean" && ["menunggu", "siap_diambil"].includes(q.status))
+    );
+  }, [initialQueues]);
 
   const handleCopyCode = (code: string) => {
     navigator.clipboard.writeText(code);
@@ -35,7 +42,7 @@ export function TabAntreanBuku({ initialQueues }: TabAntreanBukuProps) {
     setTimeout(() => setCopiedCode(null), 2000);
   };
 
-  const openCancelDialog = (item: MockQueueItem) => {
+  const openCancelDialog = (item: UserQueueItem) => {
     setCancelTarget(item);
     cancelDialogRef.current?.showModal();
   };
@@ -45,9 +52,15 @@ export function TabAntreanBuku({ initialQueues }: TabAntreanBukuProps) {
     setCancelTarget(null);
   };
 
-  const handleConfirmCancel = () => {
+  const handleConfirmCancel = async () => {
     if (!cancelTarget) return;
-    setQueues((prev) => prev.filter((q) => q.id !== cancelTarget.id));
+    const res = await fetch(`/api/v1/reservasi/${cancelTarget.id}/batal`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      setQueues((prev) => prev.filter((q) => q.id !== cancelTarget.id));
+      await onRefresh?.();
+    }
     closeCancelDialog();
   };
 

@@ -49,16 +49,27 @@ export function TabPengaturanAkun() {
   }, []);
 
   // Handler ubah password
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
-      alert("Kata sandi baru dan konfirmasi tidak cocok.");
+      showToast("Kata sandi baru dan konfirmasi tidak cocok.");
       return;
     }
-    if (newPassword.length < 8) {
-      alert("Kata sandi baru minimal 8 karakter.");
+
+    const res = await fetch("/api/v1/auth/ganti-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        password_lama: oldPassword,
+        password_baru: newPassword,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data?.detail || "Gagal memperbarui kata sandi.");
       return;
     }
+
     setOldPassword("");
     setNewPassword("");
     setConfirmPassword("");

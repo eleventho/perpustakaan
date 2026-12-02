@@ -4,16 +4,21 @@ import * as React from "react";
 import Link from "next/link";
 import { BookCover } from "@/components/media/book-cover";
 import { Heart, ExternalLink, Trash2 } from "lucide-react";
-import type { MockBook } from "@/mocks";
+import type { BookItem } from "@/types/library";
 
 interface TabBukuFavoritProps {
-  initialBooks: MockBook[];
+  initialBooks: BookItem[];
+  onRefresh?: () => Promise<void> | void;
 }
 
-export function TabBukuFavorit({ initialBooks }: TabBukuFavoritProps) {
-  const [favorites, setFavorites] = React.useState<MockBook[]>(initialBooks);
+export function TabBukuFavorit({ initialBooks, onRefresh }: TabBukuFavoritProps) {
+  const [favorites, setFavorites] = React.useState<BookItem[]>(initialBooks);
   const [toastMsg, setToastMsg] = React.useState<string | null>(null);
   const toastTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+
+  React.useEffect(() => {
+    setFavorites(initialBooks);
+  }, [initialBooks]);
 
   const showToast = React.useCallback((msg: string) => {
     if (toastTimerRef.current) {
@@ -34,9 +39,17 @@ export function TabBukuFavorit({ initialBooks }: TabBukuFavoritProps) {
     };
   }, []);
 
-  const handleRemove = (bookId: string, judul: string) => {
-    setFavorites((prev) => prev.filter((b) => b.id !== bookId));
-    showToast(`"${judul}" dihapus dari Buku Favorit.`);
+  const handleRemove = async (bookId: string, judul: string) => {
+    const res = await fetch("/api/v1/favorit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ buku_id: bookId }),
+    });
+    if (res.ok) {
+      setFavorites((prev) => prev.filter((b) => b.id !== bookId));
+      showToast(`"${judul}" dihapus dari Buku Favorit.`);
+      await onRefresh?.();
+    }
   };
 
   return (

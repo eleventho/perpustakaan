@@ -1,73 +1,110 @@
-// SEMENTARA: Route Handler ini menyediakan endpoint pencarian katalog
-// Akan digantikan oleh backend permanen Laravel / .NET
-
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/server/db";
-import { createProblemResponse } from "@/server/problem";
+import { prisma } from "@/server/prisma";
+import { ambilSesiAktif } from "@/server/auth";
+import { problemResponse } from "@/server/errors";
 
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
-    const q = searchParams.get("q") || "";
-    const kategori = searchParams.get("kategori") || "";
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const perPage = Math.min(50, Math.max(1, parseInt(searchParams.get("per_page") || "20", 10)));
-    const offset = (page - 1) * perPage;
+    const q = (searchParams.get("q") || "").trim();
+    const kategoriSlug = (searchParams.get("kategori") || "").trim();
+    const sesi = await ambilSesiAktif();
+    const userId = sesi?.pengguna.id ?? null;
 
-    // Filter query SQL dinamis
-    const books = await sql`
-      SELECT 
-        b.id,
-        b.judul,
-        b.penulis,
-        b.isbn,
-        b.nomor_panggil,
-        k.nama as kategori_nama,
-        b.cover_path,
-        b.total_eksemplar,
-        COUNT(CASE WHEN e.status = 'tersedia' THEN 1 END)::int as eksemplar_tersedia,
-        COUNT(CASE WHEN e.status = 'dibooking' THEN 1 END)::int as eksemplar_dibooking,
-        (SELECT COUNT(*)::int FROM reservasi r WHERE r.buku_id = b.id AND r.jenis = 'antre' AND r.status = 'menunggu') as jumlah_antrean
-      FROM buku b
-      JOIN kategori k ON k.id = b.kategori_id
-      LEFT JOIN eksemplar e ON e.buku_id = b.id
-      WHERE 1=1
-        ${q ? sql`AND (b.judul ILIKE ${"%" + q + "%"} OR b.penulis ILIKE ${"%" + q + "%"} OR b.isbn ILIKE ${"%" + q + "%"})` : sql``}
-        ${kategori && kategori !== "semua" ? sql`AND k.slug = ${kategori}` : sql``}
-      GROUP BY b.id, k.nama
-      ORDER BY b.created_at DESC
-      LIMIT ${perPage} OFFSET ${offset};
-    `;
+    const [books, categories, userFavs] = await Promise.all([
+      prisma.buku.findMany({
+        where: {
+          ...(q
+            ? {
+                OR: [
+                  { judul: { contains: q, mode: "insensitive" } },
+                  { penulis: { contains: q, mode: "insensitive" } },
+                  { isbn: { contains: q, mode: "insensitive" } },
+                ],
+              }
+            : {}),
+          ...(kategoriSlug && kategoriSlug !== "semua"
+            ? { kategori: { slug: kategoriSlug } }
+            : {}),
+        },
+        include: {
+          kategori: true,
+          eksemplar: {
+            where: { deleted_at: null },
+            select: { id: true, status: true },
+          },
+          ulasan: {
+            select: { rating: true },
+          },
+          reservasi: {
+            where: { jenis: "antre", status: "menunggu" },
+            select: { id: true },
+          },
+        },
+        orderBy: { created_at: "desc" },
+      }),
+      prisma.kategori.findMany({
+        include: {
+          _count: { select: { buku: true } },
+        },
+        orderBy: { nama: "asc" },
+      }),
+      userId
+        ? prisma.favorit.findMany({
+            where: { pengguna_id: userId },
+            select: { buku_id: true },
+          })
+        : Promise.resolve([]),
+    ]);
 
-    const mapped = books.map((b) => ({
-      id: b.id,
-      judul: b.judul,
-      penulis: b.penulis,
-      isbn: b.isbn,
-      nomor_panggil: b.nomor_panggil,
-      kategori_nama: b.kategori_nama,
-      cover_url: b.cover_path ? `/images/${b.cover_path}` : null,
-      total_eksemplar: b.total_eksemplar,
-      eksemplar_tersedia: b.eksemplar_tersedia,
-      eksemplar_dibooking: b.eksemplar_dibooking,
-      jumlah_antrean: b.jumlah_antrean,
-      maks_antrean: b.total_eksemplar <= 5 ? 3 : 5,
-    }));
+    const favSet = new Set(userFavs.map((f) => f.buku_id));
+
+    const data = books.map((b) => {
+      const totalEksemplar = b.eksemplar.length;
+      const tersedia = b.eksemplar.filter((e) => e.status === "tersedia").length;
+      const direservasi = b.eksemplar.filter((e) => e.status === "direservasi").length;
+      const jumlahUlasan = b.ulasan.length;
+      const ratingRata =
+        jumlahUlasan > 0
+          ? Number((b.ulasan.reduce((acc, u) => acc + u.rating, 0) / jumlahUlasan).toFixed(1))
+          : 0;
+
+      return {
+        id: b.id,
+        judul: b.judul,
+        penulis: b.penulis,
+        penerbit: b.penerbit,
+        tahun: b.tahun_terbit,
+        isbn: b.isbn,
+        nomor_panggil: b.nomor_panggil ?? "-",
+        sinopsis: b.sinopsis,
+        kategori_id: b.kategori_id,
+        kategori_nama: b.kategori.nama,
+        kategori_slug: b.kategori.slug,
+        cover_url: b.cover_url,
+        total_eksemplar: totalEksemplar,
+        eksemplar_tersedia: tersedia,
+        eksemplar_direservasi: direservasi,
+        jumlah_antrean: b.reservasi.length,
+        maks_antrean: totalEksemplar <= 5 ? 3 : 5,
+        rating_rata: ratingRata,
+        jumlah_ulasan: jumlahUlasan,
+        is_favorit: favSet.has(b.id),
+      };
+    });
 
     return NextResponse.json({
-      total: mapped.length,
-      page,
-      per_page: perPage,
-      data: mapped,
+      total: data.length,
+      data,
+      kategori: categories.map((k) => ({
+        id: k.id,
+        nama: k.nama,
+        slug: k.slug,
+        jumlah_judul: k._count.buku,
+      })),
     });
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : "Terjadi kesalahan internal saat memuat katalog.";
-    return createProblemResponse({
-      type: "https://bilik.smktibazma.sch.id/problems/server-error",
-      title: "Kesalahan Server",
-      status: 500,
-      code: "VALIDATION_ERROR",
-      detail: errorMsg,
-    });
+  } catch (err) {
+    console.error("Katalog GET error:", err);
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat katalog buku.");
   }
 }

@@ -1,69 +1,108 @@
 import { NextRequest, NextResponse } from "next/server";
-import { MOCK_REVIEWS, type MockReview } from "@/mocks";
+import { z } from "zod";
+import { prisma } from "@/server/prisma";
+import { ambilSesiAktif } from "@/server/auth";
+import { problemResponse } from "@/server/errors";
+
+const ulasanSchema = z.object({
+  buku_id: z.string().min(1, "buku_id wajib diisi"),
+  rating: z.number().int().min(1).max(5),
+  komentar: z.string().trim().min(3, "Ulasan minimal 3 karakter").max(500, "Ulasan maksimal 500 karakter"),
+});
 
 export async function GET(request: NextRequest) {
   try {
-    const searchParams = request.nextUrl.searchParams;
-    const bukuId = searchParams.get("buku_id");
-
-    let reviews = MOCK_REVIEWS;
-    if (bukuId) {
-      reviews = reviews.filter((r) => r.buku_id === bukuId);
+    const bukuId = request.nextUrl.searchParams.get("buku_id");
+    if (!bukuId) {
+      return problemResponse(400, "MISSING_PARAM", "Parameter Kurang", "Parameter buku_id wajib diisi.");
     }
 
-    return NextResponse.json({
-      total: reviews.length,
-      data: reviews,
+    const items = await prisma.ulasan.findMany({
+      where: { buku_id: bukuId },
+      include: {
+        pengguna: { select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true } },
+      },
+      orderBy: { created_at: "desc" },
     });
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : "Gagal memuat daftar ulasan.";
-    return NextResponse.json({ error: errorMsg }, { status: 500 });
+
+    const total = items.length;
+    const rata = total > 0 ? Number((items.reduce((s, u) => s + u.rating, 0) / total).toFixed(1)) : 0;
+
+    return NextResponse.json({
+      buku_id: bukuId,
+      rating_rata: rata,
+      total_ulasan: total,
+      data: items.map((u) => ({
+        id: u.id,
+        pengguna_id: u.pengguna_id,
+        nama_pengulas: u.pengguna.nama_lengkap,
+        kelas_atau_unit: u.pengguna.kelas_atau_jabatan,
+        rating: u.rating,
+        komentar: u.komentar,
+        tanggal: u.created_at.toISOString(),
+      })),
+    });
+  } catch (err) {
+    console.error("Ulasan GET error:", err);
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat ulasan.");
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
+    const sesi = await ambilSesiAktif();
+    if (!sesi) {
+      return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk untuk mengirim ulasan.");
+    }
+
     const body = await request.json();
-    const { buku_id, rating, isi, pengguna_nama } = body;
-
-    if (!buku_id || !isi || !rating) {
-      return NextResponse.json(
-        { error: "Data ulasan tidak lengkap: buku_id, rating, dan isi wajib diisi." },
-        { status: 400 }
+    const parsed = ulasanSchema.safeParse(body);
+    if (!parsed.success) {
+      return problemResponse(
+        422,
+        "VALIDATION_ERROR",
+        "Validasi Gagal",
+        parsed.error.issues[0]?.message || "Format ulasan tidak valid."
       );
     }
 
-    const ratingNum = Number(rating);
-    if (isNaN(ratingNum) || ratingNum < 1 || ratingNum > 5) {
-      return NextResponse.json(
-        { error: "Rating harus berupa angka antara 1 sampai 5." },
-        { status: 400 }
-      );
-    }
+    const { buku_id, rating, komentar } = parsed.data;
 
-    const newReview: MockReview = {
-      id: `rev-${Date.now()}`,
-      buku_id,
-      pengguna_id: "usr-current",
-      pengguna_nama: pengguna_nama || "Warga SMK TI Bazma",
-      pengguna_avatar: "/images/avatars/.png",
-      rating: ratingNum,
-      tanggal: "Hari ini, 20 November 2026",
-      isi: String(isi).trim(),
-      foto_url: null,
-      berguna_count: 0,
-      user_voted: null,
-    };
+    const ulasan = await prisma.ulasan.upsert({
+      where: {
+        pengguna_id_buku_id: {
+          pengguna_id: sesi.pengguna.id,
+          buku_id,
+        },
+      },
+      update: { rating, komentar },
+      create: {
+        pengguna_id: sesi.pengguna.id,
+        buku_id,
+        rating,
+        komentar,
+      },
+      include: {
+        pengguna: { select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true } },
+      },
+    });
 
     return NextResponse.json(
       {
-        message: "Ulasan berhasil dikirimkan.",
-        data: newReview,
+        data: {
+          id: ulasan.id,
+          pengguna_id: ulasan.pengguna_id,
+          nama_pengulas: ulasan.pengguna.nama_lengkap,
+          kelas_atau_unit: ulasan.pengguna.kelas_atau_jabatan,
+          rating: ulasan.rating,
+          komentar: ulasan.komentar,
+          tanggal: ulasan.created_at.toISOString(),
+        },
       },
       { status: 201 }
     );
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : "Gagal menyimpan ulasan.";
-    return NextResponse.json({ error: errorMsg }, { status: 500 });
+  } catch (err) {
+    console.error("Ulasan POST error:", err);
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menyimpan ulasan.");
   }
 }

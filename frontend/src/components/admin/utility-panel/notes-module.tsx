@@ -4,106 +4,129 @@ import * as React from "react";
 import { Plus, Trash2, FileText } from "lucide-react";
 import { type NoteItem } from "./types";
 
-const STORAGE_KEY = "bilik_admin_notes_v1";
-
-const DEFAULT_NOTES: NoteItem[] = [
-  {
-    id: "note-1",
-    title: "Catatan Sirkulasi Hari Ini",
-    content: "1. Periksa pengembalian buku Laskar Pelangi oleh kelas XII SIJA 1\n2. Rekap denda keterlambatan buku paket pekan lalu\n3. Koordinasi stock opname rak 813",
-    updatedAt: new Date().toISOString(),
-  },
-];
-
 export function NotesModule() {
-  const [notes, setNotes] = React.useState<NoteItem[]>(() => {
-    if (typeof window === "undefined") return DEFAULT_NOTES;
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // fallback
-    }
-    return DEFAULT_NOTES;
-  });
-
-  const [activeNoteId, setActiveNoteId] = React.useState<string>(() => {
-    return notes[0]?.id || "note-1";
-  });
-
+  const [notes, setNotes] = React.useState<NoteItem[]>([]);
+  const [activeNoteId, setActiveNoteId] = React.useState<string>("");
+  const [isLoading, setIsLoading] = React.useState(true);
   const [savedStatus, setSavedStatus] = React.useState<"saved" | "saving">("saved");
   const saveTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
 
+  const loadNotes = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/v1/admin/catatan", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      const list: NoteItem[] = Array.isArray(json.data) ? json.data : [];
+
+      if (list.length === 0) {
+        const createRes = await fetch("/api/v1/admin/catatan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ judul: "Catatan 1", isi: "" }),
+        });
+        if (createRes.ok) {
+          const created = await createRes.json();
+          if (created?.data) {
+            setNotes([created.data]);
+            setActiveNoteId(created.data.id);
+          }
+        }
+      } else {
+        setNotes(list);
+        setActiveNoteId((prev) => (list.some((n) => n.id === prev) ? prev : list[0].id));
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    loadNotes();
+    return () => {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    };
+  }, [loadNotes]);
+
   const activeNote = notes.find((n) => n.id === activeNoteId) || notes[0];
 
-  // Simpan ke localStorage saat `notes` berubah
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
-    } catch {
-      // localStorage error handling
-    }
-  }, [notes]);
-
-  // Handler update judul & isi
   const handleUpdateContent = (field: "title" | "content", value: string) => {
     if (!activeNote) return;
     setSavedStatus("saving");
+    const noteId = activeNote.id;
+    const updatedTitle = field === "title" ? value : activeNote.title;
+    const updatedContent = field === "content" ? value : activeNote.content;
 
     setNotes((prev) =>
       prev.map((n) =>
-        n.id === activeNote.id
+        n.id === noteId
           ? {
-              ...n,
-              [field]: value,
-              updatedAt: new Date().toISOString(),
-            }
+            ...n,
+            [field]: value,
+            updatedAt: new Date().toISOString(),
+          }
           : n
       )
     );
 
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => {
-      setSavedStatus("saved");
-    }, 600);
+    saveTimeoutRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/v1/admin/catatan", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: noteId,
+            judul: updatedTitle,
+            isi: updatedContent,
+          }),
+        });
+        if (res.ok) {
+          setSavedStatus("saved");
+        }
+      } catch {
+        // tetap tampilkan status tanpa crash
+      }
+    }, 500);
   };
 
-  // Handler tambah catatan baru
-  const handleCreateNote = () => {
-    const newNote: NoteItem = {
-      id: `note-${Date.now()}`,
-      title: `Catatan Baru #${notes.length + 1}`,
-      content: "",
-      updatedAt: new Date().toISOString(),
-    };
-    setNotes((prev) => [newNote, ...prev]);
-    setActiveNoteId(newNote.id);
+  const handleCreateNote = async () => {
+    const res = await fetch("/api/v1/admin/catatan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        judul: `Catatan Baru #${notes.length + 1}`,
+        isi: "",
+      }),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.data) {
+        setNotes((prev) => [json.data, ...prev]);
+        setActiveNoteId(json.data.id);
+      }
+    }
   };
 
-  // Handler hapus catatan aktif
-  const handleDeleteNote = (id: string) => {
+  const handleDeleteNote = async (id: string) => {
+    if (!id) return;
     if (notes.length <= 1) {
-      setNotes([
-        {
-          id: `note-${Date.now()}`,
-          title: "Catatan Baru",
-          content: "",
-          updatedAt: new Date().toISOString(),
-        },
-      ]);
+      handleUpdateContent("title", "Catatan Baru");
+      handleUpdateContent("content", "");
       return;
     }
-    const remaining = notes.filter((n) => n.id !== id);
-    setNotes(remaining);
-    setActiveNoteId(remaining[0].id);
+    const res = await fetch(`/api/v1/admin/catatan?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      const remaining = notes.filter((n) => n.id !== id);
+      setNotes(remaining);
+      setActiveNoteId(remaining[0]?.id || "");
+    }
   };
 
   return (
     <div className="flex flex-col w-[calc(100vw-100px)] max-w-[384px] sm:w-[432px] sm:max-w-none h-[460px] sm:h-[528px] max-h-[calc(100vh-140px)] rounded-[24px] bg-card border border-border shadow-lg overflow-hidden text-foreground transition-all motion-reduce:transition-none">
-      {/* Header Kartu Catatan - Identitas BILIK (Surface Netral & Navy) */}
+      {/* Header Kartu Catatan */}
       <div className="flex items-center justify-between px-5 py-3.5 bg-muted/60 border-b border-border shrink-0">
         <div className="flex items-center gap-2.5">
           <div className="h-7 w-7 rounded-lg bg-primary-soft flex items-center justify-center text-[var(--color-navy)]">
@@ -118,7 +141,6 @@ export function NotesModule() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Status Tersimpan - Indikator Subtil */}
           <div className="flex items-center gap-1.5 text-[11px] font-medium mr-2">
             {savedStatus === "saved" ? (
               <>
@@ -130,7 +152,6 @@ export function NotesModule() {
             )}
           </div>
 
-          {/* Tombol Buat Catatan Baru */}
           <button
             type="button"
             onClick={handleCreateNote}
@@ -141,7 +162,6 @@ export function NotesModule() {
             <Plus className="h-4 w-4" />
           </button>
 
-          {/* Tombol Hapus Catatan */}
           <button
             type="button"
             onClick={() => handleDeleteNote(activeNote?.id || "")}
@@ -154,66 +174,69 @@ export function NotesModule() {
         </div>
       </div>
 
-      {/* Selector Catatan (jika lebih dari 1 catatan) */}
-      {notes.length > 1 && (
-        <div className="px-5 py-2 bg-muted/40 border-b border-border flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-          {notes.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => setActiveNoteId(n.id)}
-              className={`shrink-0 text-xs font-medium px-3 py-1 rounded-lg transition-all truncate max-w-[140px] cursor-pointer ${
-                n.id === activeNote?.id
-                  ? "bg-card text-[var(--color-navy)] font-bold shadow-2xs border border-border"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
-            >
-              {n.title || "Tanpa Judul"}
-            </button>
-          ))}
+      {isLoading ? (
+        <div className="flex-1 flex items-center justify-center">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         </div>
+      ) : (
+        <>
+          {notes.length > 1 && (
+            <div className="px-5 py-2 bg-muted/40 border-b border-border flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+              {notes.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => setActiveNoteId(n.id)}
+                  className={`shrink-0 text-xs font-medium px-3 py-1 rounded-lg transition-all truncate max-w-[140px] cursor-pointer ${n.id === activeNote?.id
+                      ? "bg-card text-[var(--color-navy)] font-bold shadow-2xs border border-border"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                >
+                  {n.title || "Tanpa Judul"}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="px-5 pt-3.5 pb-1.5 bg-card shrink-0">
+            <input
+              type="text"
+              value={activeNote?.title || ""}
+              onChange={(e) => handleUpdateContent("title", e.target.value)}
+              placeholder="Judul Catatan..."
+              className="w-full bg-transparent font-bold text-[15px] text-[var(--color-navy)] placeholder:text-muted-foreground/60 focus:outline-none"
+            />
+          </div>
+
+          <div className="relative flex-1 px-5 py-2 bg-card overflow-hidden">
+            <textarea
+              value={activeNote?.content || ""}
+              onChange={(e) => handleUpdateContent("content", e.target.value)}
+              placeholder="Tulis catatan pribadi admin..."
+              className="w-full h-full bg-transparent resize-none text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0 leading-[32px] font-sans selection:bg-primary-soft overflow-y-auto"
+              style={{
+                lineHeight: "32px",
+                backgroundImage: "linear-gradient(transparent, transparent 31px, var(--border) 32px)",
+                backgroundSize: "100% 32px",
+                backgroundAttachment: "local",
+              }}
+            />
+          </div>
+
+          <div className="px-5 py-2.5 border-t border-border bg-muted/60 flex items-center justify-between text-[11px] text-muted-foreground shrink-0">
+            <span>Karakter: {(activeNote?.content || "").length}</span>
+            <span>
+              Diperbarui:{" "}
+              {activeNote?.updatedAt
+                ? new Date(activeNote.updatedAt).toLocaleTimeString("id-ID", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+                : "-"}
+            </span>
+          </div>
+        </>
       )}
-
-      {/* Input Judul Catatan */}
-      <div className="px-5 pt-3.5 pb-1.5 bg-card shrink-0">
-        <input
-          type="text"
-          value={activeNote?.title || ""}
-          onChange={(e) => handleUpdateContent("title", e.target.value)}
-          placeholder="Judul Catatan..."
-          className="w-full bg-transparent font-bold text-[15px] text-[var(--color-navy)] placeholder:text-muted-foreground/60 focus:outline-none"
-        />
-      </div>
-
-      {/* Lembar Catatan Bergaris (Abu-Abu Lembut) */}
-      <div className="relative flex-1 px-5 py-2 bg-card overflow-hidden">
-        <textarea
-          value={activeNote?.content || ""}
-          onChange={(e) => handleUpdateContent("content", e.target.value)}
-          placeholder="Tulis catatan administrasi, pengingat sirkulasi, atau to-do di sini..."
-          className="w-full h-full bg-transparent resize-none text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0 leading-[32px] font-sans selection:bg-primary-soft overflow-y-auto"
-          style={{
-            lineHeight: "32px",
-            backgroundImage: "linear-gradient(transparent, transparent 31px, var(--border) 32px)",
-            backgroundSize: "100% 32px",
-            backgroundAttachment: "local",
-          }}
-        />
-      </div>
-
-      {/* Footer Info Waktu Update */}
-      <div className="px-5 py-2.5 border-t border-border bg-muted/60 flex items-center justify-between text-[11px] text-muted-foreground shrink-0">
-        <span>Karakter: {(activeNote?.content || "").length}</span>
-        <span>
-          Diperbarui:{" "}
-          {activeNote?.updatedAt
-            ? new Date(activeNote.updatedAt).toLocaleTimeString("id-ID", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : "-"}
-        </span>
-      </div>
     </div>
   );
 }

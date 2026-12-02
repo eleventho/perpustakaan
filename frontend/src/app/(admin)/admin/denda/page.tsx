@@ -1,143 +1,145 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MOCK_CIRCULATION_ITEMS, MOCK_MEMBERS } from "@/mocks";
-import { AlertTriangle, Search, ArrowRight, RotateCcw } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 
-export default function DendaPelanggaranPage() {
-  const [search, setSearch] = React.useState("");
+interface DendaRow {
+  id: string;
+  nama_peminjam: string;
+  nomor_induk: string;
+  kelas_atau_jabatan: string;
+  judul_buku: string;
+  kode_barcode: string;
+  jumlah_hari_terlambat: number;
+  nominal: number;
+  status: string;
+  created_at: string;
+}
 
-  const itemsWithFine = MOCK_CIRCULATION_ITEMS.filter((i) => i.denda > 0);
-  const totalDendaNominal = itemsWithFine.reduce((sum, i) => sum + i.denda, 0);
+export default function DendaAdminPage() {
+  const [items, setItems] = React.useState<DendaRow[]>([]);
+  const [isLoading, setIsLoading] = React.useState(true);
 
-  const filtered = itemsWithFine.filter((i) =>
-    i.nama_peminjam.toLowerCase().includes(search.toLowerCase()) ||
-    i.identitas_peminjam.toLowerCase().includes(search.toLowerCase()) ||
-    i.judul_buku.toLowerCase().includes(search.toLowerCase())
-  );
+  const loadData = React.useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/v1/admin/denda", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data.data || []);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleSettle = async (id: string, status: "lunas" | "dibebaskan") => {
+    const res = await fetch(`/api/v1/admin/denda/${id}/lunas`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      await loadData();
+    }
+  };
+
+  const totalBelumLunas = items
+    .filter((d) => d.status === "belum_lunas")
+    .reduce((acc, d) => acc + d.nominal, 0);
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link href="/admin" className="hover:text-foreground transition-colors">
-          Beranda Admin
-        </Link>
-        <span>/</span>
-        <span className="text-muted-foreground">Sirkulasi</span>
-        <span>/</span>
-        <span className="text-foreground font-medium">Denda &amp; Pelanggaran</span>
-      </nav>
-
-      {/* Heading */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-            <AlertTriangle className="h-7 w-7 text-destructive" />
-            <span>Denda &amp; Pelanggaran Sirkulasi</span>
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Rekapitulasi denda keterlambatan pengembalian buku dan penanganan sanksi akun warga.
-          </p>
-        </div>
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <AlertTriangle className="h-7 w-7 text-destructive" />
+          <span>Denda &amp; Pelanggaran</span>
+        </h1>
 
-        <Button asChild className="gap-2 text-xs font-semibold">
-          <Link href="/admin/sirkulasi?tab=kembali">
-            <span>Pelunasan di Meja Sirkulasi</span>
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </Button>
-      </div>
-
-      {/* Ringkasan Finansial Denda */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 space-y-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-destructive">
-            Total Denda Tertunggak
+        <div className="rounded-lg border border-border bg-card px-4 py-2 text-xs">
+          <span className="text-muted-foreground">Total Belum Lunas: </span>
+          <span className="font-bold text-destructive">
+            Rp {totalBelumLunas.toLocaleString("id-ID")}
           </span>
-          <div className="text-2xl font-extrabold text-destructive">
-            Rp {totalDendaNominal.toLocaleString("id-ID")}
-          </div>
-          <p className="text-[11px] text-muted-foreground">Belum diselesaikan oleh warga</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-4 space-y-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Warga Berdenda
-          </span>
-          <div className="text-2xl font-extrabold text-heading">{itemsWithFine.length}</div>
-          <p className="text-[11px] text-muted-foreground">Memiliki tunggakan aktif</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-4 space-y-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Tarif Denda Keterlambatan
-          </span>
-          <div className="text-2xl font-extrabold text-primary">Rp 1.000</div>
-          <p className="text-[11px] text-muted-foreground">Per buku per hari terlambat</p>
         </div>
       </div>
 
-      {/* Filter & Tabel Data */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-4">
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama warga, NISN, atau judul buku..."
-            className="w-full rounded-lg border border-border bg-background pl-9 pr-4 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-          />
-        </div>
-
+      <div className="rounded-xl border border-border bg-card p-4">
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
-                <th className="py-3 px-4">Nama Warga</th>
-                <th className="py-3 px-4">NISN / NIP</th>
-                <th className="py-3 px-4">Judul Buku</th>
+                <th className="py-3 px-4">Warga</th>
+                <th className="py-3 px-4">Buku &amp; Barcode</th>
                 <th className="py-3 px-4">Keterlambatan</th>
-                <th className="py-3 px-4">Nominal Denda</th>
+                <th className="py-3 px-4">Nominal</th>
+                <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border bg-card">
-              {filtered.length === 0 ? (
+            <tbody className="divide-y divide-border">
+              {isLoading ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                    Tidak ada tunggakan denda keterlambatan yang ditemukan.
+                    Memuat data...
+                  </td>
+                </tr>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                    Tidak ada catatan denda.
                   </td>
                 </tr>
               ) : (
-                filtered.map((item) => (
-                  <tr key={item.id} className="hover:bg-muted/40 transition-colors">
-                    <td className="py-3 px-4 font-bold text-heading">
-                      {item.nama_peminjam}
+                items.map((d) => (
+                  <tr key={d.id} className="hover:bg-muted/40">
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-heading">{d.nama_peminjam}</div>
+                      <div className="text-[11px] text-muted-foreground">{d.nomor_induk}</div>
                     </td>
-                    <td className="py-3 px-4 font-mono text-muted-foreground">
-                      {item.identitas_peminjam}
+                    <td className="py-3 px-4">
+                      <div className="font-semibold">{d.judul_buku}</div>
+                      <div className="text-[11px] font-mono text-muted-foreground">{d.kode_barcode}</div>
                     </td>
-                    <td className="py-3 px-4 text-foreground">
-                      {item.judul_buku}
-                    </td>
-                    <td className="py-3 px-4 text-destructive font-semibold">
-                      {item.keterlambatan_hari} Hari
-                    </td>
+                    <td className="py-3 px-4">{d.jumlah_hari_terlambat} hari</td>
                     <td className="py-3 px-4 font-mono font-bold text-destructive">
-                      Rp {item.denda.toLocaleString("id-ID")}
+                      Rp {d.nominal.toLocaleString("id-ID")}
+                    </td>
+                    <td className="py-3 px-4">
+                      <Badge
+                        variant={d.status === "belum_lunas" ? "destructive" : "outline"}
+                        className="capitalize text-[11px]"
+                      >
+                        {d.status.replace("_", " ")}
+                      </Badge>
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <Button asChild variant="outline" size="sm" className="h-7 text-[11px] gap-1.5">
-                        <Link href="/admin/sirkulasi?tab=kembali">
-                          <RotateCcw className="h-3 w-3" />
-                          <span>Lunasi</span>
-                        </Link>
-                      </Button>
+                      {d.status === "belum_lunas" && (
+                        <div className="flex justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            onClick={() => handleSettle(d.id, "lunas")}
+                            className="h-7 text-[11px] gap-1"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Lunasi</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleSettle(d.id, "dibebaskan")}
+                            className="h-7 text-[11px]"
+                          >
+                            Bebaskan
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))

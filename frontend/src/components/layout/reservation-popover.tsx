@@ -16,10 +16,10 @@ import {
   type AppNotification,
   type NotificationCategory,
 } from "@/lib/notification-context";
-import type { MockUserActiveReservation } from "@/mocks";
+import type { AuthReservasiAktif } from "@/lib/auth-context";
 
 interface ReservationPopoverProps {
-  userReservation?: MockUserActiveReservation | null;
+  userReservation?: AuthReservasiAktif | null;
 }
 
 export function ReservationPopover({

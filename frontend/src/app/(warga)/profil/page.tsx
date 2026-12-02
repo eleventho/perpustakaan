@@ -8,7 +8,8 @@ import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { useAuth } from "@/lib/auth-context";
-import { MOCK_USER_LOANS, MOCK_USER_QUEUES, MOCK_BOOKS } from "@/mocks";
+import type { BookItem } from "@/types/library";
+import type { UserLoanItem, UserQueueItem } from "@/types/profile";
 import { ChevronRight } from "lucide-react";
 
 import {
@@ -25,7 +26,6 @@ import {
 } from "@/components/profile";
 import type { ProfileTab } from "@/components/profile";
 
-// Daftar tab yang valid sebagai guard untuk query parameter
 const VALID_TABS: ProfileTab[] = [
   "dashboard",
   "peminjaman",
@@ -37,7 +37,6 @@ const VALID_TABS: ProfileTab[] = [
   "blokir",
 ];
 
-// Judul breadcrumb untuk setiap tab
 const TAB_LABELS: Record<ProfileTab, string> = {
   dashboard: "Dashboard",
   peminjaman: "Peminjaman",
@@ -49,24 +48,151 @@ const TAB_LABELS: Record<ProfileTab, string> = {
   blokir: "Daftar Blokir",
 };
 
-// Subset buku untuk Buku Favorit mock
-const FAVORITE_BOOKS = MOCK_BOOKS.filter((b) =>
-  ["buku-laskar", "buku-bumi", "buku-hujan", "buku-laut-bercerita"].includes(b.id)
-);
-
 export default function ProfilPage() {
-  const { user, logout } = useAuth();
+  const { user, isLoading: authLoading, logout, refreshSession } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // Ambil tab aktif dari query ?tab=..., default "dashboard"
+  const [loans, setLoans] = React.useState<UserLoanItem[]>([]);
+  const [queues, setQueues] = React.useState<UserQueueItem[]>([]);
+  const [favorites, setFavorites] = React.useState<BookItem[]>([]);
+  const [isLoadingData, setIsLoadingData] = React.useState(true);
+
   const rawTab = searchParams.get("tab");
   const activeTab: ProfileTab =
     rawTab && VALID_TABS.includes(rawTab as ProfileTab)
       ? (rawTab as ProfileTab)
       : "dashboard";
 
-  // Handler navigasi tab tanpa reload halaman
+  React.useEffect(() => {
+    if (!authLoading && !user) {
+      router.replace("/masuk?next=/profil");
+    }
+  }, [authLoading, user, router]);
+
+  const fetchProfileData = React.useCallback(async () => {
+    if (!user) return;
+    try {
+      const [pinjamanRes, favRes] = await Promise.all([
+        fetch("/api/v1/pinjaman/saya", { cache: "no-store" }),
+        fetch("/api/v1/favorit", { cache: "no-store" }),
+      ]);
+
+      if (pinjamanRes.ok) {
+        const pData = await pinjamanRes.json();
+        const mappedLoans: UserLoanItem[] = (pData.pinjaman || []).map(
+          (p: Record<string, unknown>) => {
+            const dueDate = new Date(String(p.tanggal_jatuh_tempo));
+            const sisaHari = Math.ceil((dueDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+            const ajuan = p.ajuan_perpanjangan_terakhir as Record<string, unknown> | null;
+            const statusMapped: UserLoanItem["status"] =
+              p.status === "selesai"
+                ? "kembali"
+                : ajuan?.status === "menunggu"
+                  ? "perpanjangan_diajukan"
+                  : p.status === "terlambat"
+                    ? "terlambat"
+                    : "aktif";
+
+            return {
+              id: String(p.id),
+              buku_id: String(p.buku_id),
+              judul: String(p.judul),
+              judul_buku: String(p.judul),
+              penulis: String(p.penulis),
+              penulis_buku: String(p.penulis),
+              kategori: String(p.kategori_nama || ""),
+              cover_url: String(p.cover_url || "/images/defaults/cover-umum.png"),
+              kode_barcode: String(p.kode_barcode || "-"),
+              nomor_induk_eksemplar: String(p.kode_barcode || "-"),
+              tanggal_pinjam: new Date(String(p.tanggal_pinjam)).toLocaleDateString("id-ID", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              }),
+              jatuh_tempo: dueDate.toLocaleDateString("id-ID", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              }),
+              tanggal_jatuh_tempo: dueDate.toLocaleDateString("id-ID", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              }),
+              tanggal_kembali: p.tanggal_kembali
+                ? new Date(String(p.tanggal_kembali)).toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })
+                : null,
+              status: statusMapped,
+              sisa_hari: sisaHari,
+              bisa_diperpanjang: p.status === "aktif" && ajuan?.status !== "menunggu",
+              alasan_perpanjangan: ajuan?.alasan ? String(ajuan.alasan) : undefined,
+            };
+          }
+        );
+
+        const mappedQueues: UserQueueItem[] = (pData.reservasi || []).map(
+          (r: Record<string, unknown>) => {
+            const tenggatStr = r.waktu_tenggat
+              ? new Date(String(r.waktu_tenggat)).toLocaleString("id-ID", {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "-";
+            return {
+              id: String(r.id),
+              buku_id: String(r.buku_id),
+              judul: String(r.judul),
+              judul_buku: String(r.judul),
+              penulis: String(r.penulis),
+              penulis_buku: String(r.penulis),
+              kategori: String(r.kategori_nama || ""),
+              cover_url: String(r.cover_url || "/images/defaults/cover-umum.png"),
+              jenis: r.jenis === "antre" ? "antrean" : "booking",
+              kode_booking: String(r.kode_reservasi),
+              posisi_antrean: typeof r.posisi_antrean === "number" ? r.posisi_antrean : null,
+              nomor_antrean: typeof r.posisi_antrean === "number" ? r.posisi_antrean : null,
+              total_antrean: 3,
+              waktu_pengajuan: new Date(String(r.created_at)).toLocaleDateString("id-ID", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              }),
+              sisa_waktu_teks: tenggatStr,
+              status: (r.status as UserQueueItem["status"]) || "menunggu",
+              tenggat_teks: tenggatStr,
+              ketersediaan_teks:
+                r.status === "siap_diambil" ? "Siap Diambil di Meja Sirkulasi" : "Menunggu Giliran",
+              alasan_batal: r.alasan_batal ? String(r.alasan_batal) : null,
+            };
+          }
+        );
+
+        setLoans(mappedLoans);
+        setQueues(mappedQueues);
+      }
+
+      if (favRes.ok) {
+        const fData = await favRes.json();
+        setFavorites(Array.isArray(fData.data) ? fData.data : []);
+      }
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, [user]);
+
+  React.useEffect(() => {
+    if (user) {
+      fetchProfileData();
+    }
+  }, [user, fetchProfileData]);
+
   const handleSelectTab = React.useCallback(
     (tab: ProfileTab) => {
       const params = new URLSearchParams(searchParams.toString());
@@ -76,12 +202,13 @@ export default function ProfilPage() {
     [router, searchParams]
   );
 
-  // Data user dari auth context
-  const nama = user?.nama || "Muhammad Fadhil";
-  const identitas = user?.identitas || "0061234567";
-  const kelas = user?.kelas_atau_unit || "XII SIJA 1";
-  const fotoUrl = user?.foto_url || null;
-  const isBlocked = user?.is_blocked || false;
+  if (authLoading || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -90,91 +217,89 @@ export default function ProfilPage() {
 
       <main className="flex-1 py-6 sm:py-8">
         <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6">
-          {/* Breadcrumb */}
           <nav
             aria-label="Breadcrumb"
             className="flex items-center gap-1.5 text-xs text-muted-foreground"
           >
-            <Link
-              href="/"
-              className="hover:text-primary transition-colors font-medium"
-            >
+            <Link href="/" className="hover:text-primary transition-colors">
               Beranda
             </Link>
-            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
-            <Link
-              href="/profil"
-              className="hover:text-primary transition-colors font-medium"
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
+            <button
+              type="button"
+              onClick={() => handleSelectTab("dashboard")}
+              className="hover:text-primary transition-colors cursor-pointer"
             >
               Profil
-            </Link>
-            {activeTab !== "dashboard" && (
-              <>
-                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
-                <span className="font-semibold text-heading">
-                  {TAB_LABELS[activeTab]}
-                </span>
-              </>
-            )}
+            </button>
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
+            <span className="font-semibold text-heading">
+              {TAB_LABELS[activeTab]}
+            </span>
           </nav>
 
-          {/* Banner Profil: Foto + Nama + Kelas + NIS (Clean, Tanpa Badge/Slogan) */}
           <ProfileBanner
-            nama={nama}
-            identitas={identitas}
-            kelas={kelas}
-            fotoUrl={fotoUrl}
+            nama={user.nama_lengkap}
+            identitas={user.nomor_induk}
+            kelas={user.kelas_atau_jabatan}
+            fotoUrl={user.foto_url || null}
           />
 
-          {/* Layout Utama: Sidebar + Konten Dinamis */}
-          <div className="flex flex-col lg:flex-row gap-6 items-stretch lg:items-start w-full min-w-0">
-            {/* Sidebar Navigasi (Desktop Vertikal, Mobile Horizontal Scroll) */}
+          <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
             <ProfileSidebar
               activeTab={activeTab}
               onSelectTab={handleSelectTab}
-              hasBlockingRecord={isBlocked}
               onLogout={logout}
             />
 
-            {/* Area Konten Utama yang Berubah Sesuai Menu Aktif */}
             <div className="flex-1 min-w-0 w-full">
-              {activeTab === "dashboard" && (
-                <TabDashboard
-                  loans={MOCK_USER_LOANS}
-                  onNavigateTab={handleSelectTab}
-                />
-              )}
-
-              {activeTab === "data-pribadi" && (
-                <TabDataPribadi
-                  initialNama={nama}
-                  initialIdentitas={identitas}
-                  initialKelas={kelas}
-                  initialFotoUrl={fotoUrl}
-                />
-              )}
-
-              {activeTab === "peminjaman" && (
-                <TabPeminjamanSaya
-                  initialLoans={MOCK_USER_LOANS}
-                  initialQueues={MOCK_USER_QUEUES}
-                />
-              )}
-
-              {activeTab === "antrean" && (
-                <TabAntreanBuku initialQueues={MOCK_USER_QUEUES} />
-              )}
-
-              {activeTab === "riwayat" && <TabRiwayatMembaca />}
-
-              {activeTab === "favorit" && (
-                <TabBukuFavorit initialBooks={FAVORITE_BOOKS} />
-              )}
-
-              {activeTab === "pengaturan" && <TabPengaturanAkun />}
-
-              {activeTab === "blokir" && (
-                <TabDaftarBlokir isBlocked={isBlocked} />
+              {isLoadingData ? (
+                <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+                  <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+                </div>
+              ) : (
+                <>
+                  {activeTab === "dashboard" && (
+                    <TabDashboard
+                      loans={loans}
+                      onNavigateTab={(t) => handleSelectTab(t)}
+                    />
+                  )}
+                  {activeTab === "data-pribadi" && (
+                    <TabDataPribadi
+                      initialNama={user.nama_lengkap}
+                      initialIdentitas={user.nomor_induk}
+                      initialKelas={user.kelas_atau_jabatan}
+                      initialFotoUrl={user.foto_url || null}
+                    />
+                  )}
+                  {activeTab === "riwayat" && <TabRiwayatMembaca />}
+                  {activeTab === "peminjaman" && (
+                    <TabPeminjamanSaya
+                      initialLoans={loans}
+                      initialQueues={queues}
+                      onRefresh={async () => {
+                        await Promise.all([fetchProfileData(), refreshSession()]);
+                      }}
+                    />
+                  )}
+                  {activeTab === "antrean" && (
+                    <TabAntreanBuku
+                      initialQueues={queues}
+                      onRefresh={async () => {
+                        await Promise.all([fetchProfileData(), refreshSession()]);
+                      }}
+                    />
+                  )}
+                  {activeTab === "favorit" && (
+                    <TabBukuFavorit
+                      initialBooks={favorites}
+                      onRefresh={fetchProfileData}
+                    />
+                  )}
+                  {activeTab === "pengaturan" && <TabPengaturanAkun />}
+                  {activeTab === "blokir" && <TabDaftarBlokir isBlocked={user.is_blocked} />}
+                </>
               )}
             </div>
           </div>

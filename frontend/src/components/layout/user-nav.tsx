@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, type AuthUser } from "@/lib/auth-context";
 import {
   User,
   BookOpen,
@@ -24,10 +24,9 @@ import {
   ShieldCheck,
   Settings,
 } from "lucide-react";
-import type { MockUserSession } from "@/mocks";
 
 interface UserNavProps {
-  user: MockUserSession;
+  user: AuthUser;
 }
 
 export function UserNav({ user }: UserNavProps) {

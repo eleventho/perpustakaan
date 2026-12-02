@@ -133,9 +133,8 @@ export function FloatingPanel() {
       data-utility-panel="true"
       aria-label="Modular Floating Utility Panel BILIK"
       style={{ top: `${positionY}px` }}
-      className={`fixed right-3 sm:right-4 z-40 flex flex-col items-end ${
-        isDragging ? "select-none cursor-grabbing" : ""
-      }`}
+      className={`fixed right-3 sm:right-4 z-40 flex flex-col items-end ${isDragging ? "select-none cursor-grabbing" : ""
+        }`}
     >
       {/* 1. Header Kontrol Atas Panel - Identitas BILIK Navy */}
       <div className="flex items-center gap-2 mb-2.5 px-3.5 py-2 rounded-full bg-[var(--color-navy)] text-white shadow-md border border-white/10 select-none">
@@ -145,11 +144,10 @@ export function FloatingPanel() {
           tabIndex={isPinned ? -1 : 0}
           onPointerDown={handleDragPointerDown}
           style={{ touchAction: "none" }}
-          className={`flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-semibold ${
-            isPinned
-              ? "cursor-not-allowed opacity-45 text-white/60"
-              : "cursor-grab active:cursor-grabbing hover:bg-white/15 text-white/95 hover:text-white"
-          } transition-colors`}
+          className={`flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-semibold ${isPinned
+            ? "cursor-not-allowed opacity-45 text-white/60"
+            : "cursor-grab active:cursor-grabbing hover:bg-white/15 text-white/95 hover:text-white"
+            } transition-colors`}
           title={isPinned ? "Posisi terkunci oleh Pin" : "Tekan dan geser untuk memindahkan panel secara vertikal"}
           aria-label={isPinned ? "Posisi terkunci oleh Pin" : "Drag handle untuk memindahkan panel"}
         >
@@ -164,16 +162,14 @@ export function FloatingPanel() {
           <button
             type="button"
             onClick={() => setIsPersistent(!isPersistent)}
-            className={`relative flex items-center h-5 w-10 p-0.5 rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-              isPersistent ? "bg-[var(--accent-lime)]" : "bg-white/25"
-            }`}
+            className={`relative flex items-center h-5 w-10 p-0.5 rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${isPersistent ? "bg-[var(--accent-lime)]" : "bg-white/25"
+              }`}
             aria-label={isPersistent ? "Mode Tetap Aktif" : "Mode Tetap Nonaktif"}
             aria-pressed={isPersistent}
           >
             <span
-              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transform transition-transform duration-200 motion-reduce:transition-none ${
-                isPersistent ? "translate-x-5" : "translate-x-0"
-              }`}
+              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transform transition-transform duration-200 motion-reduce:transition-none ${isPersistent ? "translate-x-5" : "translate-x-0"
+                }`}
             />
           </button>
 
@@ -194,11 +190,10 @@ export function FloatingPanel() {
           <button
             type="button"
             onClick={() => setIsPinned(!isPinned)}
-            className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-              isPinned
-                ? "bg-white/20 text-[var(--accent-lime)]"
-                : "text-white/85 hover:text-white hover:bg-white/15"
-            }`}
+            className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${isPinned
+              ? "bg-white/20 text-[var(--accent-lime)]"
+              : "text-white/85 hover:text-white hover:bg-white/15"
+              }`}
             aria-label={isPinned ? "Lepas Sematan Posisi" : "Sematkan Posisi Panel"}
             aria-pressed={isPinned}
           >
@@ -238,7 +233,7 @@ export function FloatingPanel() {
             type="button"
             onClick={closePanel}
             className="h-7 w-7 rounded-full text-white/85 hover:text-red-200 hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            aria-label="Tutup Panel Samping"
+            aria-label="Tutup Panel"
           >
             <X className="h-4 w-4" />
           </button>
@@ -246,7 +241,7 @@ export function FloatingPanel() {
             role="tooltip"
             className="pointer-events-none absolute bottom-full mb-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[var(--color-navy)] px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg opacity-0 group-hover/close:opacity-100 transition-opacity z-50 border border-white/15"
           >
-            Tutup Panel Samping
+            Tutup Panel
             <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-[var(--color-navy)]" />
           </div>
         </div>
@@ -311,11 +306,10 @@ export function FloatingPanel() {
                     <button
                       type="button"
                       onClick={() => setActiveModuleId(module.id)}
-                      className={`relative h-11 w-11 sm:h-12 sm:w-12 rounded-full flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none ${
-                        isActive
-                          ? "bg-primary text-primary-foreground shadow-md"
-                          : "text-[var(--color-navy)]/75 hover:text-[var(--color-navy)] hover:bg-card"
-                      }`}
+                      className={`relative h-11 w-11 sm:h-12 sm:w-12 rounded-full flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none ${isActive
+                        ? "bg-primary text-primary-foreground shadow-md"
+                        : "text-[var(--color-navy)]/75 hover:text-[var(--color-navy)] hover:bg-card"
+                        }`}
                       aria-label={`Buka modul ${module.name}`}
                       aria-pressed={isActive}
                     >

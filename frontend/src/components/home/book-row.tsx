@@ -4,12 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 import { BookCard } from "@/components/book/book-card";
-import type { MockBook } from "@/mocks";
+import type { BookItem } from "@/types/library";
 
 interface BookRowProps {
   title: string;
   description?: string;
-  books: MockBook[];
+  books: BookItem[];
   viewAllHref: string;
 }
 

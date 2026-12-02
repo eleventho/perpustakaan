@@ -3,6 +3,7 @@
 import * as React from "react";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import {
   Upload,
@@ -29,6 +30,7 @@ export function TabDataPribadi({
   initialFotoUrl,
   onUpdateAvatar,
 }: TabDataPribadiProps) {
+  const { user, refreshSession } = useAuth();
   const [activeSubTab, setActiveSubTab] = React.useState<"pribadi" | "kontak">("pribadi");
 
   // State Avatar Foto Profil
@@ -43,12 +45,14 @@ export function TabDataPribadi({
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const uploadButtonRef = React.useRef<HTMLButtonElement | null>(null);
 
-  // State Kontak yang dapat diedit
-  const [email, setEmail] = React.useState("fadhil.bazma@smktibazma.sch.id");
-  const [telepon, setTelepon] = React.useState("+62 812-3456-7890");
-  const [alamat, setAlamat] = React.useState(
-    "Asrama Siswa SMK TI BAZMA, Jl. Raya Cipayung No. 12, Megamendung, Bogor, Jawa Barat"
-  );
+  // State Kontak yang dapat diedit (email opsional dari database)
+  const [email, setEmail] = React.useState(user?.email || "");
+  const [telepon, setTelepon] = React.useState("");
+  const [alamat, setAlamat] = React.useState("");
+
+  React.useEffect(() => {
+    setEmail(user?.email || "");
+  }, [user?.email]);
 
   // Toast feedback state with proper cleanup
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
@@ -146,17 +150,20 @@ export function TabDataPribadi({
     showToast("Foto profil dikembalikan ke avatar bawaan.");
   };
 
-  // Simpan perubahan kontak
-  const handleSaveContact = (e: React.FormEvent) => {
+  // Simpan perubahan kontak ke database
+  const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      localStorage.setItem(
-        "bilik_user_contact",
-        JSON.stringify({ email, telepon, alamat })
-      );
-    } catch {
-      // Ignored
+    const res = await fetch("/api/v1/profil", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim() || null }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data?.detail || "Gagal menyimpan email.");
+      return;
     }
+    await refreshSession();
     showToast("Informasi kontak berhasil disimpan.");
   };
 

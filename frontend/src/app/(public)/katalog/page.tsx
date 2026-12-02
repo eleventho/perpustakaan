@@ -9,7 +9,7 @@ import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { BookCard } from "@/components/book/book-card";
 import { Button } from "@/components/ui/button";
-import { MOCK_BOOKS, MOCK_CATEGORIES } from "@/mocks";
+import type { BookItem, CategoryItem } from "@/types/library";
 import { cn } from "@/lib/utils";
 import {
   ChevronRight,
@@ -29,7 +29,29 @@ function SearchContent() {
   const categoryParam = searchParams.get("kategori") || "Semua";
   const authorParam = searchParams.get("penulis") || "";
 
-  // State Filter Pencarian Sesuai Format Gramedia (Gambar 2)
+  const [books, setBooks] = React.useState<BookItem[]>([]);
+  const [categories, setCategories] = React.useState<CategoryItem[]>([]);
+  const [isLoadingBooks, setIsLoadingBooks] = React.useState(true);
+
+  React.useEffect(() => {
+    let active = true;
+    fetch("/api/v1/katalog", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.data)) setBooks(data.data);
+        if (Array.isArray(data.kategori)) setCategories(data.kategori);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoadingBooks(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // State Filter Pencarian
   const [selectedCategory, setSelectedCategory] = React.useState(categoryParam);
   const [selectedBahasa, setSelectedBahasa] = React.useState<"Semua" | "Indonesia" | "Inggris">("Semua");
   const [onlyAvailable, setOnlyAvailable] = React.useState(false);
@@ -54,62 +76,45 @@ function SearchContent() {
 
   // Filter Koleksi Buku Berdasarkan Parameter Aktif
   const filteredBooks = React.useMemo(() => {
-    return MOCK_BOOKS.filter((book) => {
-      // 1. Filter Kata Kunci (Judul, Penulis, ISBN) dari Search Bar Utama
+    return books.filter((book) => {
       if (queryParam.trim()) {
         const q = queryParam.toLowerCase().trim();
         const matchTitle = book.judul.toLowerCase().includes(q);
         const matchAuthor = book.penulis.toLowerCase().includes(q);
-        const matchIsbn = book.isbn.toLowerCase().includes(q);
+        const matchIsbn = (book.isbn || "").toLowerCase().includes(q);
         if (!matchTitle && !matchAuthor && !matchIsbn) return false;
       }
 
-      // 2. Filter Penulis Spesifik (jika dipilih)
       if (selectedAuthor.trim()) {
         if (!book.penulis.toLowerCase().includes(selectedAuthor.toLowerCase().trim())) {
           return false;
         }
       }
 
-      // 3. Filter Kategori
       if (selectedCategory && selectedCategory !== "Semua" && selectedCategory !== "Semua Kategori") {
         const catNorm = selectedCategory.toLowerCase();
         const bookCatNorm = book.kategori_nama.toLowerCase();
-        const bookSubNorm = (book.subkategori || "").toLowerCase();
-        if (!bookCatNorm.includes(catNorm) && !bookSubNorm.includes(catNorm)) {
+        const bookSlugNorm = (book.kategori_slug || "").toLowerCase();
+        if (!bookCatNorm.includes(catNorm) && !bookSlugNorm.includes(catNorm)) {
           return false;
         }
       }
 
-      // 4. Filter Bahasa (Indonesia / Inggris) - Sesuai Poin 3
-      if (selectedBahasa !== "Semua") {
-        const bookLang = (book.bahasa || "Indonesia").toLowerCase();
-        if (bookLang !== selectedBahasa.toLowerCase()) {
-          return false;
-        }
-      }
-
-      // 5. Filter Stok: Hanya yang tersedia - Sesuai Poin 3
       if (onlyAvailable) {
         if (book.eksemplar_tersedia <= 0) return false;
       }
 
       return true;
     }).sort((a, b) => {
-      // 6. Pengurutan (Sorting)
-      if (sortBy === "populer") {
-        return (b.is_populer ? 1 : 0) - (a.is_populer ? 1 : 0);
-      }
       if (sortBy === "az") {
         return a.judul.localeCompare(b.judul);
       }
       if (sortBy === "rating") {
-        return (b.rating || 0) - (a.rating || 0);
+        return (b.rating_rata || 0) - (a.rating_rata || 0);
       }
       if (sortBy === "terbaru") {
-        return (b.is_baru ? 1 : 0) - (a.is_baru ? 1 : 0);
+        return (b.tahun || 0) - (a.tahun || 0);
       }
-      // Default: Paling Relevan
       if (queryParam.trim()) {
         const q = queryParam.toLowerCase().trim();
         const aTitleMatch = a.judul.toLowerCase().includes(q) ? 2 : 0;
@@ -118,12 +123,12 @@ function SearchContent() {
       }
       return 0;
     });
-  }, [queryParam, selectedAuthor, selectedCategory, selectedBahasa, onlyAvailable, sortBy]);
+  }, [books, queryParam, selectedAuthor, selectedCategory, onlyAvailable, sortBy]);
 
   // Penulis yang cocok untuk Tab Penulis
   const matchingAuthors = React.useMemo(() => {
     const map = new Map<string, { nama: string; jumlahBuku: number }>();
-    MOCK_BOOKS.forEach((book) => {
+    books.forEach((book) => {
       if (!queryParam.trim() || book.penulis.toLowerCase().includes(queryParam.toLowerCase().trim())) {
         const item = map.get(book.penulis);
         if (item) {
@@ -134,7 +139,7 @@ function SearchContent() {
       }
     });
     return Array.from(map.values());
-  }, [queryParam]);
+  }, [books, queryParam]);
 
   // Paginasi
   const totalPages = Math.ceil(filteredBooks.length / itemsPerPage) || 1;
@@ -231,11 +236,11 @@ function SearchContent() {
                     )}
                   >
                     <span>Semua Kategori</span>
-                    <span className="text-[11px] text-muted-foreground">{MOCK_BOOKS.length}</span>
+                    <span className="text-[11px] text-muted-foreground">{books.length}</span>
                   </button>
-                  {MOCK_CATEGORIES.filter((c) => c.slug !== "semua").map((cat) => {
+                  {categories.filter((c) => c.slug !== "semua").map((cat) => {
                     const isSelected = selectedCategory === cat.nama || selectedCategory === cat.slug;
-                    const count = MOCK_BOOKS.filter(
+                    const count = books.filter(
                       (b) => b.kategori_id === cat.id || b.kategori_nama === cat.nama
                     ).length;
                     return (

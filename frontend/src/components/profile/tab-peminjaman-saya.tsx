@@ -13,33 +13,45 @@ import {
   FileText,
   AlertCircle,
 } from "lucide-react";
-import type { MockLoanItem, MockQueueItem } from "@/mocks";
+import type { UserLoanItem, UserQueueItem } from "@/types/profile";
 
 interface TabPeminjamanSayaProps {
-  initialLoans: MockLoanItem[];
-  initialQueues: MockQueueItem[];
+  initialLoans: UserLoanItem[];
+  initialQueues: UserQueueItem[];
+  onRefresh?: () => Promise<void> | void;
 }
 
 export function TabPeminjamanSaya({
   initialLoans,
   initialQueues,
+  onRefresh,
 }: TabPeminjamanSayaProps) {
   const [subTab, setSubTab] = React.useState<"aktif" | "riwayat" | "pengajuan">("aktif");
 
   // Loans & ajuan peminjaman state (hanya jenis "booking", antrean ada di TabAntreanBuku)
-  const [loans, setLoans] = React.useState<MockLoanItem[]>(initialLoans);
-  const [ajuanList, setAjuanList] = React.useState<MockQueueItem[]>(() =>
-    initialQueues.filter((q) => q.jenis === "booking")
+  const [loans, setLoans] = React.useState<UserLoanItem[]>(initialLoans);
+  const [ajuanList, setAjuanList] = React.useState<UserQueueItem[]>(() =>
+    initialQueues.filter((q) => q.jenis === "booking" && ["menunggu", "siap_diambil"].includes(q.status))
   );
 
+  React.useEffect(() => {
+    setLoans(initialLoans);
+  }, [initialLoans]);
+
+  React.useEffect(() => {
+    setAjuanList(
+      initialQueues.filter((q) => q.jenis === "booking" && ["menunggu", "siap_diambil"].includes(q.status))
+    );
+  }, [initialQueues]);
+
   // Perpanjangan Modal State & Native Dialog Ref
-  const [extendTarget, setExtendTarget] = React.useState<MockLoanItem | null>(null);
+  const [extendTarget, setExtendTarget] = React.useState<UserLoanItem | null>(null);
   const [extendReason, setExtendReason] = React.useState("");
   const extendDialogRef = React.useRef<HTMLDialogElement | null>(null);
   const lastExtendTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
   // Pembatalan Ajuan Peminjaman State & Native Dialog Ref
-  const [cancelAjuanTarget, setCancelAjuanTarget] = React.useState<MockQueueItem | null>(null);
+  const [cancelAjuanTarget, setCancelAjuanTarget] = React.useState<UserQueueItem | null>(null);
   const cancelAjuanDialogRef = React.useRef<HTMLDialogElement | null>(null);
   const lastCancelTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
@@ -70,7 +82,7 @@ export function TabPeminjamanSaya({
   const historyLoans = loans.filter((l) => l.status === "kembali");
 
   // Buka dialog perpanjangan
-  const openExtendDialog = (loan: MockLoanItem, e: React.MouseEvent<HTMLButtonElement>) => {
+  const openExtendDialog = (loan: UserLoanItem, e: React.MouseEvent<HTMLButtonElement>) => {
     lastExtendTriggerRef.current = e.currentTarget;
     setExtendTarget(loan);
     setExtendReason("");
@@ -85,9 +97,24 @@ export function TabPeminjamanSaya({
   };
 
   // Submit perpanjangan
-  const handleConfirmExtend = (e: React.FormEvent) => {
+  const handleConfirmExtend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!extendTarget) return;
+
+    const res = await fetch(`/api/v1/pinjaman/${extendTarget.id}/perpanjangan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        durasi_hari_diminta: 7,
+        alasan: extendReason.trim(),
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data?.detail || "Gagal mengajukan perpanjangan.");
+      return;
+    }
 
     setLoans((prev) =>
       prev.map((l) =>
@@ -103,11 +130,12 @@ export function TabPeminjamanSaya({
     );
 
     closeExtendDialog();
-    showToast("Permohonan perpanjangan 7 hari berhasil diajukan ke pustakawan.");
+    showToast("Permohonan perpanjangan 7 hari berhasil diajukan.");
+    await onRefresh?.();
   };
 
   // Buka dialog pembatalan ajuan peminjaman
-  const openCancelAjuanDialog = (item: MockQueueItem, e: React.MouseEvent<HTMLButtonElement>) => {
+  const openCancelAjuanDialog = (item: UserQueueItem, e: React.MouseEvent<HTMLButtonElement>) => {
     lastCancelTriggerRef.current = e.currentTarget;
     setCancelAjuanTarget(item);
     cancelAjuanDialogRef.current?.showModal();
@@ -120,12 +148,18 @@ export function TabPeminjamanSaya({
   };
 
   // Submit batal ajuan peminjaman
-  const handleConfirmCancelAjuan = () => {
+  const handleConfirmCancelAjuan = async () => {
     if (!cancelAjuanTarget) return;
 
-    setAjuanList((prev) => prev.filter((q) => q.id !== cancelAjuanTarget.id));
+    const res = await fetch(`/api/v1/reservasi/${cancelAjuanTarget.id}/batal`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      setAjuanList((prev) => prev.filter((q) => q.id !== cancelAjuanTarget.id));
+      showToast("Pengajuan peminjaman berhasil dibatalkan.");
+      await onRefresh?.();
+    }
     closeCancelAjuanDialog();
-    showToast("Pengajuan peminjaman berhasil dibatalkan.");
   };
 
   // Dismiss saat klik backdrop dialog

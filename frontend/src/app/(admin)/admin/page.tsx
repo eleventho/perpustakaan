@@ -3,277 +3,239 @@
 import * as React from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth-context";
 import {
-  MOCK_AUDIT_LOGS,
-  MOCK_MEMBERS,
-  MOCK_BOOK_COPIES,
-  MOCK_CIRCULATION_ITEMS,
-} from "@/mocks";
-import {
-  ShieldCheck,
+  LayoutDashboard,
+  BookOpen,
   Users,
-  Settings,
-  Layers,
-  History,
-  ArrowRight,
-  TrendingUp,
-  AlertTriangle,
-  QrCode,
   ScanLine,
-  Flame,
+  Clock,
+  AlertTriangle,
+  ArrowRight,
+  GitCommit,
+  RefreshCw,
 } from "lucide-react";
 
+interface DashboardData {
+  kpi: {
+    total_judul: number;
+    total_eksemplar: number;
+    eksemplar_tersedia: number;
+    pinjaman_aktif: number;
+    pinjaman_terlambat: number;
+    reservasi_aktif: number;
+    denda_belum_lunas_count: number;
+    denda_belum_lunas_nominal: number;
+    total_warga: number;
+  };
+  recent_audits: Array<{
+    id: string;
+    kode_commit: string;
+    aksi: string;
+    pesan_commit: string;
+    konteks_peran: string;
+    pelaku: string;
+    created_at: string;
+  }>;
+  buku_populer: Array<{
+    id: string;
+    judul: string;
+    penulis: string;
+    kategori_nama: string;
+    total_dipinjam: number;
+    tersedia: number;
+  }>;
+}
+
 export default function AdminDashboardPage() {
-  const totalWarga = MOCK_MEMBERS.length;
-  const totalCopies = MOCK_BOOK_COPIES.length;
-  const totalAvailable = MOCK_BOOK_COPIES.filter((c) => c.status === "tersedia").length;
-  const totalActiveLoans = MOCK_CIRCULATION_ITEMS.filter((c) => c.status === "aktif").length;
-  const totalFines = MOCK_CIRCULATION_ITEMS.reduce((sum, item) => sum + item.denda, 0);
+  const { user } = useAuth();
+  const [data, setData] = React.useState<DashboardData | null>(null);
+  const [isLoading, setIsLoading] = React.useState(true);
+
+  const loadDashboard = React.useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/v1/admin/dashboard", { cache: "no-store" });
+      if (res.ok) {
+        setData(await res.json());
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const kpi = data?.kpi;
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link href="/admin" className="hover:text-foreground transition-colors">
-          Beranda Admin
-        </Link>
-        <span>/</span>
-        <span className="text-foreground font-medium">Dashboard Administrator</span>
-      </nav>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <LayoutDashboard className="h-7 w-7 text-primary" />
+          <span>Dashboard Admin</span>
+        </h1>
 
-          {/* Heading */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-                <ShieldCheck className="h-7 w-7 text-primary" />
-                <span>Panel Administrator BILIK</span>
-              </h1>
-              <p className="text-sm text-muted-foreground mt-1">
-                Pusat kendali master: Manajemen akun pengguna, pencatatan eksemplar fisik barcode, aturan sirkulasi, dan log audit sistem.
-              </p>
-            </div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={loadDashboard}
+            className="gap-1.5 text-xs"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Muat Ulang</span>
+          </Button>
+          <Button asChild size="sm" className="gap-1.5 text-xs font-semibold">
+            <Link href="/admin/sirkulasi">
+              <ScanLine className="h-3.5 w-3.5" />
+              <span>Meja Sirkulasi</span>
+            </Link>
+          </Button>
+        </div>
+      </div>
 
-            <div className="flex items-center gap-2">
-              <Badge className="bg-primary/10 text-primary border-primary/20 text-xs py-1 px-3">
-                Peran: Administrator Utama (Pak Ridwan)
-              </Badge>
-            </div>
-          </div>
-
-          {/* KARTU METRIK STATISTIK UTAMA */}
+      {isLoading || !kpi ? (
+        <div className="py-16 flex justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+        </div>
+      ) : (
+        <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span className="text-xs font-semibold uppercase tracking-wider">Total Pengguna</span>
-                <Users className="h-5 w-5 text-primary" />
+            <div className="rounded-xl border border-border bg-card p-4 space-y-1">
+              <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
+                <span>Koleksi Buku</span>
+                <BookOpen className="h-4 w-4 text-primary" />
               </div>
-              <div className="text-2xl font-bold text-foreground">{totalWarga + 3} Akun</div>
-              <p className="text-[11px] text-muted-foreground">
-                {totalWarga} Warga Siswa • 2 Pustakawan • 1 Admin
+              <div className="text-2xl font-extrabold text-heading">{kpi.total_judul} Judul</div>
+              <p className="text-xs text-muted-foreground">
+                {kpi.eksemplar_tersedia} / {kpi.total_eksemplar} eksemplar tersedia
               </p>
             </div>
 
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span className="text-xs font-semibold uppercase tracking-wider">Inventaris Eksemplar</span>
-                <Layers className="h-5 w-5 text-emerald-600" />
+            <div className="rounded-xl border border-border bg-card p-4 space-y-1">
+              <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
+                <span>Peminjaman Aktif</span>
+                <Clock className="h-4 w-4 text-primary" />
               </div>
-              <div className="text-2xl font-bold text-foreground">{totalCopies} Unit Fisik</div>
-              <p className="text-[11px] text-emerald-600 font-medium">
-                {totalAvailable} unit siap di rak ({totalCopies - totalAvailable} teralokasi)
+              <div className="text-2xl font-extrabold text-heading">{kpi.pinjaman_aktif}</div>
+              <p className="text-xs text-muted-foreground">
+                {kpi.pinjaman_terlambat} terlambat · {kpi.reservasi_aktif} reservasi aktif
               </p>
             </div>
 
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span className="text-xs font-semibold uppercase tracking-wider">Sirkulasi Berjalan</span>
-                <TrendingUp className="h-5 w-5 text-blue-600" />
+            <div className="rounded-xl border border-border bg-card p-4 space-y-1">
+              <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
+                <span>Denda Belum Lunas</span>
+                <AlertTriangle className="h-4 w-4 text-destructive" />
               </div>
-              <div className="text-2xl font-bold text-foreground">{totalActiveLoans} Peminjaman</div>
-              <p className="text-[11px] text-muted-foreground">
-                Terkontrol di Meja Sirkulasi
+              <div className="text-2xl font-extrabold text-destructive">
+                Rp {kpi.denda_belum_lunas_nominal.toLocaleString("id-ID")}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {kpi.denda_belum_lunas_count} tagihan aktif
               </p>
             </div>
 
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span className="text-xs font-semibold uppercase tracking-wider">Denda Tertunggak</span>
-                <AlertTriangle className="h-5 w-5 text-amber-600" />
+            <div className="rounded-xl border border-border bg-card p-4 space-y-1">
+              <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
+                <span>Total Anggota</span>
+                <Users className="h-4 w-4 text-primary" />
               </div>
-              <div className="text-2xl font-bold text-amber-600">
-                Rp {totalFines.toLocaleString("id-ID")}
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                1 Siswa (Ananda Pratama) terlambat
+              <div className="text-2xl font-extrabold text-heading">{kpi.total_warga}</div>
+              <p className="text-xs text-muted-foreground">
+                {user?.is_admin_master ? "Admin Master" : "Admin"}
               </p>
             </div>
           </div>
 
-          {/* MENU NAVIGASI PINTAS MODUL ADMINISTRATOR */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-            <Link
-              href="/admin/pengguna"
-              className="group rounded-xl border border-border bg-card p-5 shadow-xs hover:border-primary/50 hover:bg-primary/5 transition-all space-y-3"
-            >
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Aktivitas Audit Terbaru */}
+            <div className="rounded-xl border border-border bg-card p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:scale-105 transition-transform">
-                  <Users className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                <h2 className="text-sm font-bold text-heading flex items-center gap-2">
+                  <GitCommit className="h-4 w-4 text-primary" />
+                  <span>Aktivitas Sistem Terbaru</span>
+                </h2>
+                <Link
+                  href="/admin/audit-log"
+                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                >
+                  <span>Semua</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
               </div>
-              <div>
-                <h3 className="font-bold text-sm text-foreground">Kelola Pengguna & Akses</h3>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Tambah akun warga, reset kata sandi ke default, dan kelola pemblokiran sirkulasi.
+
+              {data.recent_audits.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-6 text-center">
+                  Belum ada aktivitas tercatat.
                 </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/admin/buku"
-              className="group rounded-xl border border-border bg-card p-5 shadow-xs hover:border-emerald-500/50 hover:bg-emerald-500/5 transition-all space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 group-hover:scale-105 transition-transform">
-                  <QrCode className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all" />
-              </div>
-              <div>
-                <h3 className="font-bold text-sm text-foreground">Eksemplar & Barcode Fisik</h3>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Katalog master buku, penomoran barcode unik (BK-xxxx), dan status per unit fisik.
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/admin/literasi"
-              className="group rounded-xl border border-border bg-card p-5 shadow-xs hover:border-amber-500/50 hover:bg-amber-500/5 transition-all space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 group-hover:scale-105 transition-transform">
-                  <Flame className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-amber-600 group-hover:translate-x-0.5 transition-all" />
-              </div>
-              <div>
-                <h3 className="font-bold text-sm text-foreground">Dashboard & Tren Literasi</h3>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Monitoring jam baca siswa, kepatuhan jurnal mingguan, dan leaderboard literasi.
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/admin/sirkulasi"
-              className="group rounded-xl border border-border bg-card p-5 shadow-xs hover:border-blue-500/50 hover:bg-blue-500/5 transition-all space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 group-hover:scale-105 transition-transform">
-                  <ScanLine className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all" />
-              </div>
-              <div>
-                <h3 className="font-bold text-sm text-foreground">Meja Sirkulasi Terpadu</h3>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Buka meja pelayanan sirkulasi untuk serah terima pengajuan peminjaman dan peminjaman langsung.
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/admin/pengaturan"
-              className="group rounded-xl border border-border bg-card p-5 shadow-xs hover:border-purple-500/50 hover:bg-purple-500/5 transition-all space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600 group-hover:scale-105 transition-transform">
-                  <Settings className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-purple-600 group-hover:translate-x-0.5 transition-all" />
-              </div>
-              <div>
-                <h3 className="font-bold text-sm text-foreground">Aturan Kebijakan Sistem</h3>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Konfirmasi batas pengajuan (24 jam), durasi pinjam (7 hari), denda (Rp 500), kuota (1 buku).
-                </p>
-              </div>
-            </Link>
-          </div>
-
-          {/* TABEL LOG AUDIT AKTIVITAS SISTEM */}
-          <div className="rounded-xl border border-border bg-card p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
-              <div>
-                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                  <History className="h-5 w-5 text-primary" />
-                  <span>Log Audit & Integritas Transaksi</span>
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Catatan historis seluruh aktivitas sirkulasi, status eksemplar, dan perubahan parameter sistem.
-                </p>
-              </div>
-
-              <Badge variant="outline" className="text-xs font-mono">
-                Audit Trail Aktif (RFC 9457)
-              </Badge>
-            </div>
-
-            {/* Tabel Audit Responsif */}
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Tabel Log Audit"
-              className="overflow-x-auto rounded-lg border border-border focus:ring-2 focus:ring-ring focus:outline-none"
-            >
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-muted/70 text-muted-foreground border-b border-border">
-                  <tr>
-                    <th className="py-2.5 px-3.5 font-semibold">Waktu Transaksi</th>
-                    <th className="py-2.5 px-3.5 font-semibold">Aktor / Pengguna</th>
-                    <th className="py-2.5 px-3.5 font-semibold">Aktivitas / Operasi</th>
-                    <th className="py-2.5 px-3.5 font-semibold">Entitas Target</th>
-                    <th className="py-2.5 px-3.5 font-semibold">Tipe</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {MOCK_AUDIT_LOGS.map((log) => (
-                    <tr key={log.id} className="hover:bg-muted/40 transition-colors">
-                      <td className="py-3 px-3.5 font-mono text-muted-foreground whitespace-nowrap">
-                        {log.waktu}
-                      </td>
-                      <td className="py-3 px-3.5 font-semibold text-foreground">
-                        {log.aktor}
-                      </td>
-                      <td className="py-3 px-3.5 text-foreground">
-                        {log.aksi}
-                      </td>
-                      <td className="py-3 px-3.5 font-mono text-primary font-medium">
-                        {log.target}
-                      </td>
-                      <td className="py-3 px-3.5">
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] uppercase ${
-                            log.tipe === "sirkulasi"
-                              ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
-                              : log.tipe === "eksemplar"
-                              ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
-                              : log.tipe === "sistem"
-                              ? "bg-purple-500/10 text-purple-600 border-purple-500/30"
-                              : "bg-muted text-foreground"
-                          }`}
-                        >
-                          {log.tipe}
-                        </Badge>
-                      </td>
-                    </tr>
+              ) : (
+                <div className="divide-y divide-border">
+                  {data.recent_audits.map((a) => (
+                    <div key={a.id} className="py-2.5 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {a.pesan_commit}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {a.pelaku} ·{" "}
+                          {new Date(a.created_at).toLocaleString("id-ID", {
+                            day: "numeric",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      </div>
+                      <Badge variant="outline" className="font-mono text-[10px] shrink-0">
+                        {a.kode_commit}
+                      </Badge>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              )}
+            </div>
+
+            {/* Koleksi Terpopuler */}
+            <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-heading flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-primary" />
+                  <span>Koleksi Buku</span>
+                </h2>
+                <Link
+                  href="/admin/buku"
+                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                >
+                  <span>Kelola</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+
+              <div className="divide-y divide-border">
+                {data.buku_populer.map((b) => (
+                  <div key={b.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-foreground truncate">{b.judul}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {b.penulis} · {b.kategori_nama}
+                      </p>
+                    </div>
+                    <Badge variant="secondary" className="text-[11px] shrink-0">
+                      {b.tersedia} tersedia
+                    </Badge>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
+        </>
+      )}
     </div>
   );
 }

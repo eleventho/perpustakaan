@@ -11,55 +11,34 @@ import {
   CheckCircle2,
   Calendar,
 } from "lucide-react";
-import type { MockLoanItem } from "@/mocks";
+import type { UserLoanItem } from "@/types/profile";
 
 interface TabDashboardProps {
-  loans: MockLoanItem[];
+  loans: UserLoanItem[];
   onNavigateTab: (tab: "peminjaman" | "riwayat") => void;
 }
 
 export function TabDashboard({ loans, onNavigateTab }: TabDashboardProps) {
-  // Hitung metrik statistik
-  const activeLoans = loans.filter((l) => l.status === "aktif");
+  const activeLoans = loans.filter(
+    (l) => l.status === "aktif" || l.status === "terlambat" || l.status === "perpanjangan_diajukan"
+  );
   const completedLoans = loans.filter((l) => l.status === "kembali");
   const urgentLoans = activeLoans.filter((l) => l.sisa_hari <= 2);
-  const totalBukuDibaca = completedLoans.length + 10; // Baseline mock aktivitas membaca siswa
+  const totalBukuDibaca = completedLoans.length;
 
-  // Aktivitas terakhir tanpa em dash (mengikuti anti-slop R-02)
-  const recentActivities = [
-    {
-      id: "act-1",
-      tipe: "pinjam" as const,
-      judul: "Keamanan Sistem Jaringan Nirkabel & Mikrotik Praktis",
-      penulis: "Tyler Hart",
-      tanggal: "14 Nov 2026",
-      status: "Dipinjam (Aktif)",
-    },
-    {
-      id: "act-2",
-      tipe: "booking" as const,
-      judul: "Clean Architecture: Panduan Praktis Arsitektur Perangkat Lunak",
-      penulis: "Robert C. Martin",
-      tanggal: "20 Nov 2026",
-      status: "Siap Diambil di Sirkulasi",
-    },
-    {
-      id: "act-3",
-      tipe: "kembali" as const,
-      judul: "Pengembangan Fullstack Modern dengan TypeScript & Next.js",
-      penulis: "Boris Cherny",
-      tanggal: "26 Okt 2026",
-      status: "Tepat Waktu",
-    },
-    {
-      id: "act-4",
-      tipe: "kembali" as const,
-      judul: "Adab Penuntut Ilmu dan Keutamaan Mengajar",
-      penulis: "Imam An-Nawawi",
-      tanggal: "08 Okt 2026",
-      status: "Tepat Waktu",
-    },
-  ];
+  const recentActivities = loans.slice(0, 4).map((l) => ({
+    id: l.id,
+    tipe: l.status === "kembali" ? ("kembali" as const) : ("pinjam" as const),
+    judul: l.judul,
+    penulis: l.penulis,
+    tanggal: l.tanggal_pinjam,
+    status:
+      l.status === "kembali"
+        ? "Dikembalikan"
+        : l.status === "terlambat"
+          ? "Terlambat"
+          : "Dipinjam (Aktif)",
+  }));
 
   return (
     <div className="space-y-6">
@@ -247,12 +226,6 @@ export function TabDashboard({ loans, onNavigateTab }: TabDashboardProps) {
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-primary-soft text-primary border border-primary/20">
                     <BookMarked className="h-3 w-3" />
                     <span>Dipinjam</span>
-                  </span>
-                )}
-                {act.tipe === "booking" && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-warning-bg text-warning-fg border border-amber-300">
-                    <Clock className="h-3 w-3" />
-                    <span>Booking</span>
                   </span>
                 )}
               </div>

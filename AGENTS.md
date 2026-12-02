@@ -10,12 +10,12 @@ When resolving requirements, decisions, or code patterns, follow this strict pri
 
 ```
 P1 — PRIMARY SOURCE OF TRUTH (Absolute Compliance)
-  ├── 1. Master Concept Consolidation: all-in-one-BILIK.md
+  ├── 1. Master Concept Consolidation: docs/01-arsitektur/konsolidasi-bilik.md
   ├── 2. Business Logic: docs/01-arsitektur/aturan-bisnis.md
   ├── 3. Backend Technical Spec: docs/01-arsitektur/spesifikasi-backend.md
   ├── 4. Language & Naming Standard: docs/01-arsitektur/penamaan-dan-bahasa.md
   ├── 5. API Contract: docs/02-api/README.md & docs/02-api/openapi.yaml
-  ├── 6. Database Schema: infra/db/migrations/ (managed via dbmate) & docs/01-arsitektur/panduan-basis-data.md
+  ├── 6. Database Schema: frontend/prisma/schema.prisma & docs/01-arsitektur/panduan-basis-data.md
   ├── 7. Visual Design Specification: docs/03-desain/DESIGN_SYSTEM.md
   ├── 8. Design Tokens & Visual Palette: docs/03-desain/design-tokens.md & frontend/src/app/globals.css
   └── 9. Asset Guidelines: docs/03-desain/aset-gambar.md (Strict 2:3 Book Cover, 1:1 Avatar)

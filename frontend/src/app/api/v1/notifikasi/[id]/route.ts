@@ -1,52 +1,49 @@
 import { NextRequest, NextResponse } from "next/server";
-import sql from "@/server/db";
+import { prisma } from "@/server/prisma";
+import { ambilSesiAktif } from "@/server/auth";
+import { problemResponse } from "@/server/errors";
 
-interface RouteParams {
-  params: Promise<{ id: string }>;
-}
-
-export async function PATCH(request: NextRequest, { params }: RouteParams) {
-  const { id } = await params;
-  const userId = request.headers.get("x-user-id");
-
+export async function PATCH(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
-    if (userId) {
-      await sql`
-        UPDATE notifikasi
-        SET sudah_dibaca = true
-        WHERE id = ${id} AND pengguna_id = ${userId}
-      `;
-    } else {
-      await sql`
-        UPDATE notifikasi
-        SET sudah_dibaca = true
-        WHERE id = ${id}
-      `;
+    const sesi = await ambilSesiAktif();
+    if (!sesi) {
+      return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
     }
-    return NextResponse.json({ ok: true }, { status: 200 });
-  } catch {
-    return NextResponse.json({ ok: true }, { status: 200 });
+
+    const { id } = await context.params;
+    await prisma.notifikasi.updateMany({
+      where: { id, pengguna_id: sesi.pengguna.id },
+      data: { sudah_dibaca: true },
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("Notifikasi [id] PATCH error:", err);
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menandai notifikasi.");
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: RouteParams) {
-  const { id } = await params;
-  const userId = request.headers.get("x-user-id");
-
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
-    if (userId) {
-      await sql`
-        DELETE FROM notifikasi
-        WHERE id = ${id} AND pengguna_id = ${userId}
-      `;
-    } else {
-      await sql`
-        DELETE FROM notifikasi
-        WHERE id = ${id}
-      `;
+    const sesi = await ambilSesiAktif();
+    if (!sesi) {
+      return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
     }
-    return NextResponse.json({ ok: true }, { status: 200 });
-  } catch {
-    return NextResponse.json({ ok: true }, { status: 200 });
+
+    const { id } = await context.params;
+    await prisma.notifikasi.deleteMany({
+      where: { id, pengguna_id: sesi.pengguna.id },
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("Notifikasi [id] DELETE error:", err);
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menghapus notifikasi.");
   }
 }

@@ -21,12 +21,21 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/toast";
-import {
-  MOCK_BOOKS,
-  MOCK_REVIEWS,
-  type MockBook,
-  type MockReview,
-} from "@/mocks";
+import type { BookDetailItem, BookItem } from "@/types/library";
+
+interface LocalReview {
+  id: string;
+  buku_id: string;
+  pengguna_id: string;
+  pengguna_nama: string;
+  pengguna_avatar: string | null;
+  rating: number;
+  tanggal: string;
+  isi: string;
+  foto_url: string | null;
+  berguna_count: number;
+  user_voted: "ya" | "tidak" | null;
+}
 import {
   ChevronRight,
   Star,
@@ -52,37 +61,26 @@ interface BookDetailPageProps {
 export default function BookDetailPage({ params }: BookDetailPageProps) {
   const { id } = React.use(params);
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, refreshSession } = useAuth();
   const { toast } = useToast();
 
-  const book: MockBook | undefined = MOCK_BOOKS.find((b) => b.id === id);
+  const [book, setBook] = React.useState<BookDetailItem | null>(null);
+  const [relatedBooks, setRelatedBooks] = React.useState<BookItem[]>([]);
+  const [isLoadingBook, setIsLoadingBook] = React.useState(true);
+  const [isNotFound, setIsNotFound] = React.useState(false);
 
-  if (!book) {
-    notFound();
-  }
-
-  // State Container 1: Peminjaman & Gambar
-  const galleryImages = book.galeri_foto && book.galeri_foto.length > 0
-    ? book.galeri_foto
-    : [book.cover_path || book.cover_url || "/images/defaults/cover-umum.png"];
   const [activeImageIndex, setActiveImageIndex] = React.useState(0);
   const [selectedDuration, setSelectedDuration] = React.useState<number>(7);
   const [durationType, setDurationType] = React.useState<"7" | "custom">("7");
   const [customDays, setCustomDays] = React.useState<number>(14);
-  const isSinopsisLong = (book.sinopsis || "").length > 120;
   const [isFavorited, setIsFavorited] = React.useState(false);
   const [quantity, setQuantity] = React.useState(1);
 
-  // State Dialog Konfirmasi Pengajuan / Antre Buku
   const [actionType, setActionType] = React.useState<"booking" | "antre" | null>(null);
   const [actionSuccess, setActionSuccess] = React.useState<string | null>(null);
+  const [isSubmittingAction, setIsSubmittingAction] = React.useState(false);
 
-  // State Container 4: Rating & Ulasan
-  const initialBookReviews = MOCK_REVIEWS.filter((r) => r.buku_id === book.id);
-  // Jika buku belum ada ulasan khusus di mock, gunakan sample ulasan agar UI selalu kaya & berfungsi
-  const fallbackReviews = initialBookReviews.length > 0 ? initialBookReviews : MOCK_REVIEWS.slice(0, 5);
-  const [reviews, setReviews] = React.useState<MockReview[]>(fallbackReviews);
-
+  const [reviews, setReviews] = React.useState<LocalReview[]>([]);
   const [interactiveRating, setInteractiveRating] = React.useState<number>(0);
   const [hoverRating, setHoverRating] = React.useState<number>(0);
   const [activeFilter, setActiveFilter] = React.useState<string>("semua");
@@ -90,17 +88,97 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   const [newReviewText, setNewReviewText] = React.useState("");
   const [newReviewRating, setNewReviewRating] = React.useState(5);
   const [visibleReviewCount, setVisibleReviewCount] = React.useState(3);
-
-  // State Container 5: Carousel Rekomendasi Buku
-  const relatedBooks = MOCK_BOOKS.filter(
-    (b) => b.id !== book.id && (b.kategori_id === book.kategori_id || b.is_populer)
-  );
   const [carouselIndex, setCarouselIndex] = React.useState(0);
+
+  const fetchBookDetail = React.useCallback(async () => {
+    try {
+      const res = await fetch(`/api/v1/buku/${id}`, { cache: "no-store" });
+      if (res.status === 404) {
+        setIsNotFound(true);
+        return;
+      }
+      if (!res.ok) return;
+      const json = await res.json();
+      const detail = json.data as BookDetailItem;
+      setBook(detail);
+      setIsFavorited(Boolean(detail.is_favorit));
+      setReviews(
+        (detail.ulasan || []).map((u) => ({
+          id: u.id,
+          buku_id: detail.id,
+          pengguna_id: u.pengguna_id,
+          pengguna_nama: u.nama_pengulas,
+          pengguna_avatar: null,
+          rating: u.rating,
+          tanggal: new Date(u.tanggal).toLocaleDateString("id-ID", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          }),
+          isi: u.komentar,
+          foto_url: null,
+          berguna_count: 0,
+          user_voted: null,
+        }))
+      );
+    } finally {
+      setIsLoadingBook(false);
+    }
+  }, [id]);
+
+  React.useEffect(() => {
+    fetchBookDetail();
+    fetch("/api/v1/katalog", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.data && Array.isArray(d.data)) {
+          setRelatedBooks((d.data as BookItem[]).filter((b) => b.id !== id).slice(0, 8));
+        }
+      })
+      .catch(() => {});
+  }, [fetchBookDetail, id]);
+
+  if (isNotFound) {
+    notFound();
+  }
+
+  if (isLoadingBook || !book) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
+        <UtilityBar />
+        <Header />
+        <main className="flex-1 py-10">
+          <div className="mx-auto w-[min(calc(100%-32px),1280px)] flex items-center justify-center py-20">
+            <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+          </div>
+        </main>
+        <Footer />
+        <MobileNav />
+      </div>
+    );
+  }
+
+  const galleryImages = [book.cover_url || "/images/defaults/cover-umum.png"];
+  const isSinopsisLong = (book.sinopsis || "").length > 120;
   const maxCarouselIndex = Math.max(0, relatedBooks.length - 4);
 
   // Handler Favorit
-  const handleFavoriteClick = () => {
-    const next = !isFavorited;
+  const handleFavoriteClick = async () => {
+    if (!user) {
+      router.push(`/masuk?next=/buku/${book.id}`);
+      return;
+    }
+    const res = await fetch("/api/v1/favorit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ buku_id: book.id }),
+    });
+    if (!res.ok) {
+      toast({ message: "Gagal memperbarui favorit", variant: "error" });
+      return;
+    }
+    const data = await res.json();
+    const next = Boolean(data.is_favorit);
     setIsFavorited(next);
     toast({
       message: next
@@ -123,7 +201,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
     if (user.is_blocked) {
       toast({
-        message: "Akun Anda sedang dibekukan. Hubungi pustakawan untuk informasi lebih lanjut.",
+        message: "Akun Anda sedang dibekukan. Hubungi admin perpustakaan untuk informasi lebih lanjut.",
         variant: "error",
       });
       return;
@@ -137,13 +215,13 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       return;
     }
 
-    if (user.reservasi_aktif) {
+    if (user.pinjaman_aktif || user.reservasi_aktif) {
       toast({
-        message: "Anda memiliki ajuan pinjam",
+        message: "Anda masih memiliki pinjaman atau pengajuan aktif",
         variant: "warning",
         action: {
-          label: "Lihat Ajuan",
-          onClick: () => router.push("/pinjaman"),
+          label: "Lihat Aktivitas",
+          onClick: () => router.push("/profil?tab=peminjaman"),
         },
       });
       return;
@@ -152,42 +230,73 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     setActionType(type);
   };
 
-  const handleConfirmAction = () => {
-    if (actionType === "booking") {
+  const handleConfirmAction = async () => {
+    if (!actionType || isSubmittingAction) return;
+    setIsSubmittingAction(true);
+
+    try {
+      const endpoint =
+        actionType === "booking"
+          ? "/api/v1/reservasi/pengajuan"
+          : "/api/v1/reservasi/antre";
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ buku_id: book.id }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        toast({
+          message: data?.detail || "Gagal memproses permintaan.",
+          variant: "error",
+        });
+        setActionType(null);
+        return;
+      }
+
+      await Promise.all([refreshSession(), fetchBookDetail()]);
       setActionSuccess(
-        `Pengajuan peminjaman "${book.judul}" berhasil diajukan. Ambil buku di meja sirkulasi dalam 24 jam.`
+        actionType === "booking"
+          ? `Pengajuan peminjaman "${book.judul}" berhasil diajukan. Ambil buku di meja sirkulasi dalam 24 jam.`
+          : `Berhasil masuk antrean buku "${book.judul}". Anda akan otomatis dipromosikan saat buku siap diambil.`
       );
-    } else {
-      setActionSuccess(
-        `Berhasil masuk antrean buku "${book.judul}". Anda akan otomatis dipromosikan saat buku siap diambil.`
-      );
+      setActionType(null);
+    } finally {
+      setIsSubmittingAction(false);
     }
-    setActionType(null);
   };
 
   // Handler Submit Tulis Ulasan
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newReviewText.trim()) return;
+    if (!user) {
+      router.push(`/masuk?next=/buku/${book.id}`);
+      return;
+    }
 
-    const newRev: MockReview = {
-      id: `rev-${reviews.length + 101}`,
-      buku_id: book.id,
-      pengguna_id: user?.id || "usr-anon",
-      pengguna_nama: user?.nama || "Warga SMK TI Bazma",
-      pengguna_avatar: user?.foto_url || "/images/defaults/avatar.png",
-      rating: newReviewRating,
-      tanggal: "Hari ini, 20 November 2026",
-      isi: newReviewText.trim(),
-      foto_url: null,
-      berguna_count: 0,
-      user_voted: null,
-    };
+    const res = await fetch("/api/v1/ulasan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        buku_id: book.id,
+        rating: newReviewRating,
+        komentar: newReviewText.trim(),
+      }),
+    });
 
-    setReviews([newRev, ...reviews]);
+    if (!res.ok) {
+      toast({ message: "Gagal menyimpan ulasan.", variant: "error" });
+      return;
+    }
+
+    await fetchBookDetail();
     setIsWriteReviewOpen(false);
     setNewReviewText("");
     setInteractiveRating(newReviewRating);
+    toast({ message: "Ulasan Anda telah disimpan.", variant: "success" });
   };
 
   // Handler Vote Kegunaan Ulasan (Ya / Tidak)
@@ -259,12 +368,6 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             >
               {book.kategori_nama}
             </Link>
-            {book.subkategori && (
-              <>
-                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
-                <span className="text-muted-foreground">{book.subkategori}</span>
-              </>
-            )}
             <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
             <span className="text-heading font-semibold truncate max-w-[240px] sm:max-w-none">
               {book.judul}
@@ -558,15 +661,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             </h2>
 
             <div className="max-w-4xl space-y-3.5 text-sm leading-relaxed text-foreground/90">
-              {book.deskripsi_lengkap && book.deskripsi_lengkap.length > 0 ? (
-                book.deskripsi_lengkap.map((paragraf, pIdx) => (
-                  <p key={pIdx} className="text-justify sm:text-left">
-                    {paragraf}
-                  </p>
-                ))
-              ) : (
-                <p>{book.sinopsis}</p>
-              )}
+              <p className="whitespace-pre-line">{book.sinopsis}</p>
             </div>
           </section>
 
@@ -612,22 +707,18 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                   <span className="font-semibold text-foreground text-right">{book.kategori_nama}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-border/50">
-                  <span className="text-muted-foreground">Subkategori</span>
-                  <span className="font-semibold text-foreground text-right">{book.subkategori || "Novel / Fiksi"}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-border/50">
                   <span className="text-muted-foreground">Bahasa</span>
-                  <span className="font-semibold text-foreground text-right">{book.bahasa || "Indonesia"}</span>
+                  <span className="font-semibold text-foreground text-right">Indonesia</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-border/50">
-                  <span className="text-muted-foreground">Jumlah Halaman</span>
+                  <span className="text-muted-foreground">Lokasi Rak</span>
                   <span className="font-semibold text-foreground text-right">
-                    {book.jumlah_halaman ? `${book.jumlah_halaman} Halaman` : "529 Halaman"}
+                    {book.eksemplar?.[0]?.lokasi_rak || "Rak A1"}
                   </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-border/50">
-                  <span className="text-muted-foreground">Edisi</span>
-                  <span className="font-semibold text-foreground text-right">{book.edisi || "Edisi Pertama"}</span>
+                  <span className="text-muted-foreground">Nomor Panggil</span>
+                  <span className="font-semibold text-foreground text-right">{book.nomor_panggil || "-"}</span>
                 </div>
               </div>
             </div>
@@ -651,21 +742,21 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                   </span>
                 </div>
                 <div className="bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
-                  <span className="text-amber-700 block text-[11px]">Dialokasikan</span>
+                  <span className="text-amber-700 block text-[11px]">Direservasi</span>
                   <span className="text-base font-bold text-amber-600 mt-0.5 block">
-                    {book.eksemplar_dibooking}
+                    {book.eksemplar_direservasi ?? 0}
                   </span>
                 </div>
                 <div className="bg-blue-500/10 p-3 rounded-lg border border-blue-500/20">
                   <span className="text-blue-700 block text-[11px]">Dipinjam</span>
                   <span className="text-base font-bold text-blue-600 mt-0.5 block">
-                    {book.eksemplar_dipinjam}
+                    {(book.eksemplar || []).filter((e) => e.status === "dipinjam").length}
                   </span>
                 </div>
                 <div className="bg-purple-500/10 p-3 rounded-lg border border-purple-500/20">
-                  <span className="text-purple-700 block text-[11px]">Perbaikan</span>
+                  <span className="text-purple-700 block text-[11px]">Rusak / Hilang</span>
                   <span className="text-base font-bold text-purple-600 mt-0.5 block">
-                    {book.eksemplar_perbaikan || 1}
+                    {(book.eksemplar || []).filter((e) => e.status === "rusak" || e.status === "hilang").length}
                   </span>
                 </div>
               </div>
@@ -1081,7 +1172,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             </DialogTitle>
             <DialogDescription>
               {actionType === "booking"
-                ? "Satu eksemplar fisik akan disisihkan selama 24 jam kalender di rak sirkulasi meja pustakawan."
+                ? "Satu eksemplar fisik akan disisihkan selama 24 jam kalender di rak sirkulasi meja admin."
                 : `Anda akan didaftarkan ke antrean daring FIFO untuk buku "${book.judul}". Begitu buku dikembalikan, Anda otomatis dipromosikan.`}
             </DialogDescription>
           </DialogHeader>

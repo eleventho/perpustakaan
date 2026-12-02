@@ -1,0 +1,73 @@
+import { NextResponse } from "next/server";
+import { ambilSesiAktif } from "@/server/auth";
+import { prisma } from "@/server/prisma";
+
+export async function GET() {
+  try {
+    const sesi = await ambilSesiAktif();
+    if (!sesi) {
+      return NextResponse.json({ pengguna: null }, { status: 200 });
+    }
+
+    const u = sesi.pengguna;
+
+    const [dendaAgg, reservasiAktif, pinjamanAktif] = await Promise.all([
+      prisma.denda.aggregate({
+        where: { pengguna_id: u.id, status: "belum_lunas" },
+        _sum: { nominal: true },
+      }),
+      prisma.reservasi.findFirst({
+        where: { pengguna_id: u.id, status: { in: ["menunggu", "siap_diambil"] } },
+        include: { buku: true, eksemplar: true },
+        orderBy: { created_at: "desc" },
+      }),
+      prisma.pinjaman.findFirst({
+        where: { pengguna_id: u.id, status: { in: ["aktif", "terlambat"] } },
+        include: { eksemplar: { include: { buku: true } } },
+        orderBy: { tanggal_pinjam: "desc" },
+      }),
+    ]);
+
+    return NextResponse.json({
+      pengguna: {
+        id: u.id,
+        nomor_induk: u.nomor_induk,
+        nama_lengkap: u.nama_lengkap,
+        email: u.email,
+        kelas_atau_jabatan: u.kelas_atau_jabatan,
+        peran: u.peran,
+        is_admin_master: u.is_admin_master,
+        status_blokir: u.status_blokir,
+        wajib_ganti_password: u.wajib_ganti_password,
+        denda_aktif: dendaAgg._sum.nominal ?? 0,
+        reservasi_aktif: reservasiAktif
+          ? {
+              id: reservasiAktif.id,
+              kode_reservasi: reservasiAktif.kode_reservasi,
+              jenis: reservasiAktif.jenis,
+              status: reservasiAktif.status,
+              buku_id: reservasiAktif.buku_id,
+              buku_judul: reservasiAktif.buku.judul,
+              buku_penulis: reservasiAktif.buku.penulis,
+              kode_barcode: reservasiAktif.eksemplar?.kode_barcode ?? null,
+              waktu_tenggat: reservasiAktif.waktu_tenggat?.toISOString() ?? null,
+            }
+          : null,
+        pinjaman_aktif: pinjamanAktif
+          ? {
+              id: pinjamanAktif.id,
+              status: pinjamanAktif.status,
+              buku_id: pinjamanAktif.eksemplar.buku_id,
+              buku_judul: pinjamanAktif.eksemplar.buku.judul,
+              kode_barcode: pinjamanAktif.eksemplar.kode_barcode,
+              tanggal_pinjam: pinjamanAktif.tanggal_pinjam.toISOString(),
+              tanggal_jatuh_tempo: pinjamanAktif.tanggal_jatuh_tempo.toISOString(),
+            }
+          : null,
+      },
+    });
+  } catch (err) {
+    console.error("Session fetch error:", err);
+    return NextResponse.json({ pengguna: null }, { status: 200 });
+  }
+}

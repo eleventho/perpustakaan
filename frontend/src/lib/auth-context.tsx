@@ -1,144 +1,199 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
-import type { MockUserSession } from "@/mocks";
+import { usePathname, useRouter } from "next/navigation";
+
+export interface AuthReservasiAktif {
+  id: string;
+  kode_reservasi: string;
+  jenis: "pengajuan" | "antre";
+  status: string;
+  buku_id: string;
+  buku_judul: string;
+  buku_penulis: string;
+  kode_barcode: string | null;
+  waktu_tenggat: string | null;
+}
+
+export interface AuthPinjamanAktif {
+  id: string;
+  status: string;
+  buku_id: string;
+  buku_judul: string;
+  kode_barcode: string;
+  tanggal_pinjam: string;
+  tanggal_jatuh_tempo: string;
+}
+
+export interface AuthUser {
+  id: string;
+  nomor_induk: string;
+  identitas: string;
+  nama_lengkap: string;
+  nama: string;
+  email: string | null;
+  kelas_atau_jabatan: string;
+  kelas_atau_unit: string;
+  peran_list: ("warga" | "admin" | "admin_master")[];
+  peran: "warga" | "admin" | "admin_master";
+  is_admin_master: boolean;
+  status_blokir: string;
+  is_blocked: boolean;
+  wajib_ganti_password: boolean;
+  denda_aktif: number;
+  foto_path?: string | null;
+  foto_url?: string | null;
+  reservasi_aktif: AuthReservasiAktif | null;
+  pinjaman_aktif: AuthPinjamanAktif | null;
+}
+
+export interface LoginResult {
+  ok: boolean;
+  error?: string;
+  wajib_ganti_password?: boolean;
+}
 
 export interface AuthContextType {
-  user: MockUserSession | null;
+  user: AuthUser | null;
   isLoading: boolean;
-  login: (nomorInduk: string, roleHint?: "warga" | "admin" | "admin_master") => Promise<boolean>;
-  logout: () => void;
+  login: (nomorInduk: string, password: string) => Promise<LoginResult>;
+  logout: () => Promise<void>;
+  refreshSession: () => Promise<void>;
 }
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
 
-// 3 Akun Persona Resmi BILIK: Warga, Admin, dan Admin Master
-export const PRESET_ACCOUNTS: Record<string, MockUserSession> = {
-  warga: {
-    id: "usr-warga-1",
-    nama: "Muhammad Fadhil",
-    identitas: "0061234567",
-    peran: "warga",
-    kelas_atau_unit: "XII SIJA 1",
-    denda_aktif: 0,
-    is_blocked: false,
-    foto_path: "avatars/user-1.png",
-    foto_url: "/images/avatars/user-1.png",
-    reservasi_aktif: {
-      id: "res-101",
-      jenis: "booking",
-      buku_id: "buku-bumi",
-      buku_judul: "Bumi",
-      buku_penulis: "Tere Liye",
-      kode_booking: "BKG-202611-0042",
-      nomor_induk_eksemplar: "BK-0004",
-      status: "siap_diambil",
-      waktu_tenggat_iso: "2026-11-21T14:30:00+07:00",
-      sisa_waktu_teks: "16 jam tersisa",
-    },
-  },
-  admin: {
-    id: "usr-admin-1",
-    nama: "Ibu Nurul Hidayah",
-    identitas: "ADMIN-002",
-    peran: "admin",
-    kelas_atau_unit: "Kepala Perpustakaan",
-    denda_aktif: 0,
-    is_blocked: false,
-    foto_path: "avatars/user-2.png",
-    foto_url: "/images/avatars/user-2.png",
-    reservasi_aktif: null,
-  },
-  admin_master: {
-    id: "usr-admin-master",
-    nama: "Pak Ridwan Santoso",
-    identitas: "ADMIN-001",
-    peran: "admin_master",
-    kelas_atau_unit: "Kepala Lab & IT TEFA",
-    denda_aktif: 0,
-    is_blocked: false,
-    foto_path: "avatars/user-default.png",
-    foto_url: "/images/avatars/user-default.png",
-    reservasi_aktif: null,
-  },
-};
+function mapApiUser(raw: Record<string, unknown>): AuthUser {
+  const peranList = Array.isArray(raw.peran)
+    ? (raw.peran as ("warga" | "admin" | "admin_master")[])
+    : ["warga" as const];
+  const isMaster = Boolean(raw.is_admin_master) || peranList.includes("admin_master");
+  const primaryRole: "warga" | "admin" | "admin_master" = isMaster
+    ? "admin_master"
+    : peranList.includes("admin")
+      ? "admin"
+      : "warga";
 
-function subscribe(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener("bilik_auth_change", callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener("bilik_auth_change", callback);
+  return {
+    id: String(raw.id || ""),
+    nomor_induk: String(raw.nomor_induk || ""),
+    identitas: String(raw.nomor_induk || ""),
+    nama_lengkap: String(raw.nama_lengkap || ""),
+    nama: String(raw.nama_lengkap || ""),
+    email: raw.email ? String(raw.email) : null,
+    kelas_atau_jabatan: String(raw.kelas_atau_jabatan || ""),
+    kelas_atau_unit: String(raw.kelas_atau_jabatan || ""),
+    peran_list: peranList,
+    peran: primaryRole,
+    is_admin_master: isMaster,
+    status_blokir: String(raw.status_blokir || "normal"),
+    is_blocked: String(raw.status_blokir || "normal") !== "normal",
+    wajib_ganti_password: Boolean(raw.wajib_ganti_password),
+    denda_aktif: Number(raw.denda_aktif || 0),
+    foto_url: null,
+    reservasi_aktif: (raw.reservasi_aktif as AuthReservasiAktif | null) ?? null,
+    pinjaman_aktif: (raw.pinjaman_aktif as AuthPinjamanAktif | null) ?? null,
   };
-}
-
-function getSnapshot(): string | null {
-  try {
-    return localStorage.getItem("bilik_active_session");
-  } catch {
-    return null;
-  }
-}
-
-function getServerSnapshot(): string | null {
-  return null;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const [user, setUser] = React.useState<AuthUser | null>(null);
+  const [isLoading, setIsLoading] = React.useState(true);
 
-  // useSyncExternalStore secara native menangani SSR snapshot & hydration tanpa mismatch
-  const sessionRaw = React.useSyncExternalStore(
-    subscribe,
-    getSnapshot,
-    getServerSnapshot
-  );
-
-  const user = React.useMemo(() => {
-    if (!sessionRaw) return null;
+  const refreshSession = React.useCallback(async () => {
     try {
-      return JSON.parse(sessionRaw) as MockUserSession;
+      const res = await fetch("/api/v1/auth/sesi", { cache: "no-store" });
+      if (!res.ok) {
+        setUser(null);
+        return;
+      }
+      const data = await res.json();
+      if (data?.pengguna) {
+        setUser(mapApiUser(data.pengguna));
+      } else {
+        setUser(null);
+      }
     } catch {
-      return null;
+      setUser(null);
+    } finally {
+      setIsLoading(false);
     }
-  }, [sessionRaw]);
+  }, []);
 
-  const login = async (
-    nomorInduk: string,
-    roleHint?: "warga" | "admin" | "admin_master"
-  ): Promise<boolean> => {
-    let matchedUser: MockUserSession | null = null;
+  React.useEffect(() => {
+    let active = true;
+    fetch("/api/v1/auth/sesi", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        setUser(data?.pengguna ? mapApiUser(data.pengguna) : null);
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    if (roleHint && PRESET_ACCOUNTS[roleHint]) {
-      matchedUser = PRESET_ACCOUNTS[roleHint];
-    } else {
-      const found = Object.values(PRESET_ACCOUNTS).find(
-        (acc) => acc.identitas.toLowerCase() === nomorInduk.trim().toLowerCase()
-      );
-      if (found) matchedUser = found;
+  // Wajib ganti password awal ketika pertama kali login
+  React.useEffect(() => {
+    if (!isLoading && user?.wajib_ganti_password) {
+      if (pathname !== "/ganti-password" && pathname !== "/masuk") {
+        router.replace("/ganti-password");
+      }
     }
+  }, [isLoading, user, pathname, router]);
 
-    if (matchedUser) {
-      localStorage.setItem("bilik_active_session", JSON.stringify(matchedUser));
-      document.cookie = `bilik_user_role=${matchedUser.peran}; path=/; max-age=86400; SameSite=Lax`;
+  const login = async (nomorInduk: string, password: string): Promise<LoginResult> => {
+    try {
+      const res = await fetch("/api/v1/auth/masuk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nomor_induk: nomorInduk, password }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: data?.detail || "Nomor Induk atau kata sandi tidak sesuai.",
+        };
+      }
+
+      await refreshSession();
       window.dispatchEvent(new Event("bilik_auth_change"));
-      return true;
-    }
 
-    return false;
+      return {
+        ok: true,
+        wajib_ganti_password: Boolean(data?.pengguna?.wajib_ganti_password),
+      };
+    } catch {
+      return {
+        ok: false,
+        error: "Gagal terhubung ke server autentikasi.",
+      };
+    }
   };
 
-  const logout = () => {
-    localStorage.removeItem("bilik_active_session");
-    document.cookie = "bilik_user_role=; path=/; max-age=0;";
-    window.dispatchEvent(new Event("bilik_auth_change"));
-    router.push("/");
-    router.refresh();
+  const logout = async () => {
+    try {
+      await fetch("/api/v1/auth/keluar", { method: "POST" });
+    } finally {
+      setUser(null);
+      window.dispatchEvent(new Event("bilik_auth_change"));
+      router.push("/");
+      router.refresh();
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading: false, login, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

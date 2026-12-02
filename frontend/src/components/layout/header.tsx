@@ -15,7 +15,15 @@ import { Button } from "@/components/ui/button";
 import { ReservationPopover } from "@/components/layout/reservation-popover";
 import { UserNav } from "@/components/layout/user-nav";
 import { useAuth } from "@/lib/auth-context";
-import { MOCK_CATEGORIES, MOCK_POPULAR_SEARCHES, MOCK_BOOKS } from "@/mocks";
+import type { BookItem, CategoryItem } from "@/types/library";
+
+const POPULAR_TERMS = [
+  "Laskar Pelangi",
+  "Bumi",
+  "Laut Bercerita",
+  "Gadis Kretek",
+  "Hujan",
+];
 
 export function Header() {
   const router = useRouter();
@@ -23,7 +31,24 @@ export function Header() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState("Semua Kategori");
   const [isSuggestionsOpen, setIsSuggestionsOpen] = React.useState(false);
+  const [books, setBooks] = React.useState<BookItem[]>([]);
+  const [categories, setCategories] = React.useState<CategoryItem[]>([]);
   const searchContainerRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    fetch("/api/v1/katalog")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.data)) setBooks(data.data);
+        if (Array.isArray(data.kategori)) setCategories(data.kategori);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const queryClean = searchQuery.trim().toLowerCase();
 
@@ -32,11 +57,9 @@ export function Header() {
     if (!queryClean) return [];
     const list: string[] = [];
 
-    // Tambahkan query teks yang sedang diketik pengguna
     list.push(searchQuery.trim());
 
-    // Cari judul buku yang cocok
-    MOCK_BOOKS.forEach((book) => {
+    books.forEach((book) => {
       if (
         book.judul.toLowerCase().includes(queryClean) ||
         book.penulis.toLowerCase().includes(queryClean)
@@ -48,14 +71,14 @@ export function Header() {
     });
 
     return list.slice(0, 5);
-  }, [queryClean, searchQuery]);
+  }, [queryClean, searchQuery, books]);
 
-  // 2. Rekomendasi nama penulis yang relevan dari data buku (Gambar 4 & 5)
+  // 2. Rekomendasi nama penulis yang relevan dari data buku
   const authorSuggestions = React.useMemo(() => {
     if (!queryClean) return [];
     const map = new Map<string, { nama: string; jumlahBuku: number }>();
 
-    MOCK_BOOKS.forEach((book) => {
+    books.forEach((book) => {
       if (book.penulis.toLowerCase().includes(queryClean)) {
         const item = map.get(book.penulis);
         if (item) {
@@ -67,7 +90,7 @@ export function Header() {
     });
 
     return Array.from(map.values()).slice(0, 3);
-  }, [queryClean]);
+  }, [queryClean, books]);
 
   // Tutup dropdown autocomplete saat klik di luar
   React.useEffect(() => {
@@ -164,7 +187,7 @@ export function Header() {
                   >
                     Semua Kategori
                   </DropdownMenuItem>
-                  {MOCK_CATEGORIES.map((cat) => (
+                  {categories.map((cat) => (
                     <DropdownMenuItem
                       key={cat.id}
                       onClick={() => setSelectedCategory(cat.nama)}
@@ -263,7 +286,7 @@ export function Header() {
 
             {/* Rekomendasi Pencarian Teks Minimalis (Dipisah | di bawah search bar) */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-1 pt-0.5">
-              {MOCK_POPULAR_SEARCHES.slice(0, 5).map((term, index) => (
+              {POPULAR_TERMS.slice(0, 5).map((term, index) => (
                 <React.Fragment key={term}>
                   {index > 0 && (
                     <span aria-hidden="true" className="text-muted-foreground/40 text-xs select-none shrink-0">
@@ -326,7 +349,7 @@ export function Header() {
 
         {/* Popular Search Chips di Ponsel */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {MOCK_POPULAR_SEARCHES.slice(0, 5).map((term) => (
+          {POPULAR_TERMS.slice(0, 5).map((term) => (
             <button
               key={term}
               type="button"

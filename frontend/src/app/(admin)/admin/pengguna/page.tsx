@@ -1,355 +1,265 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { MOCK_MEMBERS, type MockMemberPersona } from "@/mocks";
-import {
-  Users,
-  Search,
-  Plus,
-  KeyRound,
-  ShieldAlert,
-  ShieldCheck,
-  CheckCircle2,
-  Lock,
-  Unlock,
-  AlertTriangle,
-} from "lucide-react";
+import { Users, Search, Plus, KeyRound, Lock, Unlock, ShieldAlert, ShieldCheck } from "lucide-react";
 
-interface AdminUserItem extends MockMemberPersona {
-  peran: "warga" | "admin" | "admin_master";
-  is_blocked: boolean;
+interface AdminUserRow {
+  id: string;
+  nomor_induk: string;
+  nama_lengkap: string;
+  email: string | null;
+  kelas_atau_jabatan: string;
+  peran: string[];
+  is_admin_master: boolean;
+  status_blokir: string;
+  denda_aktif: number;
+  pinjaman_aktif_count: number;
 }
 
-const INITIAL_ADMIN_USERS: AdminUserItem[] = [
-  ...MOCK_MEMBERS.map((m) => ({
-    ...m,
-    peran: "warga" as const,
-    is_blocked: false,
-  })),
-  {
-    id: "usr-admin-02",
-    nama: "Ibu Nurul Hidayah, S.I.Pust",
-    identitas: "ADMIN-002",
-    kelas_atau_unit: "Unit Perpustakaan",
-    status_kelayakan: "memenuhi_syarat",
-    denda: 0,
-    pinjaman_aktif_count: 0,
-    booking_aktif: null,
-    foto_url: "/images/avatars/user-2.png",
-    peran: "admin",
-    is_blocked: false,
-  },
-  {
-    id: "usr-admin-01",
-    nama: "Pak Ridwan Santoso, M.Kom",
-    identitas: "ADMIN-001",
-    kelas_atau_unit: "Laboratorium & IT Bazma",
-    status_kelayakan: "memenuhi_syarat",
-    denda: 0,
-    pinjaman_aktif_count: 0,
-    booking_aktif: null,
-    foto_url: "/images/avatars/user-default.png",
-    peran: "admin_master",
-    is_blocked: false,
-  },
-];
-
 export default function ManajemenPenggunaPage() {
-  const [users, setUsers] = React.useState<AdminUserItem[]>(INITIAL_ADMIN_USERS);
+  const [users, setUsers] = React.useState<AdminUserRow[]>([]);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [roleFilter, setRoleFilter] = React.useState<"semua" | "warga" | "admin" | "admin_master">("semua");
-  const [notification, setNotification] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [notification, setNotification] = React.useState<string | null>(null);
+  const [isLoading, setIsLoading] = React.useState(true);
 
-  // Dialog Tambah Pengguna
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [newNama, setNewNama] = React.useState("");
   const [newIdentitas, setNewIdentitas] = React.useState("");
-  const [newPeran, setNewPeran] = React.useState<"warga" | "admin" | "admin_master">("warga");
-  const [newKelas, setNewKelas] = React.useState("X SIJA 1");
+  const [newKelas, setNewKelas] = React.useState("");
+  const [newPassword, setNewPassword] = React.useState("");
+  const [newPeran, setNewPeran] = React.useState<"warga" | "admin">("warga");
 
-  // Filtered Users
+  const [resetTarget, setResetTarget] = React.useState<AdminUserRow | null>(null);
+  const [resetPasswordVal, setResetPasswordVal] = React.useState("");
+
+  const loadUsers = React.useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/v1/admin/pengguna", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setUsers(data.data || []);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  const handleToggleBlock = async (u: AdminUserRow) => {
+    const res = await fetch(`/api/v1/admin/pengguna/${u.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggle_blokir" }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setNotification(data?.detail || "Gagal mengubah status blokir.");
+      return;
+    }
+    setNotification(`Status blokir ${u.nama_lengkap} diperbarui.`);
+    await loadUsers();
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    const res = await fetch(`/api/v1/admin/pengguna/${resetTarget.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reset_password", password_baru: resetPasswordVal }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setNotification(data?.detail || "Gagal mereset kata sandi.");
+      return;
+    }
+    setNotification(`Kata sandi ${resetTarget.nama_lengkap} berhasil direset.`);
+    setResetTarget(null);
+    setResetPasswordVal("");
+  };
+
+  const handleAddUserSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/v1/admin/pengguna", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        nomor_induk: newIdentitas.trim(),
+        nama_lengkap: newNama.trim(),
+        kelas_atau_jabatan: newKelas.trim(),
+        password: newPassword,
+        peran: newPeran,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setNotification(data?.detail || "Gagal mendaftarkan pengguna.");
+      return;
+    }
+    setIsAddOpen(false);
+    setNewNama("");
+    setNewIdentitas("");
+    setNewKelas("");
+    setNewPassword("");
+    setNotification(`Akun ${data.data?.nama_lengkap} berhasil didaftarkan.`);
+    await loadUsers();
+  };
+
   const filteredUsers = users.filter((u) => {
-    if (roleFilter !== "semua" && u.peran !== roleFilter) return false;
+    if (roleFilter === "admin_master" && !u.is_admin_master) return false;
+    if (roleFilter === "admin" && !u.peran.includes("admin")) return false;
+    if (roleFilter === "warga" && u.peran.includes("admin")) return false;
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      return u.nama.toLowerCase().includes(q) || u.identitas.toLowerCase().includes(q);
+      const q = searchQuery.toLowerCase();
+      return (
+        u.nama_lengkap.toLowerCase().includes(q) ||
+        u.nomor_induk.toLowerCase().includes(q)
+      );
     }
     return true;
   });
 
-  // Handler Reset Password ke default "Bilik2026!"
-  const handleResetPassword = (user: AdminUserItem) => {
-    setNotification({
-      type: "success",
-      message: `Kata sandi untuk ${user.nama} (${user.identitas}) berhasil di-reset ke default 'Bilik2026!'.`,
-    });
-  };
-
-  // Handler Toggle Blokir
-  const handleToggleBlock = (userId: string) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === userId) {
-          const nextBlocked = !u.is_blocked;
-          setNotification({
-            type: "success",
-            message: `Akun ${u.nama} berhasil di-${nextBlocked ? "blokir sementara dari sirkulasi" : "buka kembali pemblokirannya"}.`,
-          });
-          return { ...u, is_blocked: nextBlocked };
-        }
-        return u;
-      })
-    );
-  };
-
-  // Handler Tambah Pengguna
-  const handleAddUserSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newNama.trim() || !newIdentitas.trim()) return;
-
-    const newUser: AdminUserItem = {
-      id: `usr-${Date.now()}`,
-      nama: newNama.trim(),
-      identitas: newIdentitas.trim(),
-      kelas_atau_unit: newKelas,
-      peran: newPeran,
-      status_kelayakan: "memenuhi_syarat",
-      denda: 0,
-      pinjaman_aktif_count: 0,
-      booking_aktif: null,
-      foto_url: "/images/avatars/.png",
-      is_blocked: false,
-    };
-
-    setUsers((prev) => [newUser, ...prev]);
-    setIsAddOpen(false);
-    setNewNama("");
-    setNewIdentitas("");
-    setNotification({
-      type: "success",
-      message: `Pengguna baru "${newUser.nama}" (${newUser.identitas}) berhasil didaftarkan dengan password default 'Bilik2026!'.`,
-    });
-  };
-
   return (
     <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link href="/admin" className="hover:text-foreground transition-colors">
-          Beranda Admin
-        </Link>
-        <span>/</span>
-        <span className="text-muted-foreground">Pengelolaan</span>
-        <span>/</span>
-        <span className="text-foreground font-medium">Data Warga</span>
-      </nav>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <Users className="h-7 w-7 text-primary" />
+          <span>Data Warga</span>
+        </h1>
 
-          {/* Heading */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-                <Users className="h-7 w-7 text-primary" />
-                <span>Manajemen Pengguna &amp; Akses Sirkulasi</span>
-              </h1>
-              <p className="text-sm text-muted-foreground mt-1">
-                Kelola identitas warga siswa dan administrator. Reset kata sandi default dan kontrol hak peminjaman.
-              </p>
-            </div>
+        <Button onClick={() => setIsAddOpen(true)} className="text-xs font-semibold gap-1.5">
+          <Plus className="h-4 w-4" />
+          <span>Tambah Pengguna</span>
+        </Button>
+      </div>
 
+      {notification && (
+        <div className="rounded-lg border border-border bg-muted/50 p-3 text-xs font-medium flex items-center justify-between">
+          <span>{notification}</span>
+          <button type="button" onClick={() => setNotification(null)} className="cursor-pointer">
+            ✕
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row gap-3 justify-between">
+        <div className="flex items-center gap-1.5">
+          {(["semua", "warga", "admin", "admin_master"] as const).map((r) => (
             <Button
-              onClick={() => setIsAddOpen(true)}
-              className="text-xs font-semibold gap-1.5 shrink-0 h-10 px-4"
+              key={r}
+              size="sm"
+              variant={roleFilter === r ? "default" : "outline"}
+              onClick={() => setRoleFilter(r)}
+              className="text-xs h-8 capitalize"
             >
-              <Plus className="h-4 w-4" />
-              <span>Tambah Pengguna Baru</span>
+              {r.replace("_", " ")}
             </Button>
-          </div>
+          ))}
+        </div>
 
-          {/* Notifikasi Alert */}
-          {notification && (
-            <div
-              className={`flex items-start justify-between gap-3 rounded-lg border p-4 text-xs font-medium transition-all ${
-                notification.type === "success"
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-900"
-                  : "border-red-500/30 bg-red-500/10 text-red-900"
-              }`}
-            >
-              <div className="flex items-start gap-2.5">
-                {notification.type === "success" ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
-                )}
-                <span>{notification.message}</span>
-              </div>
-              <button
-                onClick={() => setNotification(null)}
-                className="text-xs hover:opacity-70 focus:outline-none"
-                aria-label="Tutup notifikasi"
-              >
-                ✕
-              </button>
-            </div>
-          )}
+        <div className="relative w-full sm:w-72">
+          <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama atau Nomor Induk..."
+            className="w-full rounded-lg border border-border bg-background pl-8 pr-3 py-1.5 text-xs"
+          />
+        </div>
+      </div>
 
-          {/* Filter Bar */}
-          <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
-            {/* Filter Role */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-              <Button
-                size="sm"
-                variant={roleFilter === "semua" ? "default" : "outline"}
-                onClick={() => setRoleFilter("semua")}
-                className="text-xs h-8"
-              >
-                Semua ({users.length})
-              </Button>
-              <Button
-                size="sm"
-                variant={roleFilter === "warga" ? "default" : "outline"}
-                onClick={() => setRoleFilter("warga")}
-                className="text-xs h-8"
-              >
-                Warga Siswa
-              </Button>
-              <Button
-                size="sm"
-                variant={roleFilter === "admin_master" ? "default" : "outline"}
-                onClick={() => setRoleFilter("admin_master")}
-                className="text-xs h-8"
-              >
-                Admin Master
-              </Button>
-              <Button
-                size="sm"
-                variant={roleFilter === "admin" ? "default" : "outline"}
-                onClick={() => setRoleFilter("admin")}
-                className="text-xs h-8"
-              >
-                Administrator
-              </Button>
-            </div>
-
-            {/* Kolom Pencarian */}
-            <div className="relative w-full sm:w-72">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama atau NISN/NIP..."
-                className="w-full rounded-lg border border-border bg-background pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-              />
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
-            </div>
-          </div>
-
-          {/* TABEL PENGGUNA RESPONSIF */}
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Tabel Manajemen Pengguna"
-            className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs focus:ring-2 focus:ring-ring focus:outline-none"
-          >
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-muted/70 text-muted-foreground border-b border-border sticky top-0 z-10">
-                <tr>
-                  <th className="py-3 px-4 font-semibold">Pengguna</th>
-                  <th className="py-3 px-4 font-semibold">Identitas (NISN/NIP)</th>
-                  <th className="py-3 px-4 font-semibold">Peran</th>
-                  <th className="py-3 px-4 font-semibold">Unit / Kelas</th>
-                  <th className="py-3 px-4 font-semibold">Hak Peminjaman</th>
-                  <th className="py-3 px-4 font-semibold">Status Akun</th>
-                  <th className="py-3 px-4 font-semibold text-right">Aksi Manajemen</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filteredUsers.map((item) => (
-                  <tr key={item.id} className="hover:bg-muted/40 transition-colors">
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <UserAvatar src={item.foto_url} nama={item.nama} size={32} />
-                        <span className="font-bold text-foreground">{item.nama}</span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 font-mono font-medium text-foreground">
-                      {item.identitas}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <Badge
+      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <table className="w-full text-left text-xs border-collapse">
+          <thead className="bg-muted/70 text-muted-foreground border-b border-border">
+            <tr>
+              <th className="py-3 px-4 font-semibold">Pengguna</th>
+              <th className="py-3 px-4 font-semibold">Nomor Induk</th>
+              <th className="py-3 px-4 font-semibold">Peran</th>
+              <th className="py-3 px-4 font-semibold">Kelas / Jabatan</th>
+              <th className="py-3 px-4 font-semibold">Kelayakan</th>
+              <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {isLoading ? (
+              <tr>
+                <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                  Memuat data...
+                </td>
+              </tr>
+            ) : (
+              filteredUsers.map((item) => (
+                <tr key={item.id} className="hover:bg-muted/40">
+                  <td className="py-3 px-4">
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar nama={item.nama_lengkap} size={32} />
+                      <span className="font-bold text-foreground">{item.nama_lengkap}</span>
+                    </div>
+                  </td>
+                  <td className="py-3 px-4 font-mono">{item.nomor_induk}</td>
+                  <td className="py-3 px-4">
+                    <Badge variant="outline" className="text-[10px] uppercase">
+                      {item.is_admin_master
+                        ? "admin_master"
+                        : item.peran.includes("admin")
+                          ? "admin"
+                          : "warga"}
+                    </Badge>
+                  </td>
+                  <td className="py-3 px-4 text-muted-foreground">{item.kelas_atau_jabatan}</td>
+                  <td className="py-3 px-4">
+                    {item.status_blokir !== "normal" ? (
+                      <Badge variant="destructive" className="text-[10px]">Diblokir</Badge>
+                    ) : item.denda_aktif > 0 ? (
+                      <span className="text-destructive font-semibold flex items-center gap-1">
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                        Rp {item.denda_aktif.toLocaleString("id-ID")}
+                      </span>
+                    ) : (
+                      <span className="text-emerald-600 font-medium flex items-center gap-1">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        Layak
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3 px-4 text-right">
+                    <div className="flex justify-end gap-1.5">
+                      <Button
+                        size="sm"
                         variant="outline"
-                        className={`text-[10px] uppercase font-semibold ${
-                          item.peran === "admin"
-                            ? "bg-purple-500/10 text-purple-600 border-purple-500/30"
-                            : item.peran === "admin_master"
-                            ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
-                            : "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
-                        }`}
+                        onClick={() => {
+                          setResetTarget(item);
+                          setResetPasswordVal("");
+                        }}
+                        className="h-7 text-[11px] gap-1 px-2"
                       >
-                        {item.peran}
-                      </Badge>
-                    </td>
-                    <td className="py-3.5 px-4 text-muted-foreground">{item.kelas_atau_unit}</td>
-                    <td className="py-3.5 px-4">
-                      {item.denda > 0 ? (
-                        <span className="text-red-600 font-semibold flex items-center gap-1">
-                          <ShieldAlert className="h-3.5 w-3.5" />
-                          Denda Rp {item.denda.toLocaleString("id-ID")}
-                        </span>
-                      ) : item.status_kelayakan === "kuota_penuh" ? (
-                        <span className="text-amber-600 font-medium">Pinjam 1 Buku (Penuh)</span>
-                      ) : (
-                        <span className="text-emerald-600 font-medium flex items-center gap-1">
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          Bebas Syarat
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      {item.is_blocked ? (
-                        <Badge variant="destructive" className="text-[10px]">
-                          Diblokir
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-[10px]">
-                          Aktif
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleResetPassword(item)}
-                          className="h-7 text-[11px] gap-1 px-2"
-                          title="Reset Password ke default Bilik2026!"
-                        >
-                          <KeyRound className="h-3 w-3 text-muted-foreground" />
-                          <span>Reset PWD</span>
-                        </Button>
+                        <KeyRound className="h-3 w-3" />
+                        <span>Reset Sandi</span>
+                      </Button>
+                      {!item.is_admin_master && (
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => handleToggleBlock(item.id)}
-                          className={`h-7 text-[11px] gap-1 px-2 ${
-                            item.is_blocked
-                              ? "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
-                              : "text-red-600 hover:text-red-700 hover:bg-red-50"
-                          }`}
+                          onClick={() => handleToggleBlock(item)}
+                          className="h-7 text-[11px] gap-1 px-2"
                         >
-                          {item.is_blocked ? (
+                          {item.status_blokir !== "normal" ? (
                             <>
                               <Unlock className="h-3 w-3" />
                               <span>Buka</span>
@@ -361,85 +271,96 @@ export default function ManajemenPenggunaPage() {
                             </>
                           )}
                         </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
 
-      {/* DIALOG TAMBAH PENGGUNA */}
+      {/* Dialog Tambah Pengguna */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Pendaftaran Akun Pengguna Baru</DialogTitle>
-            <DialogDescription>
-              Buat akun warga siswa, admin, atau staf. Kata sandi otomatis disetel ke default:{" "}
-              <strong>Bilik2026!</strong>.
-            </DialogDescription>
+            <DialogTitle>Tambah Pengguna</DialogTitle>
           </DialogHeader>
-
-          <form onSubmit={handleAddUserSubmit} className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Nama Lengkap</label>
-              <input
-                type="text"
-                required
-                value={newNama}
-                onChange={(e) => setNewNama(e.target.value)}
-                placeholder="Contoh: Rian Anggara"
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">
-                Nomor Induk / Identitas (NISN / NIP)
-              </label>
-              <input
-                type="text"
-                required
-                value={newIdentitas}
-                onChange={(e) => setNewIdentitas(e.target.value)}
-                placeholder="Contoh: 0061234999 atau PUST-002"
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Peran / Role</label>
-                <select
-                  value={newPeran}
-                  onChange={(e) => setNewPeran(e.target.value as "warga" | "admin" | "admin_master")}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                >
-                  <option value="warga">Warga Siswa</option>
-                  <option value="admin">Admin Perpustakaan</option>
-                  <option value="admin_master">Admin Master</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Kelas / Unit</label>
-                <input
-                  type="text"
-                  required
-                  value={newKelas}
-                  onChange={(e) => setNewKelas(e.target.value)}
-                  placeholder="Contoh: XII SIJA 2"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
-            </div>
-
-            <DialogFooter className="pt-3">
+          <form onSubmit={handleAddUserSubmit} className="space-y-3 py-2">
+            <input
+              type="text"
+              required
+              value={newNama}
+              onChange={(e) => setNewNama(e.target.value)}
+              placeholder="Nama Lengkap"
+              className="w-full rounded-md border border-border px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              required
+              value={newIdentitas}
+              onChange={(e) => setNewIdentitas(e.target.value)}
+              placeholder="Nomor Induk (NISN / NIP)"
+              className="w-full rounded-md border border-border px-3 py-2 text-xs font-mono"
+            />
+            <input
+              type="text"
+              required
+              value={newKelas}
+              onChange={(e) => setNewKelas(e.target.value)}
+              placeholder="Kelas / Jabatan (mis. XII SIJA)"
+              className="w-full rounded-md border border-border px-3 py-2 text-xs"
+            />
+            <select
+              value={newPeran}
+              onChange={(e) => setNewPeran(e.target.value as "warga" | "admin")}
+              className="w-full rounded-md border border-border px-3 py-2 text-xs"
+            >
+              <option value="warga">Warga</option>
+              <option value="admin">Warga + Admin</option>
+            </select>
+            <input
+              type="password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Kata Sandi Awal (min. 8 karakter, huruf besar, angka, simbol)"
+              className="w-full rounded-md border border-border px-3 py-2 text-xs"
+            />
+            <DialogFooter>
               <Button type="button" variant="outline" size="sm" onClick={() => setIsAddOpen(false)}>
                 Batal
               </Button>
-              <Button type="submit" size="sm" className="font-semibold">
-                Simpan &amp; Terbitkan Akun
+              <Button type="submit" size="sm">
+                Simpan
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Reset Sandi */}
+      <Dialog open={Boolean(resetTarget)} onOpenChange={(o) => !o && setResetTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset Kata Sandi: {resetTarget?.nama_lengkap}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleResetPasswordSubmit} className="space-y-3 py-2">
+            <input
+              type="password"
+              required
+              value={resetPasswordVal}
+              onChange={(e) => setResetPasswordVal(e.target.value)}
+              placeholder="Kata sandi sementara baru"
+              className="w-full rounded-md border border-border px-3 py-2 text-xs"
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" size="sm" onClick={() => setResetTarget(null)}>
+                Batal
+              </Button>
+              <Button type="submit" size="sm">
+                Simpan Kata Sandi
               </Button>
             </DialogFooter>
           </form>
