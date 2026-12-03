@@ -492,7 +492,7 @@ export function TabPeminjamanSaya({
           </div>
 
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Perpanjangan akan menambahkan durasi pinjam selama <strong>7 hari kalender</strong> terhitung dari tanggal jatuh tempo saat ini, dengan persetujuan pustakawan.
+            Perpanjangan akan menambahkan durasi pinjam selama <strong>7 hari kalender</strong> terhitung dari tanggal jatuh tempo saat ini, dengan persetujuan Admin perpustakaan.
           </p>
 
           <form onSubmit={handleConfirmExtend} className="space-y-4">

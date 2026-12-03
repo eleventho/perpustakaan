@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
+import { emitRealtimeEvent } from "@/server/realtime";
 
 const prosesSchema = z.object({
   keputusan: z.enum(["disetujui", "ditolak"]),
@@ -83,6 +84,10 @@ export async function POST(
         entitas_id: ajuan.id,
       });
     });
+
+    emitRealtimeEvent({ topic: "perpanjangan", action: "updated", pengguna_id: ajuan.pengguna_id, entity_id: ajuan.id });
+    emitRealtimeEvent({ topic: "pinjaman", action: "updated", pengguna_id: ajuan.pengguna_id, entity_id: ajuan.pinjaman_id });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: ajuan.pengguna_id, target_peran: "warga" });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

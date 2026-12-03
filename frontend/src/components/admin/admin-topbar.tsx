@@ -15,7 +15,7 @@ const PAGE_CONTEXT_TITLES: Record<string, string> = {
   "/admin": "Dashboard",
   "/admin/sirkulasi": "Meja Sirkulasi",
   "/admin/peminjaman": "Daftar Peminjaman",
-  "/admin/reservasi": "Antrean & Reservasi",
+  "/admin/reservasi": "Antrean & Pengajuan",
   "/admin/transaksi": "Riwayat Transaksi",
   "/admin/denda": "Denda & Pelanggaran",
   "/admin/buku": "Katalog Buku",
@@ -27,6 +27,7 @@ const PAGE_CONTEXT_TITLES: Record<string, string> = {
   "/admin/audit-log": "Audit Log",
   "/admin/pengaturan": "Pengaturan Sistem",
   "/admin/literasi": "Program Literasi",
+  "/admin/notifikasi": "Pusat Notifikasi Admin",
 };
 
 export function AdminTopbar({ onToggleMobileMenu }: AdminTopbarProps) {
@@ -100,14 +101,14 @@ export function AdminTopbar({ onToggleMobileMenu }: AdminTopbarProps) {
 
       {/* Sisi Kanan: Ikon Notifikasi + Jam Aktual & Tanggal Asia/Jakarta */}
       <div className="flex items-center gap-3.5 sm:gap-5 shrink-0">
-        {/* Ikon Notifikasi Menuju /notifikasi */}
+        {/* Ikon Notifikasi Menuju /admin/notifikasi */}
         <Link
-          href="/notifikasi"
+          href="/admin/notifikasi"
           className="relative flex h-9 w-9 items-center justify-center rounded-full text-foreground hover:bg-muted/70 hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
           aria-label={
             unreadCount > 0
-              ? `Notifikasi (${unreadCount} belum dibaca)`
-              : "Notifikasi"
+              ? `Notifikasi Admin (${unreadCount} belum dibaca)`
+              : "Notifikasi Admin"
           }
         >
           <Bell className="h-5 w-5" />

@@ -1,15 +1,18 @@
 "use client";
 
 import * as React from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
-export type NotificationCategory = "peminjaman" | "antrean" | "riwayat";
+export type NotificationCategory = "peminjaman" | "antrean" | "riwayat" | "sirkulasi" | "sistem";
 
 export interface AppNotification {
   id: string;
   judul: string;
   pesan: string;
   kategori: NotificationCategory;
+  targetPeran?: "warga" | "admin" | "admin_master";
   href: string;
   createdAt: string;
   waktuTeks: string;
@@ -20,6 +23,7 @@ interface NotificationContextType {
   notifications: AppNotification[];
   unreadCount: number;
   isLoading: boolean;
+  konteks: "warga" | "admin";
   markAsRead: (id: string) => Promise<void>;
   deleteNotification: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
@@ -31,10 +35,21 @@ const NotificationContext = React.createContext<NotificationContextType | undefi
   undefined
 );
 
-function inferCategoryAndHref(tautan?: string | null, judul?: string, pesan?: string): {
+function inferCategoryAndHref(
+  tautan?: string | null,
+  judul?: string,
+  pesan?: string,
+  targetPeran?: string
+): {
   kategori: NotificationCategory;
   href: string;
 } {
+  if (targetPeran === "admin_master") {
+    return { kategori: "sistem", href: tautan || "/admin/log-sistem" };
+  }
+  if (targetPeran === "admin" || (tautan && tautan.startsWith("/admin"))) {
+    return { kategori: "sirkulasi", href: tautan || "/admin/sirkulasi" };
+  }
   if (tautan && tautan.includes("tab=antrean")) {
     return { kategori: "antrean", href: "/profil?tab=antrean" };
   }
@@ -80,19 +95,68 @@ function formatRelativeTime(isoDate: string): string {
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const userId = user?.id;
+  const pathname = usePathname();
+  const konteks: "warga" | "admin" = pathname?.startsWith("/admin") ? "admin" : "warga";
   const [notifications, setNotifications] = React.useState<AppNotification[]>([]);
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
 
+  const mapRows = React.useCallback(
+    (
+      rows: Array<{
+        id: string;
+        judul: string;
+        pesan: string;
+        tautan?: string | null;
+        targetPeran?: "warga" | "admin" | "admin_master";
+        target_peran?: "warga" | "admin" | "admin_master";
+        sudahDibaca?: boolean;
+        sudah_dibaca?: boolean;
+        createdAt?: string;
+        created_at?: string;
+      }>
+    ) => {
+      const mapped: AppNotification[] = rows.map((row) => {
+        const targetPeran = row.targetPeran ?? row.target_peran;
+        const createdAt = row.createdAt ?? row.created_at ?? new Date().toISOString();
+        const sudahDibaca = Boolean(row.sudahDibaca ?? row.sudah_dibaca);
+        const { kategori, href } = inferCategoryAndHref(
+          row.tautan,
+          row.judul,
+          row.pesan,
+          targetPeran
+        );
+        return {
+          id: row.id,
+          judul: row.judul,
+          pesan: row.pesan,
+          kategori,
+          targetPeran,
+          href: row.tautan || href,
+          createdAt,
+          waktuTeks: formatRelativeTime(createdAt),
+          sudahDibaca,
+        };
+      });
+
+      mapped.sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      return mapped;
+    },
+    []
+  );
+
   const refreshNotifications = React.useCallback(async () => {
-    if (!user?.id) {
+    if (!userId) {
       setNotifications([]);
       return;
     }
 
     setIsLoading(true);
     try {
-      const res = await fetch("/api/v1/notifikasi", {
-        headers: { "x-user-id": user.id },
+      const res = await fetch(`/api/v1/notifikasi?konteks=${konteks}`, {
+        headers: { "x-user-id": userId },
         cache: "no-store",
       });
       if (!res.ok) {
@@ -101,105 +165,107 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       }
       const json = await res.json();
       const rows = Array.isArray(json?.data) ? json.data : [];
-
-      const mapped: AppNotification[] = rows.map(
-        (row: {
-          id: string;
-          judul: string;
-          pesan: string;
-          tautan?: string | null;
-          sudah_dibaca: boolean;
-          created_at: string;
-        }) => {
-          const { kategori, href } = inferCategoryAndHref(row.tautan, row.judul, row.pesan);
-          return {
-            id: row.id,
-            judul: row.judul,
-            pesan: row.pesan,
-            kategori,
-            href: row.tautan || href,
-            createdAt: row.created_at,
-            waktuTeks: formatRelativeTime(row.created_at),
-            sudahDibaca: Boolean(row.sudah_dibaca),
-          };
-        }
-      );
-
-      // Urutkan dari yang paling baru ke paling lama
-      mapped.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-      setNotifications(mapped);
+      setNotifications(mapRows(rows));
     } catch {
       setNotifications([]);
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id]);
+  }, [userId, konteks, mapRows]);
 
   React.useEffect(() => {
-    refreshNotifications();
-  }, [refreshNotifications]);
+    if (!userId) return;
+    let cancelled = false;
+    fetch(`/api/v1/notifikasi?konteks=${konteks}`, {
+      headers: { "x-user-id": userId },
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled) return;
+        const rows = Array.isArray(json?.data) ? json.data : [];
+        setNotifications(mapRows(rows));
+      })
+      .catch(() => {
+        if (!cancelled) setNotifications([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, konteks, mapRows]);
+
+  useRealtimeSync({
+    enabled: Boolean(userId),
+    konteks,
+    topics: ["notifikasi"],
+    onSync: () => {
+      refreshNotifications();
+    },
+  });
 
   const markAsRead = React.useCallback(
     async (id: string) => {
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, sudahDibaca: true } : n))
       );
-      if (!user?.id) return;
+      if (!userId) return;
       try {
         await fetch(`/api/v1/notifikasi/${encodeURIComponent(id)}`, {
           method: "PATCH",
-          headers: { "x-user-id": user.id },
+          headers: { "x-user-id": userId },
         });
       } catch {
         // State UI tetap terjaga; sinkronisasi DB berjalan best-effort
       }
     },
-    [user?.id]
+    [userId]
   );
 
   const deleteNotification = React.useCallback(
     async (id: string) => {
       setNotifications((prev) => prev.filter((n) => n.id !== id));
-      if (!user?.id) return;
+      if (!userId) return;
       try {
         await fetch(`/api/v1/notifikasi/${encodeURIComponent(id)}`, {
           method: "DELETE",
-          headers: { "x-user-id": user.id },
+          headers: { "x-user-id": userId },
         });
       } catch {
         // State UI tetap terjaga
       }
     },
-    [user?.id]
+    [userId]
   );
 
   const markAllAsRead = React.useCallback(async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, sudahDibaca: true })));
-    if (!user?.id) return;
+    if (!userId) return;
     try {
-      await fetch("/api/v1/notifikasi", {
+      await fetch(`/api/v1/notifikasi?konteks=${konteks}`, {
         method: "PATCH",
-        headers: { "x-user-id": user.id },
+        headers: {
+          "Content-Type": "application/json",
+          "x-user-id": userId,
+        },
+        body: JSON.stringify({ mark_all: true, konteks }),
       });
     } catch {
       // State UI tetap terjaga
     }
-  }, [user?.id]);
+  }, [userId, konteks]);
 
   const deleteAllNotifications = React.useCallback(async () => {
     setNotifications([]);
-    if (!user?.id) return;
+    if (!userId) return;
     try {
-      await fetch("/api/v1/notifikasi", {
+      await fetch(`/api/v1/notifikasi?konteks=${konteks}`, {
         method: "DELETE",
-        headers: { "x-user-id": user.id },
+        headers: { "x-user-id": userId },
       });
     } catch {
       // State UI tetap terjaga
     }
-  }, [user?.id]);
+  }, [userId, konteks]);
 
   const unreadCount = React.useMemo(
     () => notifications.filter((n) => !n.sudahDibaca).length,
@@ -211,6 +277,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       notifications,
       unreadCount,
       isLoading,
+      konteks,
       markAsRead,
       deleteNotification,
       markAllAsRead,
@@ -221,6 +288,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       notifications,
       unreadCount,
       isLoading,
+      konteks,
       markAsRead,
       deleteNotification,
       markAllAsRead,

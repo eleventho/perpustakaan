@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Boxes, Search } from "lucide-react";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
 interface EksemplarRow {
   id: string;
@@ -18,15 +19,63 @@ export default function EksemplarPage() {
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("semua");
   const [isLoading, setIsLoading] = React.useState(true);
+  const [updatingId, setUpdatingId] = React.useState<string | null>(null);
+  const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  const loadEksemplar = React.useCallback(async () => {
+    const res = await fetch("/api/v1/admin/eksemplar", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.data) setItems(data.data);
+    }
+  }, []);
 
   React.useEffect(() => {
+    let cancelled = false;
     fetch("/api/v1/admin/eksemplar", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.data) setItems(data.data);
+        if (!cancelled && data?.data) setItems(data.data);
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  useRealtimeSync({
+    enabled: true,
+    konteks: "admin",
+    topics: ["eksemplar", "pinjaman", "reservasi"],
+    onSync: () => {
+      loadEksemplar();
+    },
+  });
+
+  const handleStatusChange = async (id: string, nextStatus: "tersedia" | "rusak" | "hilang") => {
+    setUpdatingId(id);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/v1/admin/eksemplar", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status: nextStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ type: "error", message: data?.detail || "Gagal mengubah kondisi eksemplar." });
+        return;
+      }
+      await loadEksemplar();
+      setFeedback({ type: "success", message: "Kondisi fisik eksemplar berhasil diperbarui." });
+    } catch {
+      setFeedback({ type: "error", message: "Terjadi kesalahan jaringan saat memperbarui kondisi." });
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   const filtered = items.filter((c) => {
     if (statusFilter !== "semua" && c.status !== statusFilter) return false;
@@ -73,6 +122,17 @@ export default function EksemplarPage() {
       </div>
 
       <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+        {feedback && (
+          <div
+            className={
+              feedback.type === "success"
+                ? "rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300"
+                : "rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            }
+          >
+            {feedback.message}
+          </div>
+        )}
         <div className="flex flex-col sm:flex-row gap-3 justify-between">
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -106,30 +166,61 @@ export default function EksemplarPage() {
                 <th className="py-3 px-4">Judul Buku</th>
                 <th className="py-3 px-4">Lokasi Rak</th>
                 <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Ubah Kondisi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border bg-card">
               {isLoading ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
                     Memuat data...
                   </td>
                 </tr>
               ) : (
-                filtered.map((item) => (
-                  <tr key={item.id} className="hover:bg-muted/40">
-                    <td className="py-3 px-4 font-mono font-bold text-foreground">
-                      {item.kode_barcode}
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-heading">{item.judul_buku}</td>
-                    <td className="py-3 px-4 text-muted-foreground">{item.lokasi_rak}</td>
-                    <td className="py-3 px-4">
-                      <Badge variant="outline" className="capitalize text-[11px]">
-                        {item.status}
-                      </Badge>
-                    </td>
-                  </tr>
-                ))
+                filtered.map((item) => {
+                  const canEditCondition =
+                    item.status === "tersedia" ||
+                    item.status === "rusak" ||
+                    item.status === "hilang";
+                  return (
+                    <tr key={item.id} className="hover:bg-muted/40">
+                      <td className="py-3 px-4 font-mono font-bold text-foreground">
+                        {item.kode_barcode}
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-heading">{item.judul_buku}</td>
+                      <td className="py-3 px-4 text-muted-foreground">{item.lokasi_rak}</td>
+                      <td className="py-3 px-4">
+                        <Badge variant="outline" className="capitalize text-[11px]">
+                          {item.status}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {canEditCondition ? (
+                          <select
+                            aria-label={`Ubah kondisi ${item.kode_barcode}`}
+                            value={item.status}
+                            disabled={updatingId === item.id}
+                            onChange={(e) =>
+                              handleStatusChange(
+                                item.id,
+                                e.target.value as "tersedia" | "rusak" | "hilang"
+                              )
+                            }
+                            className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground disabled:opacity-50"
+                          >
+                            <option value="tersedia">Normal / Tersedia</option>
+                            <option value="rusak">Rusak</option>
+                            <option value="hilang">Hilang</option>
+                          </select>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">
+                            Dalam sirkulasi
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

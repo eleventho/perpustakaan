@@ -1,9 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BookMarked, Check, X, Search } from "lucide-react";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
+import { cn } from "@/lib/utils";
 
 interface PeminjamanRow {
   id: string;
@@ -31,12 +34,15 @@ interface AjuanPerpanjanganRow {
   status: string;
 }
 
-export default function DaftarPeminjamanPage() {
+function DaftarPeminjamanContent() {
+  const searchParams = useSearchParams();
+  const ajuanParam = searchParams.get("ajuan");
   const [pinjaman, setPinjaman] = React.useState<PeminjamanRow[]>([]);
   const [ajuan, setAjuan] = React.useState<AjuanPerpanjanganRow[]>([]);
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("semua");
   const [isLoading, setIsLoading] = React.useState(true);
+  const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
@@ -53,17 +59,56 @@ export default function DaftarPeminjamanPage() {
   }, []);
 
   React.useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let cancelled = false;
+    fetch("/api/v1/admin/peminjaman", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setPinjaman(data.pinjaman || []);
+          setAjuan(data.ajuan_perpanjangan || []);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useRealtimeSync({
+    enabled: true,
+    konteks: "admin",
+    topics: ["pinjaman", "perpanjangan"],
+    onSync: () => {
+      loadData();
+    },
+  });
 
   const handleProsesAjuan = async (id: string, keputusan: "disetujui" | "ditolak") => {
+    setFeedback(null);
+    const prevAjuan = ajuan;
+    // Optimistic UI: langsung keluarkan dari daftar menunggu
+    setAjuan((curr) => curr.map((item) => (item.id === id ? { ...item, status: keputusan } : item)));
+
     const res = await fetch(`/api/v1/admin/perpanjangan/${id}/proses`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ keputusan }),
     });
     if (res.ok) {
+      setFeedback({
+        type: "success",
+        message:
+          keputusan === "disetujui"
+            ? "Ajuan perpanjangan disetujui dan jatuh tempo diperbarui."
+            : "Ajuan perpanjangan ditolak.",
+      });
       await loadData();
+    } else {
+      setAjuan(prevAjuan);
+      const err = await res.json().catch(() => ({}));
+      setFeedback({ type: "error", message: err?.detail || "Gagal memproses ajuan perpanjangan." });
     }
   };
 
@@ -90,6 +135,19 @@ export default function DaftarPeminjamanPage() {
         </h1>
       </div>
 
+      {feedback && (
+        <div
+          className={cn(
+            "rounded-xl border px-4 py-3 text-xs font-medium",
+            feedback.type === "success"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              : "border-destructive/30 bg-destructive/10 text-destructive"
+          )}
+        >
+          {feedback.message}
+        </div>
+      )}
+
       {pendingAjuan.length > 0 && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
           <h2 className="text-sm font-bold text-heading">
@@ -99,7 +157,10 @@ export default function DaftarPeminjamanPage() {
             {pendingAjuan.map((a) => (
               <div
                 key={a.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-xs"
+                className={cn(
+                  "flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border bg-card p-3 text-xs transition-all",
+                  ajuanParam === a.id ? "border-primary ring-2 ring-primary/30 bg-primary-soft/20" : "border-border"
+                )}
               >
                 <div>
                   <div className="font-bold text-heading">
@@ -223,5 +284,20 @@ export default function DaftarPeminjamanPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function DaftarPeminjamanPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="space-y-4">
+          <div className="h-9 w-56 rounded-lg bg-muted animate-pulse" />
+          <div className="h-64 rounded-xl bg-muted animate-pulse" />
+        </div>
+      }
+    >
+      <DaftarPeminjamanContent />
+    </React.Suspense>
   );
 }

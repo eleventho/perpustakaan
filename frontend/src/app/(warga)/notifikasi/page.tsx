@@ -34,6 +34,8 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   peminjaman: "Peminjaman",
   antrean: "Antrean Buku",
   riwayat: "Riwayat Membaca",
+  sirkulasi: "Sirkulasi",
+  sistem: "Sistem",
 };
 
 export default function NotifikasiPage() {

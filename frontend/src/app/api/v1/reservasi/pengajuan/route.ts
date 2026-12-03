@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
+import { emitRealtimeEvent } from "@/server/realtime";
 
 const pengajuanSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
@@ -109,6 +110,29 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      const admins = await tx.pengguna.findMany({
+        where: {
+          deleted_at: null,
+          OR: [
+            { is_admin_master: true },
+            { peran: { hasSome: ["admin", "admin_master"] } },
+          ],
+        },
+        select: { id: true },
+      });
+
+      if (admins.length > 0) {
+        await tx.notifikasi.createMany({
+          data: admins.map((adm) => ({
+            pengguna_id: adm.id,
+            target_peran: "admin",
+            judul: "Pengajuan Peminjaman Baru",
+            pesan: `${pengguna.nama_lengkap} (${pengguna.nomor_induk}) mengajukan peminjaman buku "${eksemplarTersedia.buku.judul}" (${eksemplarTersedia.kode_barcode}).`,
+            tautan: `/admin/sirkulasi?warga=${pengguna.id}&reservasi=${reservasi.id}`,
+          })),
+        });
+      }
+
       await catatAuditCommit(tx, {
         pengguna_id: pengguna.id,
         konteks_peran: "warga",
@@ -121,6 +145,11 @@ export async function POST(request: NextRequest) {
 
       return reservasi;
     });
+
+    emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: pengguna.id, entity_id: result.id });
+    emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: result.eksemplar_id ?? undefined });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: pengguna.id, target_peran: "warga" });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
 
     return NextResponse.json({ data: result }, { status: 201 });
   } catch (err) {

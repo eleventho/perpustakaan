@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import {
   LayoutDashboard,
   BookOpen,
@@ -66,8 +67,28 @@ export default function AdminDashboardPage() {
   }, []);
 
   React.useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    let cancelled = false;
+    fetch("/api/v1/admin/dashboard", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && json) setData(json);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useRealtimeSync({
+    enabled: true,
+    konteks: "admin",
+    topics: ["reservasi", "pinjaman", "perpanjangan", "eksemplar", "denda"],
+    onSync: () => {
+      loadDashboard();
+    },
+  });
 
   const kpi = data?.kpi;
 
@@ -124,7 +145,7 @@ export default function AdminDashboardPage() {
               </div>
               <div className="text-2xl font-extrabold text-heading">{kpi.pinjaman_aktif}</div>
               <p className="text-xs text-muted-foreground">
-                {kpi.pinjaman_terlambat} terlambat · {kpi.reservasi_aktif} reservasi aktif
+                {kpi.pinjaman_terlambat} terlambat · {kpi.reservasi_aktif} pengajuan aktif
               </p>
             </div>
 

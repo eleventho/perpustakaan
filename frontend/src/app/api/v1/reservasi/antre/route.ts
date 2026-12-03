@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
+import { emitRealtimeEvent } from "@/server/realtime";
 
 const antreSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
@@ -114,6 +115,9 @@ export async function POST(request: NextRequest) {
 
       return created;
     });
+
+    emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: pengguna.id, entity_id: reservasi.id });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: pengguna.id, target_peran: "warga" });
 
     return NextResponse.json(
       { data: reservasi, posisi_antrean: antreanSaatIni + 1 },

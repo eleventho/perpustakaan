@@ -8,6 +8,7 @@ import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { useAuth } from "@/lib/auth-context";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import type { BookItem } from "@/types/library";
 import type { UserLoanItem, UserQueueItem } from "@/types/profile";
 import { ChevronRight } from "lucide-react";
@@ -192,6 +193,16 @@ export default function ProfilPage() {
       fetchProfileData();
     }
   }, [user, fetchProfileData]);
+
+  useRealtimeSync({
+    enabled: Boolean(user),
+    konteks: "warga",
+    topics: ["reservasi", "pinjaman", "perpanjangan", "denda", "pengguna"],
+    onSync: () => {
+      fetchProfileData();
+      refreshSession();
+    },
+  });
 
   const handleSelectTab = React.useCallback(
     (tab: ProfileTab) => {

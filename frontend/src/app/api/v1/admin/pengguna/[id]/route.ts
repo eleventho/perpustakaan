@@ -6,6 +6,8 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { validatePasswordPolicy } from "@/server/password-policy";
 import { catatAuditCommit } from "@/server/audit";
+import { promosikanAntreanFIFO } from "@/server/fifo";
+import { emitRealtimeEvent } from "@/server/realtime";
 import { KodePeran } from "@prisma/client";
 
 const updateUserSchema = z.discriminatedUnion("action", [
@@ -50,20 +52,89 @@ export async function PATCH(
 
     if (parsed.data.action === "toggle_blokir") {
       const nextStatus = target.status_blokir === "normal" ? "blokir_sementara" : "normal";
+      const tanggalLabel = new Date().toLocaleDateString("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+
       await prisma.$transaction(async (tx) => {
         await tx.pengguna.update({
           where: { id: target.id },
           data: { status_blokir: nextStatus },
         });
+
+        let cancelledCount = 0;
+        if (nextStatus !== "normal") {
+          const reservasiAktif = await tx.reservasi.findMany({
+            where: {
+              pengguna_id: target.id,
+              status: { in: ["menunggu", "siap_diambil"] },
+            },
+          });
+
+          if (reservasiAktif.length > 0) {
+            await tx.reservasi.updateMany({
+              where: {
+                pengguna_id: target.id,
+                status: { in: ["menunggu", "siap_diambil"] },
+              },
+              data: {
+                status: "batal",
+                alasan_batal: "Akun diblokir oleh Admin.",
+              },
+            });
+            cancelledCount = reservasiAktif.length;
+
+            for (const r of reservasiAktif) {
+              if (r.status === "siap_diambil" && r.eksemplar_id) {
+                await promosikanAntreanFIFO(tx, r.buku_id, r.eksemplar_id);
+              }
+            }
+          }
+
+          await tx.notifikasi.create({
+            data: {
+              pengguna_id: target.id,
+              target_peran: "warga",
+              judul: "Akun Diblokir Sementara",
+              pesan:
+                cancelledCount > 0
+                  ? `Akun Anda diblokir pada ${tanggalLabel} karena pelanggaran sistem. Sebanyak ${cancelledCount} antrean atau pengajuan aktif Anda telah dibatalkan otomatis.`
+                  : `Akun Anda diblokir pada ${tanggalLabel} karena pelanggaran sistem. Hubungi Admin perpustakaan untuk informasi lebih lanjut.`,
+              tautan: "/profil",
+            },
+          });
+        } else {
+          await tx.notifikasi.create({
+            data: {
+              pengguna_id: target.id,
+              target_peran: "warga",
+              judul: "Status Blokir Akun Dilepas",
+              pesan: `Status blokir akun Anda telah dilepas pada ${tanggalLabel}. Anda dapat kembali mengajukan peminjaman dan mengantre buku.`,
+              tautan: "/profil",
+            },
+          });
+        }
+
         await catatAuditCommit(tx, {
           pengguna_id: auth.pengguna.id,
           konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
           aksi: nextStatus === "normal" ? "buka_blokir" : "blokir_akun",
-          pesan_commit: `Mengubah status blokir ${target.nomor_induk} menjadi ${nextStatus}`,
+          pesan_commit:
+            cancelledCount > 0
+              ? `Mengubah status blokir ${target.nomor_induk} menjadi ${nextStatus} dan membatalkan ${cancelledCount} antrean/pengajuan aktif`
+              : `Mengubah status blokir ${target.nomor_induk} menjadi ${nextStatus}`,
           tabel: "pengguna",
           entitas_id: target.id,
         });
       });
+
+      emitRealtimeEvent({ topic: "pengguna", action: "updated", pengguna_id: target.id, entity_id: target.id });
+      emitRealtimeEvent({ topic: "reservasi", action: "updated", pengguna_id: target.id });
+      emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: target.id, target_peran: "warga" });
+
       return NextResponse.json({ ok: true, status_blokir: nextStatus });
     }
 

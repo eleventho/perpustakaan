@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import {
   ScanLine,
   Search,
@@ -78,7 +79,10 @@ interface PinjamanAktifRow {
 function MejaSirkulasiContent() {
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") || "peminjaman";
+  const wargaParam = searchParams.get("warga");
+  const reservasiParam = searchParams.get("reservasi");
   const [activeTab, setActiveTab] = React.useState(initialTab);
+  const deepLinkAppliedRef = React.useRef(false);
 
   const [wargaList, setWargaList] = React.useState<WargaSirkulasi[]>([]);
   const [pinjamanAktif, setPinjamanAktif] = React.useState<PinjamanAktifRow[]>([]);
@@ -107,14 +111,67 @@ function MejaSirkulasiContent() {
     });
     if (res.ok) {
       const data = await res.json();
-      setWargaList(data.warga || []);
+      const loadedWarga: WargaSirkulasi[] = data.warga || [];
+      setWargaList(loadedWarga);
       setPinjamanAktif(data.pinjaman_aktif || []);
+
+      if (wargaParam && !deepLinkAppliedRef.current) {
+        const matched = loadedWarga.find((w) => w.id === wargaParam);
+        if (matched) {
+          deepLinkAppliedRef.current = true;
+          setSelectedWarga(matched);
+          setActiveTab("peminjaman");
+          if (
+            matched.reservasi_aktif &&
+            (!reservasiParam || matched.reservasi_aktif.id === reservasiParam) &&
+            matched.reservasi_aktif.kode_barcode
+          ) {
+            setBarcodeInput(matched.reservasi_aktif.kode_barcode);
+          }
+        }
+      }
     }
-  }, []);
+  }, [wargaParam, reservasiParam]);
 
   React.useEffect(() => {
-    loadSirkulasiData();
-  }, [loadSirkulasiData]);
+    let cancelled = false;
+    fetch("/api/v1/admin/sirkulasi", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const loadedWarga: WargaSirkulasi[] = data.warga || [];
+        setWargaList(loadedWarga);
+        setPinjamanAktif(data.pinjaman_aktif || []);
+
+        if (wargaParam && !deepLinkAppliedRef.current) {
+          const matched = loadedWarga.find((w) => w.id === wargaParam);
+          if (matched) {
+            deepLinkAppliedRef.current = true;
+            setSelectedWarga(matched);
+            setActiveTab("peminjaman");
+            if (
+              matched.reservasi_aktif &&
+              (!reservasiParam || matched.reservasi_aktif.id === reservasiParam) &&
+              matched.reservasi_aktif.kode_barcode
+            ) {
+              setBarcodeInput(matched.reservasi_aktif.kode_barcode);
+            }
+          }
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wargaParam, reservasiParam]);
+
+  useRealtimeSync({
+    enabled: true,
+    konteks: "admin",
+    topics: ["reservasi", "pinjaman", "eksemplar", "denda"],
+    onSync: () => {
+      loadSirkulasiData(wargaQuery);
+    },
+  });
 
   const handleSearchWarga = async (e: React.FormEvent) => {
     e.preventDefault();

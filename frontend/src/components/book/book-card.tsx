@@ -61,6 +61,12 @@ export function BookCard({
     }
 
     if (isTogglingFav) return;
+    const prevFavorited = isFavorited;
+    const optimisticNext = !prevFavorited;
+
+    // Optimistic UI: langsung ubah status hati sebelum respons server tiba
+    setIsFavorited(optimisticNext);
+    onFavoriteChange?.(book.id, optimisticNext);
     setIsTogglingFav(true);
 
     try {
@@ -71,6 +77,8 @@ export function BookCard({
       });
 
       if (!res.ok) {
+        setIsFavorited(prevFavorited);
+        onFavoriteChange?.(book.id, prevFavorited);
         toast({ message: "Gagal memperbarui favorit", variant: "error" });
         return;
       }
@@ -91,6 +99,8 @@ export function BookCard({
         },
       });
     } catch {
+      setIsFavorited(prevFavorited);
+      onFavoriteChange?.(book.id, prevFavorited);
       toast({ message: "Gagal terhubung ke server", variant: "error" });
     } finally {
       setIsTogglingFav(false);

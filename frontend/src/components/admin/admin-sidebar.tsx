@@ -70,7 +70,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Meja Sirkulasi", href: "/admin/sirkulasi", icon: ScanLine },
       { label: "Daftar Peminjaman", href: "/admin/peminjaman", icon: BookMarked },
-      { label: "Antrean & Reservasi", href: "/admin/reservasi", icon: Clock },
+      { label: "Antrean & Pengajuan", href: "/admin/reservasi", icon: Clock },
       { label: "Riwayat Transaksi", href: "/admin/transaksi", icon: History },
       { label: "Denda & Pelanggaran", href: "/admin/denda", icon: AlertTriangle },
     ],

@@ -4,6 +4,7 @@ import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
+import { emitRealtimeEvent } from "@/server/realtime";
 
 export async function POST(
   _request: NextRequest,
@@ -48,6 +49,12 @@ export async function POST(
         entitas_id: reservasi.id,
       });
     });
+
+    emitRealtimeEvent({ topic: "reservasi", action: "updated", pengguna_id: sesi.pengguna.id, entity_id: reservasi.id });
+    if (reservasi.eksemplar_id) {
+      emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: reservasi.eksemplar_id });
+    }
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "all" });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

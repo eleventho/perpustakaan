@@ -5,6 +5,7 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
+import { emitRealtimeEvent } from "@/server/realtime";
 
 const kembaliSchema = z.object({
   kode_barcode: z.string().trim().min(1),
@@ -109,6 +110,12 @@ export async function POST(request: NextRequest) {
 
       return { denda: dendaCreated, antrean_dipromosikan: !!promoted };
     });
+
+    emitRealtimeEvent({ topic: "pinjaman", action: "updated" });
+    emitRealtimeEvent({ topic: "eksemplar", action: "updated" });
+    emitRealtimeEvent({ topic: "reservasi", action: "updated" });
+    emitRealtimeEvent({ topic: "denda", action: "updated" });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "all" });
 
     return NextResponse.json({
       ok: true,

@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
+import { emitRealtimeEvent } from "@/server/realtime";
 
 const perpanjanganSchema = z.object({
   durasi_hari_diminta: z.number().int().min(1).max(14).default(7),
@@ -80,20 +81,26 @@ export async function POST(
         },
       });
 
-      // Notifikasi ke seluruh admin
+      // Notifikasi ke seluruh admin dan admin_master
       const admins = await tx.pengguna.findMany({
-        where: { deleted_at: null, peran: { has: "admin" } },
+        where: {
+          deleted_at: null,
+          OR: [
+            { is_admin_master: true },
+            { peran: { hasSome: ["admin", "admin_master"] } },
+          ],
+        },
         select: { id: true },
       });
-      for (const adm of admins) {
-        await tx.notifikasi.create({
-          data: {
+      if (admins.length > 0) {
+        await tx.notifikasi.createMany({
+          data: admins.map((adm) => ({
             pengguna_id: adm.id,
             target_peran: "admin",
             judul: "Ajuan Perpanjangan Pinjaman",
             pesan: `${sesi.pengguna.nama_lengkap} mengajukan perpanjangan +${parsed.data.durasi_hari_diminta} hari untuk "${pinjaman.eksemplar.buku.judul}".`,
-            tautan: "/admin/peminjaman",
-          },
+            tautan: `/admin/peminjaman?ajuan=${ajuan.id}`,
+          })),
         });
       }
 
@@ -108,6 +115,9 @@ export async function POST(
 
       return ajuan;
     });
+
+    emitRealtimeEvent({ topic: "perpanjangan", action: "created", pengguna_id: sesi.pengguna.id, entity_id: created.id });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
 
     return NextResponse.json({ data: created }, { status: 201 });
   } catch (err) {

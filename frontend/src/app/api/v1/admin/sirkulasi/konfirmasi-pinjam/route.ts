@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
+import { emitRealtimeEvent } from "@/server/realtime";
 
 const konfirmasiSchema = z.object({
   pengguna_id: z.string().min(1),
@@ -150,6 +151,11 @@ export async function POST(request: NextRequest) {
 
       return created;
     });
+
+    emitRealtimeEvent({ topic: "pinjaman", action: "created", pengguna_id: pinjaman.pengguna_id, entity_id: pinjaman.id });
+    emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: pinjaman.eksemplar_id });
+    emitRealtimeEvent({ topic: "reservasi", action: "updated", pengguna_id: pinjaman.pengguna_id });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: pinjaman.pengguna_id, target_peran: "warga" });
 
     return NextResponse.json({ data: pinjaman }, { status: 201 });
   } catch (err) {

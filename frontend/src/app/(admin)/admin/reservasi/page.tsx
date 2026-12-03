@@ -4,6 +4,7 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Clock, XCircle } from "lucide-react";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
 interface ReservasiRow {
   id: string;
@@ -36,8 +37,28 @@ export default function ReservasiAdminPage() {
   }, []);
 
   React.useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let cancelled = false;
+    fetch("/api/v1/admin/reservasi", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setItems(data.data || []);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useRealtimeSync({
+    enabled: true,
+    konteks: "admin",
+    topics: ["reservasi", "eksemplar"],
+    onSync: () => {
+      loadData();
+    },
+  });
 
   const handleTolak = async (id: string) => {
     const res = await fetch(`/api/v1/admin/reservasi/${id}/batal-atau-tolak`, {
@@ -55,7 +76,7 @@ export default function ReservasiAdminPage() {
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
           <Clock className="h-7 w-7 text-primary" />
-          <span>Antrean &amp; Reservasi</span>
+          <span>Antrean &amp; Pengajuan</span>
         </h1>
       </div>
 
@@ -82,7 +103,7 @@ export default function ReservasiAdminPage() {
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                    Tidak ada data reservasi atau antrean.
+                    Tidak ada data pengajuan atau antrean.
                   </td>
                 </tr>
               ) : (
