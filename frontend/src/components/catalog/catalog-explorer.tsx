@@ -175,7 +175,7 @@ export function CatalogExplorer({
   };
 
   return (
-    <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6">
+    <div className="mx-auto w-[min(calc(100%-32px),1600px)] sm:w-[min(calc(100%-48px),1600px)] space-y-6">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Link href="/" className="hover:text-primary transition-colors font-medium">
           Beranda
@@ -311,7 +311,7 @@ export function CatalogExplorer({
           </div>
 
           {isLoadingFilter ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7 gap-3 sm:gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="space-y-2">
                   <div className="aspect-[2/3] rounded-xl bg-muted animate-pulse" />
@@ -339,7 +339,7 @@ export function CatalogExplorer({
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7 gap-3 sm:gap-4">
                 {books.map((book) => (
                   <BookCard key={book.id} book={book} layout="vertical" />
                 ))}
@@ -363,8 +363,8 @@ export function CatalogExplorer({
                   className="flex flex-col items-center justify-center gap-3 border-t border-border pt-5 text-xs text-muted-foreground"
                 >
                   {isLoadingMore && (
-                    <div className="grid w-full grid-cols-2 sm:grid-cols-4 gap-3.5">
-                      {Array.from({ length: 4 }).map((_, i) => (
+                    <div className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7 gap-3">
+                      {Array.from({ length: 7 }).map((_, i) => (
                         <div key={i} className="aspect-[2/3] rounded-xl bg-muted animate-pulse" />
                       ))}
                     </div>

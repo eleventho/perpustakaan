@@ -273,12 +273,14 @@ export function TabPeminjamanSaya({
                       className="rounded-xl border border-border bg-background/50 p-4 sm:p-5 flex flex-col md:flex-row gap-5 items-start md:items-center justify-between"
                     >
                       <div className="flex items-center gap-4 min-w-0">
-                        <div className="w-16 sm:w-20 shrink-0 shadow-2xs rounded overflow-hidden">
+                        <div className="relative w-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border border-border/80 shadow-md bg-muted/20">
                           <BookCover
                             src={loan.cover_url}
                             judul={loan.judul_buku}
                             kategoriSlug={loan.kategori.toLowerCase().replace(/ & /g, "-").replace(/\s+/g, "-")}
-                            className="rounded-xs"
+                            fit="cover"
+                            borderless
+                            className="w-full aspect-[2/3]"
                           />
                         </div>
 
@@ -364,12 +366,14 @@ export function TabPeminjamanSaya({
                     className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between"
                   >
                     <div className="flex items-center gap-4 min-w-0">
-                      <div className="w-14 sm:w-16 shrink-0 shadow-2xs rounded overflow-hidden">
+                      <div className="relative w-14 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-border/80 shadow-md bg-muted/20">
                         <BookCover
                           src={loan.cover_url}
                           judul={loan.judul_buku}
                           kategoriSlug={loan.kategori.toLowerCase().replace(/ & /g, "-").replace(/\s+/g, "-")}
-                          className="rounded-xs"
+                          fit="cover"
+                          borderless
+                          className="w-full aspect-[2/3]"
                         />
                       </div>
                       <div className="space-y-1 min-w-0">
@@ -414,12 +418,14 @@ export function TabPeminjamanSaya({
                     className="rounded-xl border border-border bg-background/50 p-4 sm:p-5 flex flex-col md:flex-row gap-5 items-start md:items-center justify-between"
                   >
                     <div className="flex items-center gap-4 min-w-0">
-                      <div className="w-16 sm:w-20 shrink-0 shadow-2xs rounded overflow-hidden">
+                      <div className="relative w-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border border-border/80 shadow-md bg-muted/20">
                         <BookCover
                           src={item.cover_url}
                           judul={item.judul_buku}
                           kategoriSlug={item.kategori.toLowerCase().replace(/ & /g, "-").replace(/\s+/g, "-")}
-                          className="rounded-xs"
+                          fit="cover"
+                          borderless
+                          className="w-full aspect-[2/3]"
                         />
                       </div>
                       <div className="space-y-1.5 min-w-0">

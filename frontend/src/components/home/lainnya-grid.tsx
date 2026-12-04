@@ -79,8 +79,8 @@ export function LainnyaGrid({
         </h2>
       </div>
 
-      {/* Desktop: 6 kolom x 8 baris (maks 48 kartu batch pertama), responsif di tablet/mobile */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+      {/* Hingga 7 kartu per baris pada layar lebar agar ukurannya mendekati Pilihan untuk Anda. */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3 sm:gap-4">
         {books.map((book) => (
           <BookCard key={book.id} book={book} layout="vertical" />
         ))}
@@ -88,11 +88,11 @@ export function LainnyaGrid({
 
       {isLoadingMore && (
         <div
-          className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4"
+          className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3 sm:gap-4"
           aria-busy="true"
           aria-label="Memuat buku berikutnya"
         >
-          {Array.from({ length: 6 }).map((_, i) => (
+          {Array.from({ length: 7 }).map((_, i) => (
             <div key={i} className="space-y-2">
               <div className="aspect-[2/3] rounded-xl bg-muted animate-pulse" />
               <div className="h-4 w-4/5 rounded bg-muted animate-pulse" />

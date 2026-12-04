@@ -104,7 +104,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                   <div className="flex items-start gap-4 min-w-0">
                     <Link
                       href={`/buku/${item.buku_id}`}
-                      className="w-16 sm:w-20 shrink-0 shadow-2xs rounded overflow-hidden"
+                      className="relative block w-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border border-border/80 shadow-md bg-muted/20"
                     >
                       <BookCover
                         src={item.cover_url}
@@ -113,7 +113,9 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                           .toLowerCase()
                           .replace(/ & /g, "-")
                           .replace(/\s+/g, "-")}
-                        className="rounded-xs"
+                        fit="cover"
+                        borderless
+                        className="w-full aspect-[2/3]"
                       />
                     </Link>
 

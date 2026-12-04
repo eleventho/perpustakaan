@@ -137,12 +137,14 @@ export function TabDashboard({ loans, onNavigateTab }: TabDashboardProps) {
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     {/* Cover Buku Proporsional 2:3 */}
-                    <div className="w-14 sm:w-16 shrink-0 shadow-2xs rounded overflow-hidden">
+                    <div className="relative w-14 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-border/80 shadow-md bg-muted/20">
                       <BookCover
                         src={loan.cover_url}
                         judul={loan.judul_buku}
                         kategoriSlug={loan.kategori.toLowerCase().replace(/ & /g, "-").replace(/\s+/g, "-")}
-                        className="rounded-xs"
+                        fit="cover"
+                        borderless
+                        className="w-full aspect-[2/3]"
                       />
                     </div>
                     <div className="space-y-1 min-w-0">

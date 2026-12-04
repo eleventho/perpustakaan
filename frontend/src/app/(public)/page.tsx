@@ -12,13 +12,18 @@ import { ambilSesiAktif } from "@/server/auth";
 
 export const dynamic = "force-dynamic";
 
-function SectionSkeleton({ count = 6 }: { count?: number }) {
+function SectionSkeleton({ count = 6, carousel = false }: { count?: number; carousel?: boolean }) {
+  const columns = count > 6 ? "xl:grid-cols-7" : "xl:grid-cols-6";
+  const layoutClass = carousel
+    ? "flex gap-3 overflow-hidden"
+    : `grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 ${columns} gap-3 sm:gap-4`;
+
   return (
     <div className="space-y-4" aria-busy="true">
       <div className="h-6 w-44 rounded-md bg-muted animate-pulse" />
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+      <div className={layoutClass}>
         {Array.from({ length: count }).map((_, i) => (
-          <div key={i} className="space-y-2">
+          <div key={i} className={carousel ? "w-[180px] shrink-0 space-y-2" : "space-y-2"}>
             <div className="aspect-[2/3] rounded-xl bg-muted animate-pulse" />
             <div className="h-4 w-4/5 rounded bg-muted animate-pulse" />
             <div className="h-3 w-3/5 rounded bg-muted/70 animate-pulse" />
@@ -76,11 +81,11 @@ export default async function HomePage() {
   const sesiPromise = ambilSesiAktif();
   const userIdPromise = sesiPromise.then((s) => s?.pengguna.id ?? null);
 
-  // Query pilihan unggulan (6 buku) dipakai bersama oleh PilihanUntukAndaSection & LainnyaSection
+  // Query 12 pilihan unggulan dipakai bersama oleh PilihanUntukAndaSection & LainnyaSection
   const featuredPromise = userIdPromise.then((userId) =>
     getPaginatedCatalog({
       tersediaOnly: true,
-      limit: 6,
+      limit: 12,
       userId,
     })
   );
@@ -95,7 +100,7 @@ export default async function HomePage() {
           <BannerCarousel />
           <CategoryChips />
 
-          <React.Suspense fallback={<SectionSkeleton count={6} />}>
+          <React.Suspense fallback={<SectionSkeleton count={12} carousel />}>
             <PilihanUntukAndaSection featuredBooksPromise={featuredPromise} />
           </React.Suspense>
 

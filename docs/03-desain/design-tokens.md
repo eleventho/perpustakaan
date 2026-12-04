@@ -119,3 +119,28 @@ Nilai token di bawah ini adalah acuan mutlak yang terdaftar pada `frontend/src/a
   - Tablet (640px - 1024px): 3 - 4 kolom
   - Desktop (> 1024px): 5 kolom seimbang
 - **Target Sentuh Mobile**: Minimal 44px × 44px pada seluruh kontrol interaktif.
+
+---
+
+## 6. Rekomendasi Standardisasi Warna
+
+> Catatan audit: bagian ini adalah rekomendasi untuk keputusan desain berikutnya. Nilai warna yang disebut sebagai kandidat tidak diubah oleh catatan ini.
+
+### Acuan yang Disarankan
+
+- Jadikan token semantik di `frontend/src/app/globals.css` sebagai sumber warna UI. Gunakan kelas seperti `bg-primary`, `text-foreground`, `border-border`, `bg-success-bg`, dan `text-success-fg` alih-alih memilih warna langsung dari palet Tailwind di setiap komponen.
+- Pertahankan navy institusional `#132B6D` sebagai warna brand utama, warna netral yang sudah ditetapkan untuk permukaan dan teks, serta token sukses, peringatan, dan bahaya yang sudah tersedia. Perubahan nilai token tetap memerlukan keputusan desain tersendiri.
+- Warna status boleh berbeda satu sama lain karena menyampaikan makna berbeda. Seragamkan penerapannya: satu peran status sebaiknya memakai token latar, teks, dan border yang konsisten di semua halaman.
+- Perlakukan warna dekoratif, seperti bintang rating dan ikon favorit, sebagai pengecualian yang disengaja. Dokumentasikan pengecualian tersebut jika dipertahankan.
+
+### Tindak Lanjut yang Direkomendasikan
+
+1. Tinjau pemakaian kelas warna Tailwind langsung pada status sukses, peringatan, dan bahaya. Beberapa komponen mencampur token status dengan warna seperti `emerald-300`, `amber-300`, atau `red-300` untuk border.
+2. Putuskan apakah warna indigo, biru, dan ungu pada ringkasan atau kondisi koleksi merupakan kategori visual yang memang dibutuhkan. Jika ya, tetapkan peran dan tokennya; jika tidak, petakan ke token semantik yang sesuai.
+3. Putuskan apakah tema gelap didukung. Jika didukung, tetapkan nilai token untuk tema gelap dan pastikan kelas `dark:` memiliki aturan tema yang aktif. Jika tidak, hapus kelas tema gelap yang tidak terpakai setelah dampaknya ditinjau.
+4. Selaraskan `scripts/check-contrast.ts` dengan token aktif agar pemeriksaan kontras menguji pasangan warna yang benar-benar digunakan UI, termasuk tema gelap hanya jika tema tersebut diputuskan untuk didukung.
+5. Perbarui `docs/03-desain/DESIGN_SYSTEM.md`: beberapa catatan migrasi masih berstatus `PENDING MIGRATION` untuk nilai yang sudah diterapkan pada `globals.css`. Pastikan dokumentasi dan implementasi menyatakan status yang sama.
+
+### Batas Standardisasi
+
+Standardisasi berarti menyatukan warna berdasarkan peran dan makna, bukan membuat semua komponen memakai satu warna. Warna status, brand, dan dekoratif dapat tetap berbeda apabila tujuan penggunaannya jelas, konsisten, serta memenuhi kebutuhan kontras.

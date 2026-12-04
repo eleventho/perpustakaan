@@ -20,35 +20,88 @@ export function BookRow({
   viewAllHref,
 }: BookRowProps) {
   const rowRef = React.useRef<HTMLDivElement>(null);
+  const previousButtonRef = React.useRef<HTMLButtonElement>(null);
+  const nextButtonRef = React.useRef<HTMLButtonElement>(null);
+  const lastFocusedControlRef = React.useRef<"previous" | "next" | null>(null);
+  const scrollStatusTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const [canScrollLeft, setCanScrollLeft] = React.useState(false);
   const [canScrollRight, setCanScrollRight] = React.useState(false);
+  const [scrollStatus, setScrollStatus] = React.useState("");
+  const headingId = React.useId();
 
-  const checkScrollState = () => {
+  const checkScrollState = React.useCallback(() => {
     const el = rowRef.current;
     if (!el) return;
     const { scrollLeft, scrollWidth, clientWidth } = el;
     setCanScrollLeft(scrollLeft > 10);
     setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 10);
-  };
+  }, []);
 
   React.useEffect(() => {
     checkScrollState();
     window.addEventListener("resize", checkScrollState);
-    return () => window.removeEventListener("resize", checkScrollState);
-  }, [books]);
+    return () => {
+      window.removeEventListener("resize", checkScrollState);
+      if (scrollStatusTimeoutRef.current) {
+        clearTimeout(scrollStatusTimeoutRef.current);
+      }
+    };
+  }, [books, checkScrollState]);
 
-  const scrollBy = (offset: number) => {
+  React.useEffect(() => {
+    if (!canScrollRight && lastFocusedControlRef.current === "next" && canScrollLeft) {
+      previousButtonRef.current?.focus();
+      lastFocusedControlRef.current = "previous";
+    } else if (!canScrollLeft && lastFocusedControlRef.current === "previous" && canScrollRight) {
+      nextButtonRef.current?.focus();
+      lastFocusedControlRef.current = "next";
+    }
+  }, [canScrollLeft, canScrollRight]);
+
+  const scrollBy = (direction: -1 | 1) => {
     const el = rowRef.current;
-    if (!el) return;
-    el.scrollBy({ left: offset, behavior: "smooth" });
+    const firstSlide = el?.firstElementChild;
+    if (!el || !firstSlide) return;
+
+    const gap = Number.parseFloat(window.getComputedStyle(el).columnGap) || 0;
+    const distance = firstSlide.getBoundingClientRect().width + gap;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth";
+
+    el.scrollBy({ left: direction * distance, behavior });
+  };
+
+  const handleScroll = () => {
+    checkScrollState();
+
+    if (scrollStatusTimeoutRef.current) {
+      clearTimeout(scrollStatusTimeoutRef.current);
+    }
+
+    scrollStatusTimeoutRef.current = setTimeout(() => {
+      const el = rowRef.current;
+      if (!el || books.length === 0) return;
+
+      const slides = Array.from(el.children) as HTMLElement[];
+      const trackLeft = el.getBoundingClientRect().left;
+      const visibleIndex = slides.findIndex(
+        (slide) => slide.getBoundingClientRect().left >= trackLeft - 1
+      );
+      const currentIndex = visibleIndex === -1 ? slides.length - 1 : visibleIndex;
+      setScrollStatus(`Buku ${currentIndex + 1} dari ${books.length}`);
+    }, 250);
   };
 
   return (
-    <section className="relative w-full space-y-3.5">
-      {/* Header Baris Buku Sesuai Screenshot Referensi */}
+    <section
+      aria-labelledby={headingId}
+      aria-roledescription="carousel"
+      className="relative w-full space-y-3.5"
+    >
       <div className="flex items-end justify-between">
         <div>
-          <h2 className="text-xl sm:text-[22px] font-bold text-heading tracking-tight">
+          <h2 id={headingId} className="text-xl sm:text-[22px] font-bold text-heading tracking-tight">
             {title}
           </h2>
           {description && (
@@ -58,54 +111,62 @@ export function BookRow({
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <Link
-            href={viewAllHref}
-            className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-xs py-1"
-          >
-            <span>Lihat Semua</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-
-          {/* Kontrol Tombol Navigasi Panah Lingkaran Minimalis [<] [>] */}
-          <div className="hidden sm:flex items-center gap-1.5 ml-1">
-            <button
-              type="button"
-              disabled={!canScrollLeft}
-              onClick={() => scrollBy(-185)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-white text-heading shadow-2xs hover:bg-primary-soft hover:text-primary hover:border-primary/40 disabled:opacity-30 disabled:pointer-events-none transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xs active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-              aria-label={`Geser ${title} ke kiri`}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              disabled={!canScrollRight}
-              onClick={() => scrollBy(185)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-white text-heading shadow-2xs hover:bg-primary-soft hover:text-primary hover:border-primary/40 disabled:opacity-30 disabled:pointer-events-none transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xs active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-              aria-label={`Geser ${title} ke kanan`}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+        <Link
+          href={viewAllHref}
+          className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-xs py-1"
+        >
+          <span>Lihat Semua</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
       </div>
 
-      {/* Track Horizontal Carousel Buku: Cover-Dominant Cards */}
-      <div
-        ref={rowRef}
-        onScroll={checkScrollState}
-        className="flex gap-3 overflow-x-auto pb-2 pt-1 no-scrollbar scroll-smooth [scroll-snap-type:x_mandatory] [overscroll-behavior-x:contain]"
-        style={{ scrollbarWidth: "none" }}
-      >
-        {books.map((book) => (
-          <div
-            key={book.id}
-            className="shrink-0 [scroll-snap-align:start]"
+      <div className="relative">
+        <div className="pointer-events-none absolute inset-0 z-20 hidden sm:block">
+          <button
+            ref={previousButtonRef}
+            type="button"
+            disabled={!canScrollLeft}
+            onFocus={() => { lastFocusedControlRef.current = "previous"; }}
+            onClick={() => scrollBy(-1)}
+            className={`pointer-events-auto absolute left-0 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-white text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${canScrollLeft ? "opacity-100" : "opacity-0"}`}
+            aria-label={`Geser ${title} ke kiri`}
           >
-            <BookCard book={book} layout="horizontal" />
-          </div>
-        ))}
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <button
+            ref={nextButtonRef}
+            type="button"
+            disabled={!canScrollRight}
+            onFocus={() => { lastFocusedControlRef.current = "next"; }}
+            onClick={() => scrollBy(1)}
+            className={`pointer-events-auto absolute right-0 top-1/2 flex h-11 w-11 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-white text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${canScrollRight ? "opacity-100" : "opacity-0"}`}
+            aria-label={`Geser ${title} ke kanan`}
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div
+          ref={rowRef}
+          onScroll={handleScroll}
+          role="group"
+          aria-label={`Daftar buku ${title}`}
+          className="flex gap-3 overflow-x-auto pb-2 pt-1 no-scrollbar motion-safe:scroll-smooth [scroll-snap-type:x_mandatory] [overscroll-behavior-x:contain]"
+          style={{ scrollbarWidth: "none" }}
+        >
+          {books.map((book, index) => (
+            <div
+              key={book.id}
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`Buku ${index + 1} dari ${books.length}`}
+              className="shrink-0 [scroll-snap-align:start]"
+            >
+              <BookCard book={book} layout="horizontal" />
+            </div>
+          ))}
+        </div>
+        <p className="sr-only" aria-live="polite">{scrollStatus}</p>
       </div>
     </section>
   );
