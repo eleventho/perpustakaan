@@ -4,6 +4,8 @@ import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { BookOpen } from "lucide-react";
 
+export const dynamic = "force-static";
+
 export default function AboutLibraryPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">

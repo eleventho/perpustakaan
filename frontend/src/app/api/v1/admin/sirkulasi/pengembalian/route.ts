@@ -6,6 +6,7 @@ import { problemResponse } from "@/server/errors";
 import { promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const kembaliSchema = z.object({
   kode_barcode: z.string().trim().min(1),
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest) {
     emitRealtimeEvent({ topic: "reservasi", action: "updated" });
     emitRealtimeEvent({ topic: "denda", action: "updated" });
     emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "all" });
+    invalidateCatalogCache();
 
     return NextResponse.json({
       ok: true,

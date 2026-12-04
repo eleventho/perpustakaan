@@ -162,7 +162,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                   <div className="w-full md:w-auto shrink-0 flex flex-col items-start md:items-end gap-2.5 pt-3 md:pt-0 border-t md:border-t-0 border-border">
                     {item.kode_booking && (
                       <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs">
-                        <span className="text-muted-foreground">Kode Booking:</span>
+                        <span className="text-muted-foreground">Kode Pengajuan:</span>
                         <span className="font-mono font-bold text-primary">
                           {item.kode_booking}
                         </span>
@@ -170,7 +170,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                           type="button"
                           onClick={() => handleCopyCode(item.kode_booking!)}
                           className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-                          aria-label="Salin kode booking"
+                          aria-label="Salin kode pengajuan"
                         >
                           {copiedCode === item.kode_booking ? (
                             <Check className="h-3.5 w-3.5 text-emerald-600" />

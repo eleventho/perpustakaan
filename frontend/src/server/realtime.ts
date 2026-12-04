@@ -7,7 +7,8 @@ export type RealtimeTopic =
   | "perpanjangan"
   | "eksemplar"
   | "denda"
-  | "pengguna";
+  | "pengguna"
+  | "buku_tamu";
 
 export interface RealtimeEventPayload {
   id: string;

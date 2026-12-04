@@ -62,20 +62,38 @@ export function Footer() {
               Ketentuan Peminjaman
             </h4>
             <ul className="space-y-1.5 text-[13px] text-muted-foreground">
-              <li>Maksimal 1 pinjaman/booking aktif per warga</li>
+              <li>Maksimal 1 pinjaman atau pengajuan aktif per warga</li>
               <li>Durasi pinjam standar 7 hari kalender</li>
-              <li>Batas pengambilan booking online 24 jam</li>
+              <li>Batas pengambilan pengajuan online 24 jam</li>
               <li>Denda keterlambatan Rp500 / hari keterlambatan</li>
             </ul>
           </div>
 
-          {/* Kolom 4: Tautan Penting & Pintu Koleksi Digital */}
+          {/* Kolom 4: Layanan & Ketentuan + Informasi */}
           <div className="space-y-3">
             <h4 className="font-semibold text-sm text-foreground flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-primary" />
-              Informasi &amp; Tautan
+              Layanan &amp; Ketentuan
             </h4>
             <div className="flex flex-col space-y-2 text-[13px]">
+              <Link
+                href="/layanan-dan-ketentuan"
+                className="text-muted-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+              >
+                Pusat Bantuan &amp; Layanan
+              </Link>
+              <Link
+                href="/layanan-dan-ketentuan#faq"
+                className="text-muted-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+              >
+                FAQ Cara Pinjam, Denda &amp; Blokir
+              </Link>
+              <Link
+                href="/layanan-dan-ketentuan#peraturan"
+                className="text-muted-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+              >
+                Peraturan Perpustakaan
+              </Link>
               <Link
                 href="/tentang"
                 className="text-muted-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"

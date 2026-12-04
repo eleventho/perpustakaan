@@ -1,0 +1,33 @@
+import type { MetadataRoute } from "next";
+import { prisma } from "@/server/prisma";
+
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const staticRoutes: MetadataRoute.Sitemap = [
+    { url: "/", changeFrequency: "daily", priority: 1 },
+    { url: "/katalog", changeFrequency: "daily", priority: 0.9 },
+    { url: "/layanan-dan-ketentuan", changeFrequency: "monthly", priority: 0.6 },
+    { url: "/tentang", changeFrequency: "monthly", priority: 0.5 },
+    { url: "/tentang-pengembang", changeFrequency: "monthly", priority: 0.4 },
+  ];
+
+  try {
+    const books = await prisma.buku.findMany({
+      select: { id: true, created_at: true },
+      orderBy: { created_at: "desc" },
+      take: 500,
+    });
+
+    const bookRoutes: MetadataRoute.Sitemap = books.map((b) => ({
+      url: `/buku/${b.id}`,
+      lastModified: b.created_at,
+      changeFrequency: "weekly",
+      priority: 0.7,
+    }));
+
+    return [...staticRoutes, ...bookRoutes];
+  } catch {
+    return staticRoutes;
+  }
+}

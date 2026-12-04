@@ -18,12 +18,33 @@ export async function GET() {
       }),
       prisma.reservasi.findFirst({
         where: { pengguna_id: u.id, status: { in: ["menunggu", "siap_diambil"] } },
-        include: { buku: true, eksemplar: true },
+        select: {
+          id: true,
+          kode_reservasi: true,
+          jenis: true,
+          status: true,
+          buku_id: true,
+          waktu_tenggat: true,
+          buku: { select: { judul: true, penulis: true } },
+          eksemplar: { select: { kode_barcode: true } },
+        },
         orderBy: { created_at: "desc" },
       }),
       prisma.pinjaman.findFirst({
         where: { pengguna_id: u.id, status: { in: ["aktif", "terlambat"] } },
-        include: { eksemplar: { include: { buku: true } } },
+        select: {
+          id: true,
+          status: true,
+          tanggal_pinjam: true,
+          tanggal_jatuh_tempo: true,
+          eksemplar: {
+            select: {
+              kode_barcode: true,
+              buku_id: true,
+              buku: { select: { judul: true } },
+            },
+          },
+        },
         orderBy: { tanggal_pinjam: "desc" },
       }),
     ]);

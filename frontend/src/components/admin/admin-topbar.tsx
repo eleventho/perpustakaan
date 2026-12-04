@@ -14,6 +14,7 @@ interface AdminTopbarProps {
 const PAGE_CONTEXT_TITLES: Record<string, string> = {
   "/admin": "Dashboard",
   "/admin/sirkulasi": "Meja Sirkulasi",
+  "/admin/buku-tamu": "Buku Tamu",
   "/admin/peminjaman": "Daftar Peminjaman",
   "/admin/reservasi": "Antrean & Pengajuan",
   "/admin/transaksi": "Riwayat Transaksi",

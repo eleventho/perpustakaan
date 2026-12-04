@@ -74,6 +74,11 @@ enum StatusTemuanOpname {
   salah_lokasi
 }
 
+enum MetodeKunjungan {
+  kartu
+  manual
+}
+
 model Pengguna {
   id                      String       @id @default(uuid())
   nomor_induk             String       @unique
@@ -103,6 +108,8 @@ model Pengguna {
   opname_sesi       OpnameSesi[]
   log_audit         LogAudit[]
   catatan_admin     CatatanAdmin[]
+  kunjungan_tamu    KunjunganTamu[]      @relation("KunjunganPengunjung")
+  kunjungan_dicatat KunjunganTamu[]      @relation("KunjunganAdmin")
 
   @@map("pengguna")
 }
@@ -360,4 +367,20 @@ model CatatanAdmin {
 
   @@index([pengguna_id])
   @@map("catatan_admin")
+}
+
+model KunjunganTamu {
+  id              String          @id @default(uuid())
+  pengguna_id     String
+  admin_id        String
+  metode          MetodeKunjungan
+  waktu_kunjungan DateTime        @default(now())
+  created_at      DateTime        @default(now())
+
+  pengguna Pengguna @relation("KunjunganPengunjung", fields: [pengguna_id], references: [id])
+  admin    Pengguna @relation("KunjunganAdmin", fields: [admin_id], references: [id])
+
+  @@index([waktu_kunjungan])
+  @@index([pengguna_id, waktu_kunjungan])
+  @@map("kunjungan_tamu")
 }

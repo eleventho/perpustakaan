@@ -1,34 +1,105 @@
-import { NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { createRequestProfiler } from "@/server/perf";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const perf = createRequestProfiler("GET", "/api/v1/admin/peminjaman");
   try {
     const auth = await requireAdmin();
+    perf.markAuthDone();
     if ("error" in auth) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
-    const [pinjaman, ajuanPerpanjangan] = await Promise.all([
-      prisma.pinjaman.findMany({
-        include: {
-          pengguna: { select: { id: true, nama_lengkap: true, nomor_induk: true, kelas_atau_jabatan: true } },
-          eksemplar: { include: { buku: true } },
-          denda: true,
-        },
-        orderBy: { tanggal_pinjam: "desc" },
-      }),
-      prisma.ajuanPerpanjangan.findMany({
-        include: {
-          pengguna: { select: { id: true, nama_lengkap: true, nomor_induk: true, kelas_atau_jabatan: true } },
-          pinjaman: { include: { eksemplar: { include: { buku: true } } } },
-        },
-        orderBy: { created_at: "desc" },
-      }),
-    ]);
+    const sp = request.nextUrl.searchParams;
+    const page = Math.max(Number(sp.get("page") || "1"), 1);
+    const limit = Math.min(Math.max(Number(sp.get("limit") || "25"), 1), 100);
+    const q = (sp.get("q") || "").trim().slice(0, 100);
+    const status = (sp.get("status") || "").trim();
 
-    return NextResponse.json({
+    const where = {
+      ...(status && status !== "semua"
+        ? { status: status as "aktif" | "terlambat" | "selesai" }
+        : {}),
+      ...(q
+        ? {
+            OR: [
+              { pengguna: { nama_lengkap: { contains: q, mode: "insensitive" as const } } },
+              { pengguna: { nomor_induk: { contains: q, mode: "insensitive" as const } } },
+              { eksemplar: { kode_barcode: { contains: q, mode: "insensitive" as const } } },
+              { eksemplar: { buku: { judul: { contains: q, mode: "insensitive" as const } } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [pinjaman, totalPinjaman, ajuanPerpanjangan] = await perf.trackQuery(
+      "peminjaman.list+ajuan",
+      () =>
+        Promise.all([
+          prisma.pinjaman.findMany({
+            where,
+            select: {
+              id: true,
+              status: true,
+              jalur: true,
+              tanggal_pinjam: true,
+              tanggal_jatuh_tempo: true,
+              tanggal_kembali: true,
+              pengguna: {
+                select: {
+                  nama_lengkap: true,
+                  nomor_induk: true,
+                  kelas_atau_jabatan: true,
+                },
+              },
+              eksemplar: {
+                select: {
+                  kode_barcode: true,
+                  buku: { select: { judul: true } },
+                },
+              },
+              denda: { select: { nominal: true } },
+            },
+            orderBy: [{ tanggal_pinjam: "desc" }, { id: "desc" }],
+            skip: (page - 1) * limit,
+            take: limit,
+          }),
+          prisma.pinjaman.count({ where }),
+          prisma.ajuanPerpanjangan.findMany({
+            where: { status: "menunggu" },
+            select: {
+              id: true,
+              pinjaman_id: true,
+              durasi_hari_diminta: true,
+              durasi_hari_disetujui: true,
+              alasan: true,
+              status: true,
+              catatan_admin: true,
+              created_at: true,
+              pengguna: {
+                select: { nama_lengkap: true, nomor_induk: true },
+              },
+              pinjaman: {
+                select: {
+                  eksemplar: {
+                    select: {
+                      kode_barcode: true,
+                      buku: { select: { judul: true } },
+                    },
+                  },
+                },
+              },
+            },
+            orderBy: { created_at: "desc" },
+            take: 50,
+          }),
+        ])
+    );
+
+    const payload = {
       pinjaman: pinjaman.map((p) => ({
         id: p.id,
         status: p.status,
@@ -57,7 +128,15 @@ export async function GET() {
         catatan_admin: a.catatan_admin,
         created_at: a.created_at.toISOString(),
       })),
-    });
+      pagination: {
+        page,
+        limit,
+        total: totalPinjaman,
+        total_pages: Math.max(Math.ceil(totalPinjaman / limit), 1),
+      },
+    };
+
+    return perf.json(payload, 200, payload.pinjaman.length + payload.ajuan_perpanjangan.length);
   } catch (err) {
     console.error("Admin peminjaman GET error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat data peminjaman.");

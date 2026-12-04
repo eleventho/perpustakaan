@@ -1,3 +1,4 @@
+import * as React from "react";
 import { UtilityBar } from "@/components/layout/utility-bar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
@@ -5,22 +6,84 @@ import { MobileNav } from "@/components/layout/mobile-nav";
 import { BannerCarousel } from "@/components/home/banner-carousel";
 import { CategoryChips } from "@/components/home/category-chips";
 import { BookRow } from "@/components/home/book-row";
-import { getCatalogData } from "@/server/catalog";
+import { LainnyaGrid } from "@/components/home/lainnya-grid";
+import { getPaginatedCatalog } from "@/server/catalog";
 import { ambilSesiAktif } from "@/server/auth";
 
 export const dynamic = "force-dynamic";
 
+function SectionSkeleton({ count = 6 }: { count?: number }) {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <div className="h-6 w-44 rounded-md bg-muted animate-pulse" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+        {Array.from({ length: count }).map((_, i) => (
+          <div key={i} className="space-y-2">
+            <div className="aspect-[2/3] rounded-xl bg-muted animate-pulse" />
+            <div className="h-4 w-4/5 rounded bg-muted animate-pulse" />
+            <div className="h-3 w-3/5 rounded bg-muted/70 animate-pulse" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function PilihanUntukAndaSection({
+  featuredBooksPromise,
+}: {
+  featuredBooksPromise: ReturnType<typeof getPaginatedCatalog>;
+}) {
+  const result = await featuredBooksPromise;
+  if (result.books.length === 0) return null;
+
+  return (
+    <BookRow
+      title="Pilihan untuk Anda"
+      books={result.books}
+      viewAllHref="/katalog"
+    />
+  );
+}
+
+async function LainnyaSection({
+  userId,
+  featuredBooksPromise,
+}: {
+  userId: string | null;
+  featuredBooksPromise: ReturnType<typeof getPaginatedCatalog>;
+}) {
+  const featured = await featuredBooksPromise;
+  const excludeIds = featured.books.map((b) => b.id);
+
+  const lainnya = await getPaginatedCatalog({
+    excludeIds,
+    limit: 48,
+    userId,
+  });
+
+  return (
+    <LainnyaGrid
+      initialBooks={lainnya.books}
+      initialCursor={lainnya.nextCursor}
+      initialHasMore={lainnya.hasMore}
+      excludeIds={excludeIds}
+    />
+  );
+}
+
 export default async function HomePage() {
-  const sesi = await ambilSesiAktif();
-  const { books } = await getCatalogData(sesi?.pengguna.id ?? null);
+  const sesiPromise = ambilSesiAktif();
+  const userIdPromise = sesiPromise.then((s) => s?.pengguna.id ?? null);
 
-  const featuredTitles = ["Laskar Pelangi", "Bumi", "Hujan", "Laut Bercerita", "Gadis Kretek"];
-  const newBooks = featuredTitles
-    .map((title) => books.find((b) => b.judul === title))
-    .filter((b): b is NonNullable<typeof b> => Boolean(b));
-
-  const featuredIds = new Set(newBooks.map((b) => b.id));
-  const personalizedBooks = books.filter((b) => !featuredIds.has(b.id));
+  // Query pilihan unggulan (6 buku) dipakai bersama oleh PilihanUntukAndaSection & LainnyaSection
+  const featuredPromise = userIdPromise.then((userId) =>
+    getPaginatedCatalog({
+      tersediaOnly: true,
+      limit: 6,
+      userId,
+    })
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -32,17 +95,13 @@ export default async function HomePage() {
           <BannerCarousel />
           <CategoryChips />
 
-          <BookRow
-            title="Buku Terkini"
-            books={newBooks.length > 0 ? newBooks : books.slice(0, 5)}
-            viewAllHref="/pencarian?filter=baru"
-          />
+          <React.Suspense fallback={<SectionSkeleton count={6} />}>
+            <PilihanUntukAndaSection featuredBooksPromise={featuredPromise} />
+          </React.Suspense>
 
-          <BookRow
-            title="Pilihan untuk Anda"
-            books={personalizedBooks.length > 0 ? personalizedBooks : books.slice(0, 6)}
-            viewAllHref="/pencarian?filter=pilihan"
-          />
+          <React.Suspense fallback={<SectionSkeleton count={12} />}>
+            <LainnyaWrapper userIdPromise={userIdPromise} featuredPromise={featuredPromise} />
+          </React.Suspense>
         </div>
       </main>
 
@@ -50,4 +109,15 @@ export default async function HomePage() {
       <MobileNav />
     </div>
   );
+}
+
+async function LainnyaWrapper({
+  userIdPromise,
+  featuredPromise,
+}: {
+  userIdPromise: Promise<string | null>;
+  featuredPromise: ReturnType<typeof getPaginatedCatalog>;
+}) {
+  const userId = await userIdPromise;
+  return <LainnyaSection userId={userId} featuredBooksPromise={featuredPromise} />;
 }

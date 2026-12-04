@@ -5,6 +5,7 @@ import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const pengajuanSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
@@ -148,6 +149,7 @@ export async function POST(request: NextRequest) {
 
     emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: pengguna.id, entity_id: result.id });
     emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: result.eksemplar_id ?? undefined });
+    invalidateCatalogCache();
     emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: pengguna.id, target_peran: "warga" });
     emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
 

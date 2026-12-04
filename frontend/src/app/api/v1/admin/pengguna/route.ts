@@ -17,21 +17,65 @@ const createUserSchema = z.object({
   peran: z.enum(["warga", "admin"]).default("warga"),
 });
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
-    const users = await prisma.pengguna.findMany({
-      where: { deleted_at: null },
-      include: {
-        denda: { where: { status: "belum_lunas" } },
-        pinjaman: { where: { status: { in: ["aktif", "terlambat"] } } },
-      },
-      orderBy: { created_at: "desc" },
-    });
+    const sp = request.nextUrl.searchParams;
+    const page = Math.max(Number(sp.get("page") || "1"), 1);
+    const limit = Math.min(Math.max(Number(sp.get("limit") || "50"), 1), 100);
+    const q = (sp.get("q") || "").trim().slice(0, 100);
+    const peran = (sp.get("peran") || "").trim();
+
+    const where = {
+      deleted_at: null,
+      ...(q
+        ? {
+            OR: [
+              { nama_lengkap: { contains: q, mode: "insensitive" as const } },
+              { nomor_induk: { contains: q, mode: "insensitive" as const } },
+              { kelas_atau_jabatan: { contains: q, mode: "insensitive" as const } },
+            ],
+          }
+        : {}),
+      ...(peran === "warga" || peran === "admin" || peran === "admin_master"
+        ? { peran: { has: peran as KodePeran } }
+        : {}),
+    };
+
+    const [users, total] = await Promise.all([
+      prisma.pengguna.findMany({
+        where,
+        select: {
+          id: true,
+          nomor_induk: true,
+          nama_lengkap: true,
+          email: true,
+          kelas_atau_jabatan: true,
+          peran: true,
+          is_admin_master: true,
+          status_blokir: true,
+          wajib_ganti_password: true,
+          created_at: true,
+          denda: {
+            where: { status: "belum_lunas" },
+            select: { nominal: true },
+          },
+          _count: {
+            select: {
+              pinjaman: { where: { status: { in: ["aktif", "terlambat"] } } },
+            },
+          },
+        },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.pengguna.count({ where }),
+    ]);
 
     return NextResponse.json({
       data: users.map((u) => ({
@@ -45,9 +89,15 @@ export async function GET() {
         status_blokir: u.status_blokir,
         wajib_ganti_password: u.wajib_ganti_password,
         denda_aktif: u.denda.reduce((s, d) => s + d.nominal, 0),
-        pinjaman_aktif_count: u.pinjaman.length,
+        pinjaman_aktif_count: u._count.pinjaman,
         created_at: u.created_at.toISOString(),
       })),
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages: Math.max(Math.ceil(total / limit), 1),
+      },
     });
   } catch (err) {
     console.error("Admin pengguna GET error:", err);

@@ -289,7 +289,7 @@ export function TabPengaturanAkun() {
                 </div>
               </label>
 
-              {/* 3. Informasi Booking */}
+              {/* 3. Informasi Pengajuan */}
               <label className="flex items-start gap-3 cursor-pointer group">
                 <input
                   type="checkbox"
@@ -299,10 +299,10 @@ export function TabPengaturanAkun() {
                 />
                 <div>
                   <span className="text-xs sm:text-sm font-semibold text-heading group-hover:text-primary transition-colors">
-                    Informasi Booking
+                    Informasi Pengajuan
                   </span>
                   <p className="text-xs text-muted-foreground">
-                    Pemberitahuan saat booking siap diambil di Meja Sirkulasi.
+                    Pemberitahuan saat pengajuan siap diambil di Meja Sirkulasi.
                   </p>
                 </div>
               </label>

@@ -73,7 +73,7 @@ export function FloatingTrigger() {
         <ChevronLeft className="h-5 w-5 shrink-0 transition-transform duration-300 ease-out group-hover/trigger:-translate-x-0.5 group-focus-visible/trigger:-translate-x-0.5 motion-reduce:transition-none pointer-events-none" />
       </button>
       <span
-        className="pointer-events-none absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-md bg-[#343a40] px-2 py-1 text-xs font-semibold text-white shadow-md opacity-0 invisible transition-all duration-200 ease-out group-hover/trigger:opacity-100 group-hover/trigger:visible group-focus-within/trigger:opacity-100 group-focus-within/trigger:visible"
+        className="pointer-events-none absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs font-semibold text-background shadow-md opacity-0 invisible transition-all duration-200 ease-out group-hover/trigger:opacity-100 group-hover/trigger:visible group-focus-within/trigger:opacity-100 group-focus-within/trigger:visible"
       >
         Tampilkan panel samping
       </span>

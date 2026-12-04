@@ -28,6 +28,7 @@ import {
   ExternalLink,
   User,
   MoreVertical,
+  UserCheck,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -69,6 +70,7 @@ const NAV_GROUPS: NavGroup[] = [
     group: "SIRKULASI",
     items: [
       { label: "Meja Sirkulasi", href: "/admin/sirkulasi", icon: ScanLine },
+      { label: "Buku Tamu", href: "/admin/buku-tamu", icon: UserCheck },
       { label: "Daftar Peminjaman", href: "/admin/peminjaman", icon: BookMarked },
       { label: "Antrean & Pengajuan", href: "/admin/reservasi", icon: Clock },
       { label: "Riwayat Transaksi", href: "/admin/transaksi", icon: History },

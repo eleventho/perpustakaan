@@ -6,6 +6,7 @@ import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { promosikanAntreanFIFO } from "@/server/fifo";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const createCopySchema = z.object({
   buku_id: z.string().min(1),
@@ -18,20 +19,57 @@ const updateCopyStatusSchema = z.object({
   status: z.enum(["tersedia", "rusak", "hilang"]),
 });
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
-    const list = await prisma.eksemplar.findMany({
-      where: { deleted_at: null },
-      include: {
-        buku: true,
-      },
-      orderBy: { kode_barcode: "asc" },
-    });
+    const sp = request.nextUrl.searchParams;
+    const page = Number(sp.get("page") || "0");
+    const limit = Math.min(Math.max(Number(sp.get("limit") || "50"), 1), 100);
+    const q = (sp.get("q") || "").trim().slice(0, 100);
+    const status = (sp.get("status") || "").trim();
+
+    const where = {
+      deleted_at: null,
+      ...(status && status !== "semua"
+        ? { status: status as "tersedia" | "direservasi" | "dipinjam" | "rusak" | "hilang" }
+        : {}),
+      ...(q
+        ? {
+            OR: [
+              { kode_barcode: { contains: q, mode: "insensitive" as const } },
+              { lokasi_rak: { contains: q, mode: "insensitive" as const } },
+              { buku: { judul: { contains: q, mode: "insensitive" as const } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [list, total] = await Promise.all([
+      prisma.eksemplar.findMany({
+        where,
+        select: {
+          id: true,
+          kode_barcode: true,
+          lokasi_rak: true,
+          status: true,
+          buku_id: true,
+          buku: {
+            select: {
+              judul: true,
+              penulis: true,
+              nomor_panggil: true,
+            },
+          },
+        },
+        orderBy: [{ kode_barcode: "asc" }, { id: "asc" }],
+        ...(page > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
+      }),
+      prisma.eksemplar.count({ where }),
+    ]);
 
     return NextResponse.json({
       data: list.map((e) => ({
@@ -44,6 +82,12 @@ export async function GET() {
         penulis: e.buku.penulis,
         nomor_panggil: e.buku.nomor_panggil ?? "-",
       })),
+      pagination: {
+        page: page > 0 ? page : 1,
+        limit: page > 0 ? limit : total,
+        total,
+        total_pages: page > 0 ? Math.max(Math.ceil(total / limit), 1) : 1,
+      },
     });
   } catch (err) {
     console.error("Admin eksemplar GET error:", err);
@@ -164,6 +208,7 @@ export async function PATCH(request: NextRequest) {
     emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: updated.id });
     emitRealtimeEvent({ topic: "reservasi", action: "updated" });
     emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "all" });
+    invalidateCatalogCache();
 
     return NextResponse.json({ data: updated });
   } catch (err) {

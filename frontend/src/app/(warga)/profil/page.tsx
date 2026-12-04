@@ -57,7 +57,10 @@ export default function ProfilPage() {
   const [loans, setLoans] = React.useState<UserLoanItem[]>([]);
   const [queues, setQueues] = React.useState<UserQueueItem[]>([]);
   const [favorites, setFavorites] = React.useState<BookItem[]>([]);
-  const [isLoadingData, setIsLoadingData] = React.useState(true);
+  const [isLoadingLoans, setIsLoadingLoans] = React.useState(true);
+  const [isLoadingFavorites, setIsLoadingFavorites] = React.useState(false);
+  const loansLoadedRef = React.useRef(false);
+  const favoritesLoadedRef = React.useRef(false);
 
   const rawTab = searchParams.get("tab");
   const activeTab: ProfileTab =
@@ -71,14 +74,10 @@ export default function ProfilPage() {
     }
   }, [authLoading, user, router]);
 
-  const fetchProfileData = React.useCallback(async () => {
+  const fetchPinjamanData = React.useCallback(async () => {
     if (!user) return;
     try {
-      const [pinjamanRes, favRes] = await Promise.all([
-        fetch("/api/v1/pinjaman/saya", { cache: "no-store" }),
-        fetch("/api/v1/favorit", { cache: "no-store" }),
-      ]);
-
+      const pinjamanRes = await fetch("/api/v1/pinjaman/saya", { cache: "no-store" });
       if (pinjamanRes.ok) {
         const pData = await pinjamanRes.json();
         const mappedLoans: UserLoanItem[] = (pData.pinjaman || []).map(
@@ -177,29 +176,49 @@ export default function ProfilPage() {
 
         setLoans(mappedLoans);
         setQueues(mappedQueues);
+        loansLoadedRef.current = true;
       }
+    } finally {
+      setIsLoadingLoans(false);
+    }
+  }, [user]);
 
+  const fetchFavoritesData = React.useCallback(async () => {
+    if (!user) return;
+    setIsLoadingFavorites(true);
+    try {
+      const favRes = await fetch("/api/v1/favorit", { cache: "no-store" });
       if (favRes.ok) {
         const fData = await favRes.json();
         setFavorites(Array.isArray(fData.data) ? fData.data : []);
+        favoritesLoadedRef.current = true;
       }
     } finally {
-      setIsLoadingData(false);
+      setIsLoadingFavorites(false);
     }
   }, [user]);
 
   React.useEffect(() => {
-    if (user) {
-      fetchProfileData();
+    if (!user) return;
+    const needsLoans =
+      activeTab === "dashboard" ||
+      activeTab === "peminjaman" ||
+      activeTab === "antrean";
+    if (needsLoans && !loansLoadedRef.current) {
+      fetchPinjamanData();
     }
-  }, [user, fetchProfileData]);
+    if (activeTab === "favorit" && !favoritesLoadedRef.current) {
+      fetchFavoritesData();
+    }
+  }, [user, activeTab, fetchPinjamanData, fetchFavoritesData]);
 
   useRealtimeSync({
     enabled: Boolean(user),
     konteks: "warga",
     topics: ["reservasi", "pinjaman", "perpanjangan", "denda", "pengguna"],
     onSync: () => {
-      fetchProfileData();
+      if (loansLoadedRef.current) fetchPinjamanData();
+      if (favoritesLoadedRef.current) fetchFavoritesData();
       refreshSession();
     },
   });
@@ -264,54 +283,70 @@ export default function ProfilPage() {
             />
 
             <div className="flex-1 min-w-0 w-full">
-              {isLoadingData ? (
-                <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
-                  <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
-                </div>
-              ) : (
-                <>
-                  {activeTab === "dashboard" && (
-                    <TabDashboard
-                      loans={loans}
-                      onNavigateTab={(t) => handleSelectTab(t)}
-                    />
-                  )}
-                  {activeTab === "data-pribadi" && (
-                    <TabDataPribadi
-                      initialNama={user.nama_lengkap}
-                      initialIdentitas={user.nomor_induk}
-                      initialKelas={user.kelas_atau_jabatan}
-                      initialFotoUrl={user.foto_url || null}
-                    />
-                  )}
-                  {activeTab === "riwayat" && <TabRiwayatMembaca />}
-                  {activeTab === "peminjaman" && (
-                    <TabPeminjamanSaya
-                      initialLoans={loans}
-                      initialQueues={queues}
-                      onRefresh={async () => {
-                        await Promise.all([fetchProfileData(), refreshSession()]);
-                      }}
-                    />
-                  )}
-                  {activeTab === "antrean" && (
-                    <TabAntreanBuku
-                      initialQueues={queues}
-                      onRefresh={async () => {
-                        await Promise.all([fetchProfileData(), refreshSession()]);
-                      }}
-                    />
-                  )}
-                  {activeTab === "favorit" && (
-                    <TabBukuFavorit
-                      initialBooks={favorites}
-                      onRefresh={fetchProfileData}
-                    />
-                  )}
-                  {activeTab === "pengaturan" && <TabPengaturanAkun />}
-                  {activeTab === "blokir" && <TabDaftarBlokir isBlocked={user.is_blocked} />}
-                </>
+              {activeTab === "dashboard" && (
+                isLoadingLoans ? (
+                  <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+                    <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+                  </div>
+                ) : (
+                  <TabDashboard
+                    loans={loans}
+                    onNavigateTab={(t) => handleSelectTab(t)}
+                  />
+                )
               )}
+              {activeTab === "data-pribadi" && (
+                <TabDataPribadi
+                  initialNama={user.nama_lengkap}
+                  initialIdentitas={user.nomor_induk}
+                  initialKelas={user.kelas_atau_jabatan}
+                  initialFotoUrl={user.foto_url || null}
+                />
+              )}
+              {activeTab === "riwayat" && <TabRiwayatMembaca />}
+              {activeTab === "peminjaman" && (
+                isLoadingLoans ? (
+                  <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+                    <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+                  </div>
+                ) : (
+                  <TabPeminjamanSaya
+                    initialLoans={loans}
+                    initialQueues={queues}
+                    onRefresh={async () => {
+                      await Promise.all([fetchPinjamanData(), refreshSession()]);
+                    }}
+                  />
+                )
+              )}
+              {activeTab === "antrean" && (
+                isLoadingLoans ? (
+                  <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+                    <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+                  </div>
+                ) : (
+                  <TabAntreanBuku
+                    initialQueues={queues}
+                    onRefresh={async () => {
+                      await Promise.all([fetchPinjamanData(), refreshSession()]);
+                    }}
+                  />
+                )
+              )}
+              {activeTab === "favorit" && (
+                isLoadingFavorites ? (
+                  <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+                    <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+                  </div>
+                ) : (
+                  <TabBukuFavorit
+                    initialBooks={favorites}
+                    onRefresh={fetchFavoritesData}
+                  />
+                )
+              )}
+              {activeTab === "pengaturan" && <TabPengaturanAkun />}
+              {activeTab === "blokir" && <TabDaftarBlokir isBlocked={user.is_blocked} />}
             </div>
           </div>
         </div>

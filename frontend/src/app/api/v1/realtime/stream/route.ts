@@ -5,7 +5,9 @@ import { subscribeRealtimeEvents, type RealtimeEventPayload } from "@/server/rea
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  const start = performance.now();
   const sesi = await ambilSesiAktif();
+  const authMs = Number((performance.now() - start).toFixed(1));
   if (!sesi) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -43,6 +45,10 @@ export async function GET(request: NextRequest) {
       };
 
       send(`event: connected\ndata: ${JSON.stringify({ ok: true, konteks: konteksParam })}\n\n`);
+      const ttfbMs = Number((performance.now() - start).toFixed(1));
+      console.info(
+        `[STREAM] GET /api/v1/realtime/stream konteks=${konteksParam} auth=${authMs}ms ttfb=${ttfbMs}ms`
+      );
 
       const shouldDeliver = (ev: RealtimeEventPayload): boolean => {
         if (isAdminContext) {

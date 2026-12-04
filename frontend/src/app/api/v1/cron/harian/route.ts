@@ -5,6 +5,7 @@ import { problemResponse } from "@/server/errors";
 import { promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 function getJakartaDateKey(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -289,6 +290,7 @@ export async function POST(request: NextRequest) {
       emitRealtimeEvent({ topic: "reservasi", action: "updated" });
       emitRealtimeEvent({ topic: "pinjaman", action: "updated" });
       emitRealtimeEvent({ topic: "denda", action: "updated" });
+      invalidateCatalogCache();
     }
 
     return NextResponse.json({

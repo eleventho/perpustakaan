@@ -3,6 +3,7 @@ import { KodePeran } from "@prisma/client";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { createRequestProfiler } from "@/server/perf";
 
 function resolveTargetPeranFilter(
   konteksParam: string | null,
@@ -42,36 +43,55 @@ function resolveTargetPeranFilter(
 }
 
 export async function GET(request: NextRequest) {
+  const perf = createRequestProfiler("GET", "/api/v1/notifikasi");
   try {
     const sesi = await ambilSesiAktif();
+    perf.markAuthDone();
     if (!sesi) {
-      return NextResponse.json({ data: [], unread_count: 0 });
+      return perf.json({ data: [], unread_count: 0 }, 200, 0);
     }
 
     const resolved = resolveTargetPeranFilter(request.nextUrl.searchParams.get("konteks"), sesi.pengguna);
     if ("error" in resolved) return resolved.error;
 
-    const items = await prisma.notifikasi.findMany({
-      where: {
-        pengguna_id: sesi.pengguna.id,
-        target_peran: resolved.filter,
-      },
-      orderBy: { created_at: "desc" },
-      take: 40,
-    });
+    const items = await perf.trackQuery("notifikasi.findMany", () =>
+      prisma.notifikasi.findMany({
+        where: {
+          pengguna_id: sesi.pengguna.id,
+          target_peran: resolved.filter,
+        },
+        select: {
+          id: true,
+          judul: true,
+          pesan: true,
+          tautan: true,
+          sudah_dibaca: true,
+          target_peran: true,
+          created_at: true,
+        },
+        orderBy: { created_at: "desc" },
+        take: 40,
+      })
+    );
 
-    return NextResponse.json({
-      data: items.map((n) => ({
-        id: n.id,
-        judul: n.judul,
-        pesan: n.pesan,
-        tautan: n.tautan || (n.target_peran === "warga" ? "/profil?tab=peminjaman" : "/admin"),
-        sudahDibaca: n.sudah_dibaca,
-        targetPeran: n.target_peran,
-        createdAt: n.created_at.toISOString(),
-      })),
-      unread_count: items.filter((n) => !n.sudah_dibaca).length,
-    });
+    const data = items.map((n) => ({
+      id: n.id,
+      judul: n.judul,
+      pesan: n.pesan,
+      tautan: n.tautan || (n.target_peran === "warga" ? "/profil?tab=peminjaman" : "/admin"),
+      sudahDibaca: n.sudah_dibaca,
+      targetPeran: n.target_peran,
+      createdAt: n.created_at.toISOString(),
+    }));
+
+    return perf.json(
+      {
+        data,
+        unread_count: items.filter((n) => !n.sudah_dibaca).length,
+      },
+      200,
+      data.length
+    );
   } catch (err) {
     console.error("Notifikasi GET error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat notifikasi.");

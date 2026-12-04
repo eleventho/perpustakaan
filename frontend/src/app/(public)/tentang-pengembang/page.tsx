@@ -4,6 +4,8 @@ import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { Code2, Users, GraduationCap } from "lucide-react";
 
+export const dynamic = "force-static";
+
 export default function AboutDeveloperPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">

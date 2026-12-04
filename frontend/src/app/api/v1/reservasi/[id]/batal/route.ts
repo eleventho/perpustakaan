@@ -5,6 +5,7 @@ import { problemResponse } from "@/server/errors";
 import { promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 export async function POST(
   _request: NextRequest,
@@ -55,6 +56,7 @@ export async function POST(
       emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: reservasi.eksemplar_id });
     }
     emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "all" });
+    invalidateCatalogCache();
 
     return NextResponse.json({ ok: true });
   } catch (err) {
