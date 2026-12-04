@@ -158,7 +158,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     );
   }
 
-  const galleryImages = [book.cover_url || "/images/defaults/cover-umum.png"];
+  const galleryImages = [book.cover_url || "/images/defaults/cover-umum.webp"];
   const isSinopsisLong = (book.sinopsis || "").length > 120;
   const maxCarouselIndex = Math.max(0, relatedBooks.length - 4);
 

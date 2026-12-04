@@ -138,7 +138,7 @@ export function AdminSidebar({
               {/* Logo BILIK (tampil default, memudar saat hover) */}
               <div className="relative flex h-7 w-7 shrink-0 items-center justify-center transition-all duration-200 ease-out group-hover/toggle:opacity-0 group-hover/toggle:scale-75">
                 <Image
-                  src="/BILIK.png"
+                  src="/BILIK.webp"
                   alt="Logo BILIK"
                   width={28}
                   height={28}
@@ -170,7 +170,7 @@ export function AdminSidebar({
             >
               <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white border border-border/40">
                 <Image
-                  src="/BILIK.png"
+                  src="/BILIK.webp"
                   alt="Logo BILIK"
                   width={34}
                   height={34}

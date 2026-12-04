@@ -19,7 +19,7 @@ export function UserAvatar({
   className,
 }: UserAvatarProps) {
   const [hasError, setHasError] = React.useState(false);
-  const defaultFallback = "/images/defaults/avatar.png";
+  const defaultFallback = "/images/defaults/avatar.webp";
   const resolvedSrc = hasError || !src ? defaultFallback : (assetUrl(src) || defaultFallback);
 
   const dimensionClasses: Record<number, string> = {

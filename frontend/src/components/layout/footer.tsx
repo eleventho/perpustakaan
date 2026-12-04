@@ -13,7 +13,7 @@ export function Footer() {
             <div className="flex items-center gap-2.5">
               <div className="relative h-9 w-9 overflow-hidden rounded-md flex items-center justify-center bg-card">
                 <Image
-                  src="/logo-named-BILIK.png"
+                  src="/BILIK.webp"
                   alt="Logo BILIK"
                   width={36}
                   height={36}

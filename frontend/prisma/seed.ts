@@ -120,7 +120,7 @@ async function main() {
           isbn: b.isbn,
           nomor_panggil: b.nomor_panggil,
           sinopsis: b.sinopsis,
-          cover_url: b.cover_url || "/images/defaults/cover-umum.png",
+          cover_url: b.cover_url || "/images/defaults/cover-umum.webp",
           kategori_id: kategori.id,
         },
       });

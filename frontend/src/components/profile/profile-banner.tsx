@@ -25,7 +25,7 @@ export function ProfileBanner({
         {/* Foto Profil Berbentuk Lingkaran */}
         <div className="relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-full border-2 border-primary-soft bg-background shadow-xs">
           <UserAvatar
-            src={fotoUrl || "/images/avatars/.png"}
+            src={fotoUrl || "/images/defaults/avatar.webp"}
             nama={nama}
             size={64}
             className="h-full w-full object-cover"

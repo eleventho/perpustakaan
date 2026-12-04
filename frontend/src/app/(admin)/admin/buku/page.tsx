@@ -47,7 +47,7 @@ export default function AdminBukuPage() {
   const [tahun, setTahun] = React.useState(2026);
   const [isbn, setIsbn] = React.useState("");
   const [sinopsis, setSinopsis] = React.useState("");
-  const [coverUrl, setCoverUrl] = React.useState("/images/defaults/cover-umum.png");
+  const [coverUrl, setCoverUrl] = React.useState("/images/defaults/cover-umum.webp");
   const [kategoriId, setKategoriId] = React.useState("");
   const [jumlahEksemplar, setJumlahEksemplar] = React.useState(1);
 

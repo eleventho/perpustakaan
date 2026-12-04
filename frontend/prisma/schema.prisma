@@ -214,6 +214,8 @@ model Pinjaman {
   perpanjangan AjuanPerpanjangan[]
   denda        Denda[]
 
+  @@index([tanggal_pinjam(sort: Desc), id(sort: Desc)])
+  @@index([status, tanggal_pinjam(sort: Desc), id(sort: Desc)])
   @@map("pinjaman")
 }
 
@@ -232,6 +234,7 @@ model AjuanPerpanjangan {
   pinjaman Pinjaman @relation(fields: [pinjaman_id], references: [id])
   pengguna Pengguna @relation(fields: [pengguna_id], references: [id])
 
+  @@index([status, created_at(sort: Desc)])
   @@map("ajuan_perpanjangan")
 }
 

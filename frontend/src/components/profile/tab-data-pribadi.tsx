@@ -35,7 +35,7 @@ export function TabDataPribadi({
 
   // State Avatar Foto Profil
   const [currentFoto, setCurrentFoto] = React.useState<string | null>(
-    initialFotoUrl || "/images/defaults/avatar.png"
+    initialFotoUrl || "/images/defaults/avatar.webp"
   );
   const [tempImageSrc, setTempImageSrc] = React.useState<string | null>(null);
   const [zoomLevel, setZoomLevel] = React.useState(100);
@@ -144,7 +144,7 @@ export function TabDataPribadi({
 
   // Hapus foto profil
   const handleRemoveFoto = () => {
-    const defaultAvatar = "/images/avatars/.png";
+    const defaultAvatar = "/images/defaults/avatar.webp";
     setCurrentFoto(defaultAvatar);
     onUpdateAvatar?.(defaultAvatar);
     showToast("Foto profil dikembalikan ke avatar bawaan.");
@@ -225,7 +225,7 @@ export function TabDataPribadi({
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 pb-6 border-b border-border">
               <div className="relative h-24 w-24 shrink-0 rounded-full overflow-hidden border-2 border-primary-soft bg-background shadow-xs">
                 <UserAvatar
-                  src={currentFoto || "/images/avatars/.png"}
+                  src={currentFoto || "/images/defaults/avatar.webp"}
                   nama={initialNama}
                   size={96}
                   className="h-full w-full object-cover"

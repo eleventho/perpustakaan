@@ -131,14 +131,14 @@ Minimalisme digunakan secara selektif, bukan sebagai hukum absolut:
 | Institusi | SMK TI BAZMA — Yayasan BAZMA Pertamina |
 | Primary Brand Color | `#132B6D` (Navy Institutional) |
 | Font Utama | Plus Jakarta Sans |
-| Logo | `/public/BILIK.png` — raster resmi |
+| Logo | `/public/BILIK.webp` — raster resmi |
 
 ### File Logo Resmi
 
-`[VERIFIED FACT]` — File tersedia di `frontend/public/BILIK.png`
+`[VERIFIED FACT]` — File tersedia di `frontend/public/BILIK.webp`
 
 Aturan penggunaan logo:
-- Gunakan logo PNG raster resmi untuk semua tampilan header dan aplikasi
+- Gunakan logo WebP raster resmi untuk semua tampilan header dan aplikasi
 - Jangan membuat ulang logo menggunakan SVG atau teks
 - Jangan memodifikasi proporsi atau warna logo
 - Dimensi standar di header: `44×44px` dengan `object-contain`
@@ -793,7 +793,7 @@ Spesifikasi:
 - Border: `border border-border`
 - Shadow: `shadow-xs`, naik ke `shadow-md` pada hover
 - Loading state: skeleton shimmer `animate-pulse bg-muted/80`
-- Error fallback: fallback per kategori slug, lalu `/images/defaults/cover-umum.png`
+- Error fallback: fallback per kategori slug, lalu `/images/defaults/cover-umum.webp`
 - Object fit: `object-contain p-0.5` (default) atau `object-cover` untuk banner
 
 ### 15.3 Fallback Cover Map
@@ -802,13 +802,13 @@ Spesifikasi:
 
 | Kategori Slug | Fallback |
 |---|---|
-| `teknologi-sija` | `/images/defaults/cover-teknologi.png` |
-| `pemrograman-web` | `/images/defaults/cover-pemrograman.png` |
-| `jaringan-komputer` | `/images/defaults/cover-jaringan.png` |
-| `keislaman`, `keislaman-akhlak` | `/images/defaults/cover-keislaman.png` |
-| `sains-matematika` | `/images/defaults/cover-sains.png` |
-| `pengembangan-diri` | `/images/defaults/cover-pengembangan.png` |
-| (default) | `/images/defaults/cover-umum.png` |
+| `teknologi-sija` | `/images/defaults/cover-teknologi.webp` |
+| `pemrograman-web` | `/images/defaults/cover-pemrograman.webp` |
+| `jaringan-komputer` | `/images/defaults/cover-jaringan.webp` |
+| `keislaman`, `keislaman-akhlak` | `/images/defaults/cover-keislaman.webp` |
+| `sains-matematika` | `/images/defaults/cover-sains.webp` |
+| `pengembangan-diri` | `/images/defaults/cover-pengembangan.webp` |
+| (default) | `/images/defaults/cover-umum.webp` |
 
 ---
 
@@ -820,8 +820,8 @@ Spesifikasi:
 
 | Jenis | Komponen | Rasio | Fallback |
 |---|---|---:|---|
-| Sampul buku | `<BookCover />` | 2:3 | Per kategori, lalu cover-umum.png |
-| Avatar pengguna | `<UserAvatar />` | 1:1 | `/images/defaults/avatar.png` |
+| Sampul buku | `<BookCover />` | 2:3 | Per kategori, lalu cover-umum.webp |
+| Avatar pengguna | `<UserAvatar />` | 1:1 | `/images/defaults/avatar.webp` |
 | Banner | `<BannerImage />` atau `<Image fill className="object-cover">` | 2:1 | bg-color + border |
 
 ### 16.2 Inventaris Aset Aktif
@@ -830,16 +830,16 @@ Spesifikasi:
 
 | Direktori | Isi |
 |---|---|
-| `avatars/` | user-1,2,3.png, user-admin.png, user-pustakawan.png, user-default.png |
-| `banners/` | default-banner1,3,5,6,7.png, banner-ebook2.png, pekan-literasi.png |
-| `covers/` | cover-*.jpg / .png untuk buku mock |
-| `defaults/` | avatar.png, cover-umum.png, cover-default.png, cover-[kategori].png |
-| `ilustrasi/` | ilustrasi-404.svg, ilustrasi-error.svg, ilustrasi-kosong.svg, Homepage.png |
+| `avatars/` | user-1,2,3.webp, user-admin.webp, user-pustakawan.webp, user-default.webp |
+| `banners/` | default-banner1,3,5,6,7.webp, banner-ebook2.webp, pekan-literasi.webp |
+| `covers/` | cover-*.jpg / .webp untuk buku mock |
+| `defaults/` | avatar.webp, cover-umum.webp, cover-default.webp, cover-[kategori].webp |
+| `ilustrasi/` | ilustrasi-404.svg, ilustrasi-error.svg, ilustrasi-kosong.svg, Homepage.webp |
 | `logo/` | Direktori logo |
 
 ### 16.3 Homepage Master Reference
 
-`[VERIFIED FACT]` — File tersedia: `frontend/public/images/ilustrasi/Homepage.png`
+`[VERIFIED FACT]` — File tersedia: `frontend/public/images/ilustrasi/Homepage.webp`
 
 Ini adalah Master Visual Reference homepage BILIK yang disetujui. Gunakan sebagai acuan komposisi layout homepage.
 

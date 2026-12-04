@@ -16,25 +16,25 @@ interface BannerSlide {
 const slides: BannerSlide[] = [
   {
     id: "slide-aldebaran",
-    image: "/images/banners/default-banner1.png",
+    image: "/images/banners/default-banner1.webp",
     link: "#",
     alt: "Buku Baru Rilis: Aldebaran 2",
   },
   {
     id: "slide-hari-buku",
-    image: "/images/banners/default-banner6.png",
+    image: "/images/banners/default-banner6.webp",
     link: "#",
     alt: "Selamat Hari Buku Sedunia",
   },
   {
     id: "slide-bacaan-pilihan",
-    image: "/images/banners/default-banner7.png",
+    image: "/images/banners/default-banner7.webp",
     link: "#",
     alt: "Temukan bacaan yang membuka wawasan perpustakaan SMK TI BAZMA",
   },
   {
     id: "slide-seminar",
-    image: "/images/banners/default-banner8.png",
+    image: "/images/banners/default-banner8.webp",
     link: "#",
     alt: "Seminar Nasional Borcelle",
   },
@@ -187,7 +187,7 @@ export function BannerCarousel() {
             aria-label="Pekan Literasi - Jelajahi Koleksi Teknologi"
           >
             <Image
-              src="/images/banners/cs-e-book.png"
+              src="/images/banners/cs-e-book.webp"
               alt="Pekan Literasi - Membaca adalah Jembatan Ilmu"
               fill
               sizes="(max-width: 1024px) 100vw, 320px"
@@ -209,7 +209,7 @@ export function BannerCarousel() {
           >
             {/* Background Gambar Seperti Pekan Literasi (100% Opasitas Penuh Tanpa Blur) */}
             <Image
-              src="/images/banners/pekan-literasi1.png"
+              src="/images/banners/pekan-literasi1.webp"
               alt="Pekan Literasi"
               fill
               sizes="(max-width: 1024px) 100vw, 320px"

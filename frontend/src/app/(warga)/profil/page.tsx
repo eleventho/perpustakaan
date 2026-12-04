@@ -102,7 +102,7 @@ export default function ProfilPage() {
               penulis: String(p.penulis),
               penulis_buku: String(p.penulis),
               kategori: String(p.kategori_nama || ""),
-              cover_url: String(p.cover_url || "/images/defaults/cover-umum.png"),
+              cover_url: String(p.cover_url || "/images/defaults/cover-umum.webp"),
               kode_barcode: String(p.kode_barcode || "-"),
               nomor_induk_eksemplar: String(p.kode_barcode || "-"),
               tanggal_pinjam: new Date(String(p.tanggal_pinjam)).toLocaleDateString("id-ID", {
@@ -153,7 +153,7 @@ export default function ProfilPage() {
               penulis: String(r.penulis),
               penulis_buku: String(r.penulis),
               kategori: String(r.kategori_nama || ""),
-              cover_url: String(r.cover_url || "/images/defaults/cover-umum.png"),
+              cover_url: String(r.cover_url || "/images/defaults/cover-umum.webp"),
               jenis: r.jenis === "antre" ? "antrean" : "booking",
               kode_booking: String(r.kode_reservasi),
               posisi_antrean: typeof r.posisi_antrean === "number" ? r.posisi_antrean : null,

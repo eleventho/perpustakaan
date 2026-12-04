@@ -51,7 +51,7 @@ function LoginForm() {
             className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1"
           >
             <Image
-              src="/BILIK.png"
+              src="/BILIK.webp"
               alt="Logo BILIK"
               width={44}
               height={44}

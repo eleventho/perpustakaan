@@ -147,7 +147,7 @@ export function Header() {
           >
             <div className="relative h-11 w-11 overflow-hidden rounded-md flex items-center justify-center shrink-0">
               <Image
-                src="/BILIK.png"
+                src="/BILIK.webp"
                 alt="Logo BILIK"
                 width={44}
                 height={44}

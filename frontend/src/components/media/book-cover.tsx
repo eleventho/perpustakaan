@@ -19,13 +19,13 @@ interface BookCoverProps {
 
 // Map kategori slug ke default PNG modern (bukan SVG) sesuai inventaris
 const CATEGORY_DEFAULT_COVERS: Record<string, string> = {
-  "teknologi-sija": "/images/defaults/cover-teknologi.png",
-  "pemrograman-web": "/images/defaults/cover-pemrograman.png",
-  "jaringan-komputer": "/images/defaults/cover-jaringan.png",
-  "keislaman": "/images/defaults/cover-keislaman.png",
-  "keislaman-akhlak": "/images/defaults/cover-keislaman.png",
-  "sains-matematika": "/images/defaults/cover-sains.png",
-  "pengembangan-diri": "/images/defaults/cover-pengembangan.png",
+  "teknologi-sija": "/images/defaults/cover-teknologi.webp",
+  "pemrograman-web": "/images/defaults/cover-pemrograman.webp",
+  "jaringan-komputer": "/images/defaults/cover-jaringan.webp",
+  "keislaman": "/images/defaults/cover-keislaman.webp",
+  "keislaman-akhlak": "/images/defaults/cover-keislaman.webp",
+  "sains-matematika": "/images/defaults/cover-sains.webp",
+  "pengembangan-diri": "/images/defaults/cover-pengembangan.webp",
 };
 
 export function BookCover({
@@ -42,7 +42,7 @@ export function BookCover({
   const [isLoading, setIsLoading] = React.useState(true);
 
   // Tentukan cover default berdasarkan slug kategori jika ada (format PNG modern)
-  const defaultFallback = (kategoriSlug && CATEGORY_DEFAULT_COVERS[kategoriSlug]) || "/images/defaults/cover-umum.png";
+  const defaultFallback = (kategoriSlug && CATEGORY_DEFAULT_COVERS[kategoriSlug]) || "/images/defaults/cover-umum.webp";
 
   // URL yang akan dimuat: jika src null atau terjadi error, pakai defaultFallback
   const resolvedSrc = hasError || !src ? defaultFallback : (assetUrl(src) || defaultFallback);
