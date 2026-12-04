@@ -26,15 +26,16 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
   const [queues, setQueues] = React.useState<UserQueueItem[]>(() =>
     initialQueues.filter((q) => q.jenis === "antrean" && ["menunggu", "siap_diambil"].includes(q.status))
   );
-  const [copiedCode, setCopiedCode] = React.useState<string | null>(null);
-  const [cancelTarget, setCancelTarget] = React.useState<UserQueueItem | null>(null);
-  const cancelDialogRef = React.useRef<HTMLDialogElement | null>(null);
-
-  React.useEffect(() => {
+  const [prevInitialQueues, setPrevInitialQueues] = React.useState(initialQueues);
+  if (initialQueues !== prevInitialQueues) {
+    setPrevInitialQueues(initialQueues);
     setQueues(
       initialQueues.filter((q) => q.jenis === "antrean" && ["menunggu", "siap_diambil"].includes(q.status))
     );
-  }, [initialQueues]);
+  }
+  const [copiedCode, setCopiedCode] = React.useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = React.useState<UserQueueItem | null>(null);
+  const cancelDialogRef = React.useRef<HTMLDialogElement | null>(null);
 
   const handleCopyCode = (code: string) => {
     navigator.clipboard.writeText(code);

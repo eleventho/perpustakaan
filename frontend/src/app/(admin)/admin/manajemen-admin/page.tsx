@@ -43,11 +43,22 @@ export default function ManajemenAdminPage() {
     }
   }, []);
 
+  const isMaster = Boolean(user?.is_admin_master);
   React.useEffect(() => {
-    if (user?.is_admin_master) {
-      loadData();
-    }
-  }, [user, loadData]);
+    if (!isMaster) return;
+    let cancelled = false;
+    fetch("/api/v1/admin/pengguna", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setUsers(data.data || []);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isMaster]);
 
   const handleToggleAdmin = async (target: AdminUserRow, makeAdmin: boolean) => {
     const res = await fetch(`/api/v1/admin/pengguna/${target.id}`, {

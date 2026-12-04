@@ -13,12 +13,13 @@ interface TabBukuFavoritProps {
 
 export function TabBukuFavorit({ initialBooks, onRefresh }: TabBukuFavoritProps) {
   const [favorites, setFavorites] = React.useState<BookItem[]>(initialBooks);
+  const [prevInitialBooks, setPrevInitialBooks] = React.useState(initialBooks);
+  if (initialBooks !== prevInitialBooks) {
+    setPrevInitialBooks(initialBooks);
+    setFavorites(initialBooks);
+  }
   const [toastMsg, setToastMsg] = React.useState<string | null>(null);
   const toastTimerRef = React.useRef<NodeJS.Timeout | null>(null);
-
-  React.useEffect(() => {
-    setFavorites(initialBooks);
-  }, [initialBooks]);
 
   const showToast = React.useCallback((msg: string) => {
     if (toastTimerRef.current) {

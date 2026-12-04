@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
 
+export function isTransactionConflict(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "P2034"
+  );
+}
+
 export function problemResponse(
   status: number,
   code: string,

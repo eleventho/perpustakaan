@@ -36,6 +36,66 @@ if (!globalForRealtime.bilikRealtimeBus) {
   globalForRealtime.bilikRealtimeBus = bus;
 }
 
+/**
+ * Mengirim sinyal kosong (tanpa PII atau baris DB) melalui Supabase Realtime
+ * HTTP Broadcast API agar seluruh instance serverless (Vercel) menerima sinyal pembaruan.
+ */
+async function broadcastViaSupabaseHttp(payload: RealtimeEventPayload) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) return;
+
+  const channels = new Set<string>();
+  const signal = {
+    id: payload.id,
+    topic: payload.topic,
+    action: payload.action,
+    timestamp: payload.timestamp,
+  };
+
+  // Kanal operasional Admin selalu menerima sinyal mutasi sirkulasi/notifikasi admin
+  if (
+    payload.topic !== "notifikasi" ||
+    payload.target_peran === "admin" ||
+    payload.target_peran === "admin_master" ||
+    payload.target_peran === "all"
+  ) {
+    channels.add("bilik:signals:admin");
+  }
+
+  // Kanal spesifik warga (tanpa membocorkan ke warga lain)
+  if (payload.pengguna_id) {
+    channels.add(`bilik:signals:warga:${payload.pengguna_id}`);
+  }
+
+  // Kanal ketersediaan katalog publik
+  if (payload.topic === "eksemplar") {
+    channels.add("bilik:signals:public");
+  }
+
+  if (channels.size === 0) return;
+
+  try {
+    await fetch(`${supabaseUrl}/realtime/v1/api/broadcast`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: Array.from(channels).map((topic) => ({
+          topic,
+          event: "update",
+          payload: signal,
+        })),
+      }),
+    });
+  } catch {
+    // Best-effort: fallback polling & SSE lokal tetap menjaga konsistensi
+  }
+}
+
 export function emitRealtimeEvent(
   event: Omit<RealtimeEventPayload, "id" | "timestamp">
 ) {
@@ -45,6 +105,7 @@ export function emitRealtimeEvent(
     timestamp: new Date().toISOString(),
   };
   bus.emit("bilik:realtime", payload);
+  void broadcastViaSupabaseHttp(payload);
 }
 
 export function subscribeRealtimeEvents(

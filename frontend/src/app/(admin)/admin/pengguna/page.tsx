@@ -57,8 +57,19 @@ export default function ManajemenPenggunaPage() {
   }, []);
 
   React.useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+    let cancelled = false;
+    fetch("/api/v1/admin/pengguna", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setUsers(data.data || []);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleToggleBlock = async (u: AdminUserRow) => {
     const res = await fetch(`/api/v1/admin/pengguna/${u.id}`, {

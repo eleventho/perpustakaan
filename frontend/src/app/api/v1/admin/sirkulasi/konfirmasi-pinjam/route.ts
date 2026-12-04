@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
@@ -28,84 +28,72 @@ export async function POST(request: NextRequest) {
 
     const { pengguna_id, kode_barcode, durasi_hari } = parsed.data;
 
-    const [warga, eksemplar] = await Promise.all([
-      prisma.pengguna.findUnique({ where: { id: pengguna_id } }),
-      prisma.eksemplar.findFirst({
+    const hasilTransaksi = await prisma.$transaction(async (tx) => {
+      const warga = await tx.pengguna.findUnique({ where: { id: pengguna_id } });
+      if (!warga || warga.deleted_at) {
+        return { error: { status: 404, code: "USER_NOT_FOUND", title: "Warga Tidak Ditemukan", detail: "Data anggota tidak ditemukan." } };
+      }
+
+      const eksemplar = await tx.eksemplar.findFirst({
         where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
         include: { buku: true },
-      }),
-    ]);
-
-    if (!warga || warga.deleted_at) {
-      return problemResponse(404, "USER_NOT_FOUND", "Warga Tidak Ditemukan", "Data anggota tidak ditemukan.");
-    }
-    if (!eksemplar) {
-      return problemResponse(404, "COPY_NOT_FOUND", "Eksemplar Tidak Ditemukan", `Barcode ${kode_barcode} tidak terdaftar.`);
-    }
-
-    if (warga.status_blokir !== "normal") {
-      return problemResponse(403, "USER_BLOCKED", "Akun Terblokir", "Warga sedang dalam masa pemblokiran sirkulasi.");
-    }
-
-    const denda = await prisma.denda.findFirst({
-      where: { pengguna_id: warga.id, status: "belum_lunas" },
-    });
-    if (denda) {
-      return problemResponse(403, "UNPAID_FINE", "Denda Belum Lunas", "Warga memiliki denda belum lunas.");
-    }
-
-    const pinjamanAktif = await prisma.pinjaman.findFirst({
-      where: { pengguna_id: warga.id, status: { in: ["aktif", "terlambat"] } },
-    });
-    if (pinjamanAktif) {
-      return problemResponse(409, "ACTIVE_LOAN_EXISTS", "Sudah Meminjam", "Warga sudah memiliki 1 pinjaman aktif.");
-    }
-
-    if (eksemplar.status === "dipinjam" || eksemplar.status === "rusak" || eksemplar.status === "hilang") {
-      return problemResponse(
-        409,
-        "COPY_UNAVAILABLE",
-        "Eksemplar Tidak Tersedia",
-        `Eksemplar ${eksemplar.kode_barcode} berstatus ${eksemplar.status}.`
-      );
-    }
-
-    let reservasiTerkaitId: string | null = null;
-    let jalur = "langsung_offline";
-
-    if (eksemplar.status === "direservasi") {
-      const resv = await prisma.reservasi.findFirst({
-        where: { eksemplar_id: eksemplar.id, status: "siap_diambil" },
       });
-      if (!resv || resv.pengguna_id !== warga.id) {
-        return problemResponse(
-          409,
-          "COPY_RESERVED_OTHER",
-          "Eksemplar Direservasi Warga Lain",
-          "Eksemplar buku tidak dapat dipinjam. Buku ini sedang dialokasikan untuk pengajuan peminjaman warga lain. Silakan pilih eksemplar buku lain yang tersedia."
-        );
+      if (!eksemplar) {
+        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
       }
-      reservasiTerkaitId = resv.id;
-      jalur = "reservasi_online";
-    } else {
-      // Pastikan warga tidak punya reservasi siap_diambil untuk buku lain
-      const resvLain = await prisma.reservasi.findFirst({
-        where: { pengguna_id: warga.id, status: "siap_diambil" },
-      });
-      if (resvLain) {
-        return problemResponse(
-          409,
-          "OTHER_RESERVATION_ACTIVE",
-          "Memiliki Pengajuan Lain",
-          "Warga memiliki pengajuan peminjaman aktif pada eksemplar lain."
-        );
+
+      if (warga.status_blokir !== "normal") {
+        return { error: { status: 403, code: "USER_BLOCKED", title: "Akun Terblokir", detail: "Warga sedang dalam masa pemblokiran sirkulasi." } };
       }
-    }
 
-    const tanggalPinjam = new Date();
-    const tanggalJatuhTempo = new Date(tanggalPinjam.getTime() + durasi_hari * 24 * 60 * 60 * 1000);
+      const [denda, pinjamanAktif] = await Promise.all([
+        tx.denda.findFirst({ where: { pengguna_id: warga.id, status: "belum_lunas" }, select: { id: true } }),
+        tx.pinjaman.findFirst({ where: { pengguna_id: warga.id, status: { in: ["aktif", "terlambat"] } }, select: { id: true } }),
+      ]);
+      if (denda) {
+        return { error: { status: 403, code: "UNPAID_FINE", title: "Denda Belum Lunas", detail: "Warga memiliki denda belum lunas." } };
+      }
+      if (pinjamanAktif) {
+        return { error: { status: 409, code: "ACTIVE_LOAN_EXISTS", title: "Sudah Meminjam", detail: "Warga sudah memiliki 1 pinjaman aktif." } };
+      }
 
-    const pinjaman = await prisma.$transaction(async (tx) => {
+      if (["dipinjam", "rusak", "hilang"].includes(eksemplar.status)) {
+        return { error: { status: 409, code: "COPY_UNAVAILABLE", title: "Eksemplar Tidak Tersedia", detail: `Eksemplar ${eksemplar.kode_barcode} berstatus ${eksemplar.status}.` } };
+      }
+
+      let reservasiTerkaitId: string | null = null;
+      let jalur = "langsung_offline";
+
+      if (eksemplar.status === "direservasi") {
+        const resv = await tx.reservasi.findFirst({
+          where: { eksemplar_id: eksemplar.id, status: "siap_diambil" },
+          select: { id: true, pengguna_id: true },
+        });
+        if (!resv || resv.pengguna_id !== warga.id) {
+          return {
+            error: {
+              status: 409,
+              code: "COPY_RESERVED_OTHER",
+              title: "Eksemplar Direservasi Warga Lain",
+              detail: "Eksemplar buku tidak dapat dipinjam. Buku ini sedang dialokasikan untuk pengajuan peminjaman warga lain. Silakan pilih eksemplar buku lain yang tersedia.",
+            },
+          };
+        }
+        reservasiTerkaitId = resv.id;
+        jalur = "reservasi_online";
+      } else {
+        const resvLain = await tx.reservasi.findFirst({
+          where: { pengguna_id: warga.id, status: "siap_diambil" },
+          select: { id: true },
+        });
+        if (resvLain) {
+          return { error: { status: 409, code: "OTHER_RESERVATION_ACTIVE", title: "Memiliki Pengajuan Lain", detail: "Warga memiliki pengajuan peminjaman aktif pada eksemplar lain." } };
+        }
+      }
+
+      const tanggalPinjam = new Date();
+      const tanggalJatuhTempo = new Date(tanggalPinjam.getTime() + durasi_hari * 24 * 60 * 60 * 1000);
+
       await tx.eksemplar.update({
         where: { id: eksemplar.id },
         data: { status: "dipinjam" },
@@ -150,8 +138,18 @@ export async function POST(request: NextRequest) {
         entitas_id: created.id,
       });
 
-      return created;
-    });
+      return { data: created };
+    }, { isolationLevel: "Serializable" });
+
+    if (hasilTransaksi.error) {
+      return problemResponse(
+        hasilTransaksi.error.status,
+        hasilTransaksi.error.code,
+        hasilTransaksi.error.title,
+        hasilTransaksi.error.detail
+      );
+    }
+    const pinjaman = hasilTransaksi.data;
 
     emitRealtimeEvent({ topic: "pinjaman", action: "created", pengguna_id: pinjaman.pengguna_id, entity_id: pinjaman.id });
     emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: pinjaman.eksemplar_id });
@@ -161,6 +159,14 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ data: pinjaman }, { status: 201 });
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(
+        409,
+        "CONCURRENT_REQUEST",
+        "Data Sirkulasi Berubah",
+        "Data baru saja berubah. Muat ulang halaman dan pastikan identitas anggota serta barcode, lalu coba kembali."
+      );
+    }
     console.error("Konfirmasi pinjam error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memproses konfirmasi peminjaman.");
   }

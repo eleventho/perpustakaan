@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 
@@ -24,65 +25,57 @@ export async function POST(request: NextRequest) {
     }
 
     const { buku_id } = parsed.data;
-    const pengguna = sesi.pengguna;
+    const penggunaId = sesi.pengguna.id;
+    const hasilTransaksi = await prisma.$transaction(async (tx) => {
+      const pengguna = await tx.pengguna.findUnique({
+        where: { id: penggunaId },
+        select: {
+          id: true,
+          nama_lengkap: true,
+          nomor_induk: true,
+          status_blokir: true,
+          deleted_at: true,
+        },
+      });
+      if (!pengguna || pengguna.deleted_at) {
+        return { error: { status: 401, code: "UNAUTHORIZED", title: "Sesi Tidak Berlaku", detail: "Silakan masuk kembali." } };
+      }
+      if (pengguna.status_blokir !== "normal") {
+        return { error: { status: 403, code: "USER_BLOCKED", title: "Akun Terblokir", detail: "Akun Anda sedang terblokir." } };
+      }
 
-    if (pengguna.status_blokir !== "normal") {
-      return problemResponse(403, "USER_BLOCKED", "Akun Terblokir", "Akun Anda sedang terblokir.");
-    }
+      const [dendaBelumLunas, pinjamanAktif, reservasiAktif] = await Promise.all([
+        tx.denda.findFirst({ where: { pengguna_id: pengguna.id, status: "belum_lunas" }, select: { id: true } }),
+        tx.pinjaman.findFirst({ where: { pengguna_id: pengguna.id, status: { in: ["aktif", "terlambat"] } }, select: { id: true } }),
+        tx.reservasi.findFirst({ where: { pengguna_id: pengguna.id, status: { in: ["menunggu", "siap_diambil"] } }, select: { id: true } }),
+      ]);
+      if (dendaBelumLunas) {
+        return { error: { status: 403, code: "UNPAID_FINE", title: "Denda Belum Lunas", detail: "Lunasi denda terlebih dahulu sebelum masuk antrean." } };
+      }
+      if (pinjamanAktif || reservasiAktif) {
+        return { error: { status: 409, code: "ACTIVE_TRANSACTION_EXISTS", title: "Batas 1 Buku Aktif", detail: "Anda sudah memiliki pinjaman atau pengajuan/antrean aktif." } };
+      }
 
-    const dendaBelumLunas = await prisma.denda.findFirst({
-      where: { pengguna_id: pengguna.id, status: "belum_lunas" },
-    });
-    if (dendaBelumLunas) {
-      return problemResponse(403, "UNPAID_FINE", "Denda Belum Lunas", "Lunasi denda terlebih dahulu sebelum masuk antrean.");
-    }
+      const buku = await tx.buku.findUnique({ where: { id: buku_id }, select: { id: true, judul: true } });
+      if (!buku) {
+        return { error: { status: 404, code: "BOOK_NOT_FOUND", title: "Buku Tidak Ditemukan", detail: "Koleksi buku tidak ditemukan." } };
+      }
 
-    const [pinjamanAktif, reservasiAktif] = await Promise.all([
-      prisma.pinjaman.findFirst({
-        where: { pengguna_id: pengguna.id, status: { in: ["aktif", "terlambat"] } },
-      }),
-      prisma.reservasi.findFirst({
-        where: { pengguna_id: pengguna.id, status: { in: ["menunggu", "siap_diambil"] } },
-      }),
-    ]);
+      const [jumlahEksemplar, tersediaCount, antreanSaatIni] = await Promise.all([
+        tx.eksemplar.count({ where: { buku_id, deleted_at: null } }),
+        tx.eksemplar.count({ where: { buku_id, deleted_at: null, status: "tersedia" } }),
+        tx.reservasi.count({ where: { buku_id, jenis: "antre", status: "menunggu" } }),
+      ]);
+      if (tersediaCount > 0) {
+        return { error: { status: 409, code: "BOOK_AVAILABLE", title: "Buku Masih Tersedia", detail: "Masih ada eksemplar yang tersedia. Gunakan tombol Ajukan Peminjaman." } };
+      }
 
-    if (pinjamanAktif || reservasiAktif) {
-      return problemResponse(
-        409,
-        "ACTIVE_TRANSACTION_EXISTS",
-        "Batas 1 Buku Aktif",
-        "Anda sudah memiliki pinjaman atau pengajuan/antrean aktif."
-      );
-    }
+      const maksAntrean = jumlahEksemplar <= 5 ? 3 : 5;
+      if (antreanSaatIni >= maksAntrean) {
+        return { error: { status: 409, code: "QUEUE_FULL", title: "Antrean Penuh", detail: "Kuota antrean untuk buku ini sudah penuh." } };
+      }
 
-    const buku = await prisma.buku.findUnique({
-      where: { id: buku_id },
-      include: { eksemplar: { where: { deleted_at: null } } },
-    });
-    if (!buku) {
-      return problemResponse(404, "BOOK_NOT_FOUND", "Buku Tidak Ditemukan", "Koleksi buku tidak ditemukan.");
-    }
-
-    const tersediaCount = buku.eksemplar.filter((e) => e.status === "tersedia").length;
-    if (tersediaCount > 0) {
-      return problemResponse(
-        409,
-        "BOOK_AVAILABLE",
-        "Buku Masih Tersedia",
-        "Masih ada eksemplar yang tersedia. Gunakan tombol Ajukan Peminjaman."
-      );
-    }
-
-    const antreanSaatIni = await prisma.reservasi.count({
-      where: { buku_id, jenis: "antre", status: "menunggu" },
-    });
-    const maksAntrean = buku.eksemplar.length <= 5 ? 3 : 5;
-    if (antreanSaatIni >= maksAntrean) {
-      return problemResponse(409, "QUEUE_FULL", "Antrean Penuh", "Kuota antrean untuk buku ini sudah penuh.");
-    }
-
-    const reservasi = await prisma.$transaction(async (tx) => {
-      const kodeReservasi = `ANT-${Date.now().toString().slice(-6)}`;
+      const kodeReservasi = `ANT-${Date.now().toString().slice(-6)}-${randomBytes(4).toString("hex").toUpperCase()}`;
       const created = await tx.reservasi.create({
         data: {
           kode_reservasi: kodeReservasi,
@@ -113,17 +106,35 @@ export async function POST(request: NextRequest) {
         entitas_id: created.id,
       });
 
-      return created;
-    });
+      return { data: created, posisiAntrean: antreanSaatIni + 1 };
+    }, { isolationLevel: "Serializable" });
 
-    emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: pengguna.id, entity_id: reservasi.id });
-    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: pengguna.id, target_peran: "warga" });
+    if (hasilTransaksi.error) {
+      return problemResponse(
+        hasilTransaksi.error.status,
+        hasilTransaksi.error.code,
+        hasilTransaksi.error.title,
+        hasilTransaksi.error.detail
+      );
+    }
+    const { data: reservasi, posisiAntrean } = hasilTransaksi;
+
+    emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: penggunaId, entity_id: reservasi.id });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: penggunaId, target_peran: "warga" });
 
     return NextResponse.json(
-      { data: reservasi, posisi_antrean: antreanSaatIni + 1 },
+      { data: reservasi, posisi_antrean: posisiAntrean },
       { status: 201 }
     );
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(
+        409,
+        "CONCURRENT_REQUEST",
+        "Antrean Berubah",
+        "Data baru saja berubah. Muat ulang halaman dan coba masuk antrean kembali."
+      );
+    }
     console.error("Antre POST error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal masuk antrean.");
   }

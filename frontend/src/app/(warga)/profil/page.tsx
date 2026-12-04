@@ -129,7 +129,10 @@ export default function ProfilPage() {
                 : null,
               status: statusMapped,
               sisa_hari: sisaHari,
-              bisa_diperpanjang: p.status === "aktif" && ajuan?.status !== "menunggu",
+              bisa_diperpanjang:
+                typeof p.bisa_diperpanjang === "boolean"
+                  ? p.bisa_diperpanjang
+                  : p.status === "aktif" && ajuan?.status !== "menunggu",
               alasan_perpanjangan: ajuan?.alasan ? String(ajuan.alasan) : undefined,
             };
           }
@@ -215,6 +218,7 @@ export default function ProfilPage() {
   useRealtimeSync({
     enabled: Boolean(user),
     konteks: "warga",
+    userId: user?.id,
     topics: ["reservasi", "pinjaman", "perpanjangan", "denda", "pengguna"],
     onSync: () => {
       if (loansLoadedRef.current) fetchPinjamanData();

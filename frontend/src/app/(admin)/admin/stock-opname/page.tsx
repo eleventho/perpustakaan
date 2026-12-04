@@ -46,8 +46,19 @@ export default function StockOpnamePage() {
   }, []);
 
   React.useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let cancelled = false;
+    fetch("/api/v1/admin/opname", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setSesiList(data.data || []);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const activeSession = sesiList.find((s) => s.status === "berjalan") || sesiList[0];
 

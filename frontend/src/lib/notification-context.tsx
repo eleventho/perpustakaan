@@ -197,6 +197,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   useRealtimeSync({
     enabled: Boolean(userId),
     konteks,
+    userId,
     topics: ["notifikasi"],
     onSync: () => {
       refreshNotifications();

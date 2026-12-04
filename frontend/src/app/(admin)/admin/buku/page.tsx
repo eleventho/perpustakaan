@@ -69,8 +69,24 @@ export default function AdminBukuPage() {
   }, [kategoriId]);
 
   React.useEffect(() => {
-    loadBooks();
-  }, [loadBooks]);
+    let cancelled = false;
+    fetch("/api/v1/admin/buku", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setBooks(data.data || []);
+        setCategories(data.kategori || []);
+        if (data.kategori?.[0]?.id) {
+          setKategoriId((prev) => prev || data.kategori[0].id);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

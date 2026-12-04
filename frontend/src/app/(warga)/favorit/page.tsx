@@ -17,24 +17,27 @@ export default function FavoritPage() {
   const [favoriteBooks, setFavoriteBooks] = React.useState<BookItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
 
+  const userId = user?.id;
   React.useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      setFavoriteBooks([]);
-      setIsLoading(false);
-      return;
-    }
-
+    if (authLoading || !userId) return;
+    let cancelled = false;
     fetch("/api/v1/favorit", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.data && Array.isArray(data.data)) {
+        if (!cancelled && data?.data && Array.isArray(data.data)) {
           setFavoriteBooks(data.data);
         }
       })
       .catch(() => {})
-      .finally(() => setIsLoading(false));
-  }, [user, authLoading]);
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, authLoading]);
+
+  const displayedBooks = user ? favoriteBooks : [];
 
   const handleFavoriteChange = (bookId: string, isFav: boolean) => {
     if (!isFav) {
@@ -64,15 +67,15 @@ export default function FavoritPage() {
             </h1>
 
             <span className="text-xs font-semibold text-muted-foreground bg-muted px-3 py-1.5 rounded-md border border-border">
-              {favoriteBooks.length} Buku Tersimpan
+              {displayedBooks.length} Buku Tersimpan
             </span>
           </div>
 
-          {isLoading ? (
+          {!authLoading && isLoading && Boolean(user) ? (
             <div className="py-16 flex justify-center">
               <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
             </div>
-          ) : favoriteBooks.length === 0 ? (
+          ) : displayedBooks.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-12 text-center space-y-4">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
                 <HeartCrack className="h-6 w-6" />
@@ -87,7 +90,7 @@ export default function FavoritPage() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-4 sm:gap-6">
-              {favoriteBooks.map((book) => (
+              {displayedBooks.map((book) => (
                 <BookCard
                   key={book.id}
                   book={book}

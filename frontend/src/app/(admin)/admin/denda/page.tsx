@@ -36,8 +36,19 @@ export default function DendaAdminPage() {
   }, []);
 
   React.useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let cancelled = false;
+    fetch("/api/v1/admin/denda", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setItems(data.data || []);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSettle = async (id: string, status: "lunas" | "dibebaskan") => {
     const res = await fetch(`/api/v1/admin/denda/${id}/lunas`, {

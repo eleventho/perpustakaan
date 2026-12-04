@@ -47,12 +47,13 @@ export function TabDataPribadi({
 
   // State Kontak yang dapat diedit (email opsional dari database)
   const [email, setEmail] = React.useState(user?.email || "");
+  const [prevUserEmail, setPrevUserEmail] = React.useState(user?.email);
+  if (user?.email !== prevUserEmail) {
+    setPrevUserEmail(user?.email);
+    setEmail(user?.email || "");
+  }
   const [telepon, setTelepon] = React.useState("");
   const [alamat, setAlamat] = React.useState("");
-
-  React.useEffect(() => {
-    setEmail(user?.email || "");
-  }, [user?.email]);
 
   // Toast feedback state with proper cleanup
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);

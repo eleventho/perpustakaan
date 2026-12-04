@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
@@ -25,51 +26,44 @@ export async function POST(request: NextRequest) {
     }
 
     const { buku_id } = parsed.data;
-    const pengguna = sesi.pengguna;
+    const penggunaId = sesi.pengguna.id;
+    const hasilTransaksi = await prisma.$transaction(async (tx) => {
+      const pengguna = await tx.pengguna.findUnique({
+        where: { id: penggunaId },
+        select: {
+          id: true,
+          nama_lengkap: true,
+          nomor_induk: true,
+          status_blokir: true,
+          deleted_at: true,
+        },
+      });
+      if (!pengguna || pengguna.deleted_at) {
+        return { error: { status: 401, code: "UNAUTHORIZED", title: "Sesi Tidak Berlaku", detail: "Silakan masuk kembali." } };
+      }
+      if (pengguna.status_blokir !== "normal") {
+        return { error: { status: 403, code: "USER_BLOCKED", title: "Akun Terblokir", detail: "Akun Anda sedang dalam masa pemblokiran sirkulasi sehingga tidak dapat mengajukan peminjaman." } };
+      }
 
-    if (pengguna.status_blokir !== "normal") {
-      return problemResponse(
-        403,
-        "USER_BLOCKED",
-        "Akun Terblokir",
-        "Akun Anda sedang dalam masa pemblokiran sirkulasi sehingga tidak dapat mengajukan peminjaman."
-      );
-    }
+      const [dendaBelumLunas, pinjamanAktif, reservasiAktif] = await Promise.all([
+        tx.denda.findFirst({ where: { pengguna_id: pengguna.id, status: "belum_lunas" }, select: { id: true } }),
+        tx.pinjaman.findFirst({ where: { pengguna_id: pengguna.id, status: { in: ["aktif", "terlambat"] } }, select: { id: true } }),
+        tx.reservasi.findFirst({ where: { pengguna_id: pengguna.id, status: { in: ["menunggu", "siap_diambil"] } }, select: { id: true } }),
+      ]);
+      if (dendaBelumLunas) {
+        return { error: { status: 403, code: "UNPAID_FINE", title: "Denda Belum Lunas", detail: "Anda memiliki denda keterlambatan yang belum dilunasi. Lunasi denda di meja sirkulasi terlebih dahulu." } };
+      }
+      if (pinjamanAktif || reservasiAktif) {
+        return { error: { status: 409, code: "ACTIVE_TRANSACTION_EXISTS", title: "Batas 1 Buku Aktif", detail: "Anda sudah memiliki pinjaman atau pengajuan/antrean aktif. Selesaikan terlebih dahulu sebelum mengajukan buku lain." } };
+      }
 
-    const dendaBelumLunas = await prisma.denda.findFirst({
-      where: { pengguna_id: pengguna.id, status: "belum_lunas" },
-    });
-    if (dendaBelumLunas) {
-      return problemResponse(
-        403,
-        "UNPAID_FINE",
-        "Denda Belum Lunas",
-        "Anda memiliki denda keterlambatan yang belum dilunasi. Lunasi denda di meja sirkulasi terlebih dahulu."
-      );
-    }
+      const buku = await tx.buku.findUnique({ where: { id: buku_id }, select: { id: true } });
+      if (!buku) {
+        return { error: { status: 404, code: "BOOK_NOT_FOUND", title: "Buku Tidak Ditemukan", detail: "Koleksi buku tidak ditemukan." } };
+      }
 
-    const [pinjamanAktif, reservasiAktif] = await Promise.all([
-      prisma.pinjaman.findFirst({
-        where: { pengguna_id: pengguna.id, status: { in: ["aktif", "terlambat"] } },
-      }),
-      prisma.reservasi.findFirst({
-        where: { pengguna_id: pengguna.id, status: { in: ["menunggu", "siap_diambil"] } },
-      }),
-    ]);
-
-    if (pinjamanAktif || reservasiAktif) {
-      return problemResponse(
-        409,
-        "ACTIVE_TRANSACTION_EXISTS",
-        "Batas 1 Buku Aktif",
-        "Anda sudah memiliki pinjaman atau pengajuan/antrean aktif. Selesaikan terlebih dahulu sebelum mengajukan buku lain."
-      );
-    }
-
-    const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
-    const batasJam = kebijakan?.batas_pengambilan_jam ?? 24;
-
-    const result = await prisma.$transaction(async (tx) => {
+      const kebijakan = await tx.kebijakanSistem.findUnique({ where: { id: "default" }, select: { batas_pengambilan_jam: true } });
+      const batasJam = kebijakan?.batas_pengambilan_jam ?? 24;
       const eksemplarTersedia = await tx.eksemplar.findFirst({
         where: { buku_id, status: "tersedia", deleted_at: null },
         include: { buku: true },
@@ -77,10 +71,10 @@ export async function POST(request: NextRequest) {
       });
 
       if (!eksemplarTersedia) {
-        throw new Error("NO_AVAILABLE_COPY");
+        return { error: { status: 409, code: "NO_AVAILABLE_COPY", title: "Stok Habis", detail: "Seluruh eksemplar buku sedang tidak tersedia. Silakan gunakan fitur Antre Buku." } };
       }
 
-      const kodeReservasi = `RSV-${Date.now().toString().slice(-6)}`;
+      const kodeReservasi = `RSV-${Date.now().toString().slice(-6)}-${randomBytes(4).toString("hex").toUpperCase()}`;
       const waktuTenggat = new Date(Date.now() + batasJam * 60 * 60 * 1000);
 
       await tx.eksemplar.update({
@@ -144,23 +138,33 @@ export async function POST(request: NextRequest) {
         data_baru: { kode_reservasi: kodeReservasi, kode_barcode: eksemplarTersedia.kode_barcode },
       });
 
-      return reservasi;
-    });
+      return { data: reservasi };
+    }, { isolationLevel: "Serializable" });
 
-    emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: pengguna.id, entity_id: result.id });
+    if (hasilTransaksi.error) {
+      return problemResponse(
+        hasilTransaksi.error.status,
+        hasilTransaksi.error.code,
+        hasilTransaksi.error.title,
+        hasilTransaksi.error.detail
+      );
+    }
+    const result = hasilTransaksi.data;
+
+    emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: penggunaId, entity_id: result.id });
     emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: result.eksemplar_id ?? undefined });
     invalidateCatalogCache();
-    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: pengguna.id, target_peran: "warga" });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: penggunaId, target_peran: "warga" });
     emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
 
     return NextResponse.json({ data: result }, { status: 201 });
   } catch (err) {
-    if (err instanceof Error && err.message === "NO_AVAILABLE_COPY") {
+    if (isTransactionConflict(err)) {
       return problemResponse(
         409,
-        "NO_AVAILABLE_COPY",
-        "Stok Habis",
-        "Seluruh eksemplar buku sedang tidak tersedia. Silakan gunakan fitur Antre Buku."
+        "CONCURRENT_REQUEST",
+        "Pengajuan Berubah",
+        "Data baru saja berubah. Muat ulang halaman dan coba ajukan kembali."
       );
     }
     console.error("Pengajuan POST error:", err);

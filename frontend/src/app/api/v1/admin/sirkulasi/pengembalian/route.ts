@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
@@ -12,6 +12,16 @@ const kembaliSchema = z.object({
   kode_barcode: z.string().trim().min(1),
   kondisi: z.enum(["baik", "rusak", "hilang"]).default("baik"),
 });
+
+function awalHariWibMs(date: Date): number {
+  const dateKey = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+  return new Date(`${dateKey}T00:00:00+07:00`).getTime();
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -28,39 +38,48 @@ export async function POST(request: NextRequest) {
 
     const { kode_barcode, kondisi } = parsed.data;
 
-    const eksemplar = await prisma.eksemplar.findFirst({
-      where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
-      include: { buku: true },
-    });
+    const hasilTransaksi = await prisma.$transaction(async (tx) => {
+      const eksemplar = await tx.eksemplar.findFirst({
+        where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
+        include: { buku: true },
+      });
+      if (!eksemplar) {
+        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
+      }
 
-    if (!eksemplar) {
-      return problemResponse(404, "COPY_NOT_FOUND", "Eksemplar Tidak Ditemukan", `Barcode ${kode_barcode} tidak terdaftar.`);
-    }
+      const pinjaman = await tx.pinjaman.findFirst({
+        where: { eksemplar_id: eksemplar.id, status: { in: ["aktif", "terlambat"] } },
+        select: {
+          id: true,
+          pengguna_id: true,
+          tanggal_jatuh_tempo: true,
+        },
+      });
+      if (!pinjaman) {
+        return { error: { status: 409, code: "NO_ACTIVE_LOAN", title: "Tidak Sedang Dipinjam", detail: `Eksemplar ${eksemplar.kode_barcode} tidak memiliki pinjaman aktif.` } };
+      }
 
-    const pinjaman = await prisma.pinjaman.findFirst({
-      where: { eksemplar_id: eksemplar.id, status: { in: ["aktif", "terlambat"] } },
-      include: { pengguna: true },
-    });
+      const kebijakan = await tx.kebijakanSistem.findUnique({
+        where: { id: "default" },
+        select: { denda_per_hari: true },
+      });
+      const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
+      const waktuKembali = new Date();
+      const msPerDay = 24 * 60 * 60 * 1000;
+      const hariTerlambat = Math.max(
+        0,
+        Math.floor(
+          (awalHariWibMs(waktuKembali) - awalHariWibMs(pinjaman.tanggal_jatuh_tempo)) /
+            msPerDay
+        )
+      );
+      const dendaNominal = hariTerlambat * tarifPerHari;
 
-    if (!pinjaman) {
-      return problemResponse(409, "NO_ACTIVE_LOAN", "Tidak Sedang Dipinjam", `Eksemplar ${eksemplar.kode_barcode} tidak memiliki pinjaman aktif.`);
-    }
-
-    const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
-    const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
-
-    const now = new Date();
-    const msPerDay = 24 * 60 * 60 * 1000;
-    const diffDays = Math.floor((now.setHours(0, 0, 0, 0) - new Date(pinjaman.tanggal_jatuh_tempo).setHours(0, 0, 0, 0)) / msPerDay);
-    const hariTerlambat = Math.max(0, diffDays);
-    const dendaNominal = hariTerlambat * tarifPerHari;
-
-    const hasil = await prisma.$transaction(async (tx) => {
       await tx.pinjaman.update({
         where: { id: pinjaman.id },
         data: {
           status: "selesai",
-          tanggal_kembali: new Date(),
+          tanggal_kembali: waktuKembali,
         },
       });
 
@@ -109,8 +128,25 @@ export async function POST(request: NextRequest) {
         entitas_id: pinjaman.id,
       });
 
-      return { denda: dendaCreated, antrean_dipromosikan: !!promoted };
-    });
+      return {
+        data: {
+          hari_terlambat: hariTerlambat,
+          denda_nominal: dendaNominal,
+          denda: dendaCreated,
+          antrean_dipromosikan: !!promoted,
+        },
+      };
+    }, { isolationLevel: "Serializable" });
+
+    if (hasilTransaksi.error) {
+      return problemResponse(
+        hasilTransaksi.error.status,
+        hasilTransaksi.error.code,
+        hasilTransaksi.error.title,
+        hasilTransaksi.error.detail
+      );
+    }
+    const hasil = hasilTransaksi.data;
 
     emitRealtimeEvent({ topic: "pinjaman", action: "updated" });
     emitRealtimeEvent({ topic: "eksemplar", action: "updated" });
@@ -121,11 +157,17 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      hari_terlambat: hariTerlambat,
-      denda_nominal: dendaNominal,
       ...hasil,
     });
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(
+        409,
+        "CONCURRENT_REQUEST",
+        "Pengembalian Berubah",
+        "Status eksemplar baru saja berubah. Muat ulang transaksi dan coba kembali."
+      );
+    }
     console.error("Pengembalian error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memproses pengembalian buku.");
   }

@@ -30,19 +30,21 @@ export function TabPeminjamanSaya({
 
   // Loans & ajuan peminjaman state (hanya jenis "booking", antrean ada di TabAntreanBuku)
   const [loans, setLoans] = React.useState<UserLoanItem[]>(initialLoans);
+  const [prevInitialLoans, setPrevInitialLoans] = React.useState(initialLoans);
+  if (initialLoans !== prevInitialLoans) {
+    setPrevInitialLoans(initialLoans);
+    setLoans(initialLoans);
+  }
   const [ajuanList, setAjuanList] = React.useState<UserQueueItem[]>(() =>
     initialQueues.filter((q) => q.jenis === "booking" && ["menunggu", "siap_diambil"].includes(q.status))
   );
-
-  React.useEffect(() => {
-    setLoans(initialLoans);
-  }, [initialLoans]);
-
-  React.useEffect(() => {
+  const [prevInitialQueues, setPrevInitialQueues] = React.useState(initialQueues);
+  if (initialQueues !== prevInitialQueues) {
+    setPrevInitialQueues(initialQueues);
     setAjuanList(
       initialQueues.filter((q) => q.jenis === "booking" && ["menunggu", "siap_diambil"].includes(q.status))
     );
-  }, [initialQueues]);
+  }
 
   // Perpanjangan Modal State & Native Dialog Ref
   const [extendTarget, setExtendTarget] = React.useState<UserLoanItem | null>(null);

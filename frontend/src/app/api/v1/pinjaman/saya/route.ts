@@ -11,33 +11,80 @@ export async function GET() {
     }
 
     const userId = sesi.pengguna.id;
+    const isBlocked = sesi.pengguna.status_blokir !== "normal";
 
     const [pinjaman, reservasi, denda, perpanjangan] = await Promise.all([
       prisma.pinjaman.findMany({
         where: { pengguna_id: userId },
-        include: {
+        select: {
+          id: true,
+          status: true,
+          jalur: true,
+          tanggal_pinjam: true,
+          tanggal_jatuh_tempo: true,
+          tanggal_kembali: true,
           eksemplar: {
-            include: {
-              buku: { include: { kategori: true } },
+            select: {
+              kode_barcode: true,
+              buku_id: true,
+              buku: {
+                select: {
+                  judul: true,
+                  penulis: true,
+                  cover_url: true,
+                  kategori: { select: { nama: true } },
+                },
+              },
             },
           },
-          perpanjangan: { orderBy: { created_at: "desc" }, take: 1 },
-          denda: true,
+          perpanjangan: {
+            select: { id: true, status: true, alasan: true, durasi_hari_disetujui: true },
+            orderBy: { created_at: "desc" },
+            take: 1,
+          },
         },
         orderBy: { tanggal_pinjam: "desc" },
       }),
       prisma.reservasi.findMany({
         where: { pengguna_id: userId },
-        include: {
-          buku: { include: { kategori: true } },
-          eksemplar: true,
+        select: {
+          id: true,
+          kode_reservasi: true,
+          jenis: true,
+          status: true,
+          waktu_tenggat: true,
+          alasan_batal: true,
+          created_at: true,
+          buku_id: true,
+          buku: {
+            select: {
+              judul: true,
+              penulis: true,
+              cover_url: true,
+              kategori: { select: { nama: true } },
+            },
+          },
+          eksemplar: { select: { kode_barcode: true } },
         },
         orderBy: { created_at: "desc" },
       }),
       prisma.denda.findMany({
         where: { pengguna_id: userId },
-        include: {
-          pinjaman: { include: { eksemplar: { include: { buku: true } } } },
+        select: {
+          id: true,
+          nominal: true,
+          jumlah_hari_terlambat: true,
+          status: true,
+          created_at: true,
+          pinjaman: {
+            select: {
+              eksemplar: {
+                select: {
+                  buku: { select: { judul: true } },
+                },
+              },
+            },
+          },
         },
         orderBy: { created_at: "desc" },
       }),
@@ -47,37 +94,59 @@ export async function GET() {
       }),
     ]);
 
-    // Hitung posisi antrean jika ada antrean menunggu
+    const hasUnpaidFine = denda.some((d) => d.status === "belum_lunas");
+
+    // Hitung posisi antrean secara paralel jika ada antrean menunggu
     const antreanMenunggu = reservasi.filter((r) => r.jenis === "antre" && r.status === "menunggu");
-    const posisiMap: Record<string, number> = {};
-    for (const r of antreanMenunggu) {
-      const ahead = await prisma.reservasi.count({
-        where: {
-          buku_id: r.buku_id,
-          jenis: "antre",
-          status: "menunggu",
-          created_at: { lte: r.created_at },
-        },
-      });
-      posisiMap[r.id] = ahead;
-    }
+    const posisiEntries = await Promise.all(
+      antreanMenunggu.map(async (r) => {
+        const ahead = await prisma.reservasi.count({
+          where: {
+            buku_id: r.buku_id,
+            jenis: "antre",
+            status: "menunggu",
+            created_at: { lte: r.created_at },
+          },
+        });
+        return [r.id, ahead] as const;
+      })
+    );
+    const posisiMap = Object.fromEntries(posisiEntries);
 
     return NextResponse.json({
-      pinjaman: pinjaman.map((p) => ({
-        id: p.id,
-        status: p.status,
-        jalur: p.jalur,
-        tanggal_pinjam: p.tanggal_pinjam.toISOString(),
-        tanggal_jatuh_tempo: p.tanggal_jatuh_tempo.toISOString(),
-        tanggal_kembali: p.tanggal_kembali?.toISOString() ?? null,
-        buku_id: p.eksemplar.buku_id,
-        judul: p.eksemplar.buku.judul,
-        penulis: p.eksemplar.buku.penulis,
-        kategori_nama: p.eksemplar.buku.kategori.nama,
-        cover_url: p.eksemplar.buku.cover_url,
-        kode_barcode: p.eksemplar.kode_barcode,
-        ajuan_perpanjangan_terakhir: p.perpanjangan[0] ?? null,
-      })),
+      pinjaman: pinjaman.map((p) => {
+        const lastExt = p.perpanjangan[0] ?? null;
+        let alasanTidakBisa: string | null = null;
+        if (p.status !== "aktif") {
+          alasanTidakBisa = "Hanya pinjaman aktif yang dapat diperpanjang.";
+        } else if (isBlocked) {
+          alasanTidakBisa = "Akun sedang dalam status blokir.";
+        } else if (hasUnpaidFine) {
+          alasanTidakBisa = "Lunasi denda terlebih dahulu sebelum memperpanjang.";
+        } else if (lastExt?.status === "menunggu") {
+          alasanTidakBisa = "Ajuan perpanjangan sedang menunggu persetujuan Admin.";
+        } else if (lastExt?.status === "disetujui") {
+          alasanTidakBisa = "Batas perpanjangan untuk pinjaman ini sudah digunakan.";
+        }
+
+        return {
+          id: p.id,
+          status: p.status,
+          jalur: p.jalur,
+          tanggal_pinjam: p.tanggal_pinjam.toISOString(),
+          tanggal_jatuh_tempo: p.tanggal_jatuh_tempo.toISOString(),
+          tanggal_kembali: p.tanggal_kembali?.toISOString() ?? null,
+          buku_id: p.eksemplar.buku_id,
+          judul: p.eksemplar.buku.judul,
+          penulis: p.eksemplar.buku.penulis,
+          kategori_nama: p.eksemplar.buku.kategori.nama,
+          cover_url: p.eksemplar.buku.cover_url,
+          kode_barcode: p.eksemplar.kode_barcode,
+          ajuan_perpanjangan_terakhir: lastExt,
+          bisa_diperpanjang: alasanTidakBisa === null,
+          alasan_tidak_bisa_perpanjang: alasanTidakBisa,
+        };
+      }),
       reservasi: reservasi.map((r) => ({
         id: r.id,
         kode_reservasi: r.kode_reservasi,

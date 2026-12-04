@@ -41,40 +41,64 @@ function DaftarPeminjamanContent() {
   const [ajuan, setAjuan] = React.useState<AjuanPerpanjanganRow[]>([]);
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("semua");
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [totalPinjaman, setTotalPinjaman] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
+  const requestControllerRef = React.useRef<AbortController | null>(null);
 
   const loadData = React.useCallback(async () => {
+    requestControllerRef.current?.abort();
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
     setIsLoading(true);
+    setLoadError(null);
     try {
-      const res = await fetch("/api/v1/admin/peminjaman", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setPinjaman(data.pinjaman || []);
-        setAjuan(data.ajuan_perpanjangan || []);
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "25",
+        q: search.trim(),
+        status: statusFilter,
+      });
+      const res = await fetch(`/api/v1/admin/peminjaman?${params}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        throw new Error("Peminjaman gagal dimuat.");
       }
+      const data = await res.json();
+      const halamanTotal = Math.max(Number(data.pagination?.total_pages) || 1, 1);
+      setPinjaman(Array.isArray(data.pinjaman) ? data.pinjaman : []);
+      setAjuan(Array.isArray(data.ajuan_perpanjangan) ? data.ajuan_perpanjangan : []);
+      setTotalPinjaman(Number(data.pagination?.total) || 0);
+      setTotalPages(halamanTotal);
+      if (page > halamanTotal) setPage(halamanTotal);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setPinjaman([]);
+      setAjuan([]);
+      setTotalPinjaman(0);
+      setLoadError(
+        error instanceof Error ? error.message : "Peminjaman gagal dimuat."
+      );
     } finally {
-      setIsLoading(false);
+      if (!controller.signal.aborted) setIsLoading(false);
     }
-  }, []);
+  }, [page, search, statusFilter]);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/admin/peminjaman", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) {
-          setPinjaman(data.pinjaman || []);
-          setAjuan(data.ajuan_perpanjangan || []);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, search.trim() ? 300 : 0);
+
     return () => {
-      cancelled = true;
+      window.clearTimeout(timer);
+      requestControllerRef.current?.abort();
     };
-  }, []);
+  }, [loadData, search]);
 
   useRealtimeSync({
     enabled: true,
@@ -113,18 +137,6 @@ function DaftarPeminjamanContent() {
   };
 
   const pendingAjuan = ajuan.filter((a) => a.status === "menunggu");
-
-  const filtered = pinjaman.filter((p) => {
-    if (statusFilter !== "semua" && p.status !== statusFilter) return false;
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      p.nama_peminjam.toLowerCase().includes(q) ||
-      p.nomor_induk.toLowerCase().includes(q) ||
-      p.judul_buku.toLowerCase().includes(q) ||
-      p.kode_barcode.toLowerCase().includes(q)
-    );
-  });
 
   return (
     <div className="space-y-6">
@@ -198,29 +210,58 @@ function DaftarPeminjamanContent() {
       <div className="rounded-xl border border-border bg-card p-4 space-y-4">
         <div className="flex flex-col sm:flex-row gap-3 justify-between">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <input
-              type="text"
+              id="cari-peminjaman"
+              type="search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari peminjam, buku, atau barcode..."
-              className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-xs"
+              className="min-h-11 w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             />
+            <label htmlFor="cari-peminjaman" className="sr-only">
+              Cari peminjam, buku, atau barcode
+            </label>
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
-          >
-            <option value="semua">Semua Status</option>
-            <option value="aktif">Aktif</option>
-            <option value="terlambat">Terlambat</option>
-            <option value="selesai">Selesai</option>
-          </select>
+          <div className="flex flex-col gap-1.5 sm:w-52">
+            <label htmlFor="filter-status-peminjaman" className="text-xs font-medium text-foreground">
+              Status peminjaman
+            </label>
+            <select
+              id="filter-status-peminjaman"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <option value="semua">Semua Status</option>
+              <option value="aktif">Aktif</option>
+              <option value="terlambat">Terlambat</option>
+              <option value="selesai">Selesai</option>
+            </select>
+          </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border">
+        {loadError && (
+          <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {loadError}
+          </p>
+        )}
+
+        <div
+          role="region"
+          aria-label="Tabel daftar peminjaman"
+          tabIndex={0}
+          aria-busy={isLoading}
+          className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <table className="w-full text-left text-xs border-collapse">
+            <caption className="sr-only">Daftar peminjaman warga</caption>
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
                 <th className="py-3 px-4">Peminjam</th>
@@ -237,14 +278,16 @@ function DaftarPeminjamanContent() {
                     Memuat data...
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : pinjaman.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-muted-foreground">
-                    Tidak ada data peminjaman.
+                    {search.trim() || statusFilter !== "semua"
+                      ? "Tidak ada peminjaman yang sesuai dengan pencarian ini."
+                      : "Belum ada data peminjaman."}
                   </td>
                 </tr>
               ) : (
-                filtered.map((p) => (
+                pinjaman.map((p) => (
                   <tr key={p.id} className="hover:bg-muted/40">
                     <td className="py-3 px-4">
                       <div className="font-bold text-heading">{p.nama_peminjam}</div>
@@ -281,6 +324,35 @@ function DaftarPeminjamanContent() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {totalPinjaman.toLocaleString("id-ID")} peminjaman
+          </p>
+          <nav aria-label="Halaman daftar peminjaman" className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isLoading || page <= 1}
+              onClick={() => setPage((current) => Math.max(current - 1, 1))}
+              className="min-h-11 min-w-11"
+            >
+              Sebelumnya
+            </Button>
+            <span className="min-w-28 text-center text-sm text-muted-foreground" aria-live="polite">
+              Halaman {page} dari {totalPages}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isLoading || page >= totalPages}
+              onClick={() => setPage((current) => Math.min(current + 1, totalPages))}
+              className="min-h-11 min-w-11"
+            >
+              Berikutnya
+            </Button>
+          </nav>
         </div>
       </div>
     </div>
