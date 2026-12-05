@@ -9,7 +9,7 @@ export default function WargaLoading() {
       <UtilityBar />
       <Header />
       <main
-        className="flex-1 mx-auto w-[min(calc(100%-32px),1120px)] sm:w-[min(calc(100%-48px),1120px)] py-6 sm:py-8 space-y-6"
+        className="flex-1 mx-auto w-[min(calc(100%-32px),1120px)] sm:w-[min(calc(100%-48px),1120px)] py-6 pb-24 md:py-8 space-y-6"
         aria-busy="true"
         aria-label="Memuat halaman warga"
       >

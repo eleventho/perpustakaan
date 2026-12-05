@@ -6,7 +6,6 @@ import { notFound, useRouter } from "next/navigation";
 import { UtilityBar } from "@/components/layout/utility-bar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
-import { MobileNav } from "@/components/layout/mobile-nav";
 import { BookCover } from "@/components/media/book-cover";
 import { BookCard } from "@/components/book/book-card";
 import { UserAvatar } from "@/components/media/user-avatar";
@@ -37,6 +36,7 @@ interface LocalReview {
   user_voted: "ya" | "tidak" | null;
 }
 import {
+  ArrowLeft,
   ChevronRight,
   Star,
   Plus,
@@ -147,13 +147,15 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       <div className="flex min-h-screen flex-col bg-background text-foreground">
         <UtilityBar />
         <Header />
+        <Link href="/" aria-label="Kembali ke halaman publik" className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm md:hidden">
+          <ArrowLeft className="h-5 w-5" />
+        </Link>
         <main className="flex-1 py-10">
           <div className="mx-auto w-[min(calc(100%-32px),1280px)] flex items-center justify-center py-20">
             <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
           </div>
         </main>
         <Footer />
-        <MobileNav />
       </div>
     );
   }
@@ -348,12 +350,12 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       <UtilityBar />
       <Header />
 
-      <main className="flex-1 py-6 sm:py-8">
-        <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6 sm:space-y-8">
+      <main className="flex-1 pb-24 md:py-8">
+        <div className="mx-auto w-[min(calc(100%-32px),1280px)] space-y-0 sm:w-[min(calc(100%-48px),1280px)] sm:space-y-8">
           {/* =========================================================================
               1. BREADCRUMB NAVIGATION (Di Luar dan Tepat di Atas Container Pertama)
              ========================================================================= */}
-          <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-muted-foreground">
+          <nav aria-label="Breadcrumb" className="hidden sm:flex items-center flex-wrap gap-1.5 text-xs text-muted-foreground">
             <Link href="/" className="hover:text-primary transition-colors font-medium">
               Beranda
             </Link>
@@ -396,16 +398,19 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="main-info-heading"
-            className="rounded-xl border border-border bg-card p-6 sm:p-7 shadow-xs"
+            className="-mx-4 rounded-none border-0 bg-background p-0 shadow-none sm:mx-0 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-6 md:p-7 sm:shadow-xs"
           >
             <h2 id="main-info-heading" className="sr-only">
               Informasi Utama Buku dan Formulir Peminjaman
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-start">
               {/* KOLOM KIRI: SAMPUL BUKU & THUMBNAILS DI BAWAHNYA */}
               <div className="md:col-span-5 lg:col-span-4 space-y-4">
-                <div className="relative mx-auto max-w-[280px] sm:max-w-[310px] rounded-xl overflow-hidden border border-border/80 shadow-md bg-muted/20">
+                <div className="relative mx-auto w-full overflow-hidden bg-muted/20 sm:max-w-[280px] sm:rounded-xl sm:border sm:border-border/80 sm:shadow-md md:max-w-[310px]">
+                  <Link href="/" aria-label="Kembali ke halaman publik" className="absolute left-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-border/70 bg-background/95 text-foreground shadow-sm md:hidden">
+                    <ArrowLeft className="h-5 w-5" />
+                  </Link>
                   <BookCover
                     src={galleryImages[activeImageIndex]}
                     judul={book.judul}
@@ -448,7 +453,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               </div>
 
               {/* KOLOM KANAN: INFORMASI BUKU, SINOPSIS & KONTROL TRANSAKSI */}
-              <div className="md:col-span-7 lg:col-span-8 space-y-4">
+              <div className="md:col-span-7 lg:col-span-8 space-y-4 px-4 pb-5 sm:px-0 sm:pb-0">
                 {/* 1. Judul, Penulis, Penerbit, Tahun & Rating Ulasan */}
                 <div className="space-y-1">
                   <div className="flex items-start justify-between gap-3">
@@ -623,7 +628,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                 </div>
 
                 {/* 5. TOMBOL AKSI (Antre Buku di kiri & Ajukan Peminjaman di kanan) */}
-                <div className="pt-2 flex flex-wrap gap-3">
+                <div className="hidden pt-2 flex-wrap gap-3 md:flex">
                   <Button
                     type="button"
                     variant="outline"
@@ -654,7 +659,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
           <section
             id="sinopsis-lengkap"
             aria-labelledby="full-desc-heading"
-            className="rounded-xl border border-border bg-card p-6 sm:p-7 shadow-xs space-y-4 scroll-mt-24"
+            className="rounded-xl border border-border bg-card p-4 md:p-7 shadow-xs space-y-4 scroll-mt-24"
           >
             <h2 id="full-desc-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
               SINOPSIS
@@ -670,7 +675,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="book-detail-heading"
-            className="rounded-xl border border-border bg-card p-6 sm:p-7 shadow-xs space-y-6"
+            className="rounded-xl border border-border bg-card p-4 md:p-7 shadow-xs space-y-6"
           >
             <h2 id="book-detail-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
               DETAIL BUKU
@@ -768,7 +773,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="reviews-heading"
-            className="rounded-xl border border-border bg-card p-6 sm:p-7 shadow-xs space-y-6"
+            className="rounded-xl border border-border bg-card p-4 md:p-7 shadow-xs space-y-6"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <h2 id="reviews-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
@@ -1048,15 +1053,15 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="related-heading"
-            className="rounded-xl border border-border bg-card p-6 sm:p-7 shadow-xs space-y-5"
+            className="rounded-xl border border-border bg-card p-4 md:p-7 shadow-xs space-y-4 md:space-y-5"
           >
-            <div className="flex items-center justify-between border-b border-border pb-4">
+            <div className="flex flex-col gap-2 border-b border-border pb-3 md:flex-row md:items-center md:justify-between md:pb-4">
               <div>
-                <h2 id="related-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
-                  BUKU TERKAIT
+                <h2 id="related-heading" className="text-base md:text-lg font-bold text-foreground tracking-tight">
+                  ANDA MUNGKIN SUKA
                 </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Rekomendasi buku lainnya dalam kategori <strong>{book.kategori_nama}</strong>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Pilihan lain dari kategori <strong>{book.kategori_nama}</strong>
                 </p>
               </div>
 
@@ -1064,13 +1069,27 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                 href={`/pencarian?kategori=${encodeURIComponent(book.kategori_nama)}`}
                 className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
               >
-                <span>Lihat Pencarian</span>
+                <span>Lihat Kategori</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
 
-            {/* Grid Buku Terkait Responsif */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div
+              role="region"
+              aria-label="Buku yang mungkin Anda suka, geser ke samping untuk melihat lainnya"
+              tabIndex={0}
+              className="flex gap-3 overflow-x-auto pb-2 no-scrollbar [scroll-snap-type:x_mandatory] [overscroll-behavior-x:contain] md:hidden"
+            >
+              {relatedBooks.map((relBook, index) => (
+                <div key={relBook.id} className="shrink-0 [scroll-snap-align:start]">
+                  <BookCard book={relBook} layout="horizontal" className="max-w-full" />
+                  <span className="sr-only">Buku {index + 1} dari {relatedBooks.length}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Grid untuk layar lebar */}
+            <div className="hidden grid-cols-2 gap-4 md:grid sm:grid-cols-3 lg:grid-cols-4">
               {relatedBooks.slice(carouselIndex, carouselIndex + 4).map((relBook) => (
                 <BookCard key={relBook.id} book={relBook} />
               ))}
@@ -1215,8 +1234,19 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
         </DialogContent>
       </Dialog>
 
+      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_-16px_rgba(0,0,0,0.35)] md:hidden">
+        <div className="mx-auto flex max-w-lg gap-2">
+          <Button type="button" variant="outline" onClick={() => handleActionClick("antre")} className="h-12 min-h-11 min-w-0 flex-1 gap-2 px-2 text-xs">
+            <Users className="h-4 w-4" />
+            <span>Antre Buku</span>
+          </Button>
+          <Button type="button" disabled={book.eksemplar_tersedia <= 0} onClick={() => handleActionClick("booking")} className="h-12 min-h-11 min-w-0 flex-1 gap-2 px-2 text-xs">
+            <Clock className="h-4 w-4" />
+            <span>{book.eksemplar_tersedia <= 0 ? "Stok Habis" : "Ajukan Peminjaman"}</span>
+          </Button>
+        </div>
+      </div>
       <Footer />
-      <MobileNav />
     </div>
   );
 }

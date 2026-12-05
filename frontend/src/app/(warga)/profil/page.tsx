@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { UtilityBar } from "@/components/layout/utility-bar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
@@ -11,7 +12,6 @@ import { useAuth } from "@/lib/auth-context";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import type { BookItem } from "@/types/library";
 import type { UserLoanItem, UserQueueItem } from "@/types/profile";
-import { ChevronRight } from "lucide-react";
 
 import {
   ProfileBanner,
@@ -249,11 +249,11 @@ export default function ProfilPage() {
       <UtilityBar />
       <Header />
 
-      <main className="flex-1 py-6 sm:py-8">
-        <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6">
+      <main className="flex-1 pt-3 pb-24 md:py-8">
+        <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-4 md:space-y-6">
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            className="hidden items-center gap-1.5 text-xs text-muted-foreground md:flex"
           >
             <Link href="/" className="hover:text-primary transition-colors">
               Beranda
@@ -279,7 +279,7 @@ export default function ProfilPage() {
             fotoUrl={user.foto_url || null}
           />
 
-          <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
+          <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 items-start">
             <ProfileSidebar
               activeTab={activeTab}
               onSelectTab={handleSelectTab}

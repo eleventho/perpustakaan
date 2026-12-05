@@ -9,7 +9,7 @@ export default function PublicLoading() {
       <UtilityBar />
       <Header />
       <main
-        className="flex-1 mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] py-8 space-y-8"
+        className="flex-1 mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] py-8 pb-24 md:pb-8 space-y-8"
         aria-busy="true"
         aria-label="Memuat katalog"
       >

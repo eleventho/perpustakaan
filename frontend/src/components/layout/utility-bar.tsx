@@ -21,7 +21,7 @@ export function UtilityBar() {
   };
 
   return (
-    <div className="bg-navy text-white/90 text-xs">
+    <div className="hidden md:block bg-navy text-white/90 text-xs">
       <div className="mx-auto flex h-[38px] w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] items-center justify-between">
         {/* KIRI: Yayasan & Sekolah */}
         <div className="hidden sm:flex items-center gap-2.5 text-[12px] font-normal text-white/95">

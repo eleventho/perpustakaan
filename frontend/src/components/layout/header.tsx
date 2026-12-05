@@ -3,8 +3,8 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Search, ChevronDown, User } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Search, ChevronDown, User, ArrowLeft, X } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ReservationPopover } from "@/components/layout/reservation-popover";
 import { UserNav } from "@/components/layout/user-nav";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth-context";
 import type { BookItem, CategoryItem } from "@/types/library";
 
@@ -27,13 +28,17 @@ const POPULAR_TERMS = [
 
 export function Header() {
   const router = useRouter();
+  const pathname = usePathname();
   const { user, isLoading } = useAuth();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState("Semua Kategori");
   const [isSuggestionsOpen, setIsSuggestionsOpen] = React.useState(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = React.useState(false);
   const [books, setBooks] = React.useState<BookItem[]>([]);
   const [categories, setCategories] = React.useState<CategoryItem[]>([]);
   const searchContainerRef = React.useRef<HTMLDivElement>(null);
+  const mobileSearchInputRef = React.useRef<HTMLInputElement>(null);
+  const hideMobileHeader = pathname.startsWith("/buku/") || ["/profil", "/pinjaman", "/favorit", "/notifikasi"].includes(pathname);
 
   React.useEffect(() => {
     let active = true;
@@ -95,6 +100,7 @@ export function Header() {
   // Tutup dropdown autocomplete saat klik di luar
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
+      if (isMobileSearchOpen) return;
       if (
         searchContainerRef.current &&
         !searchContainerRef.current.contains(e.target as Node)
@@ -104,11 +110,12 @@ export function Header() {
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  }, [isMobileSearchOpen]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setIsSuggestionsOpen(false);
+    setIsMobileSearchOpen(false);
     if (searchQuery.trim()) {
       const catParam =
         selectedCategory !== "Semua Kategori"
@@ -125,21 +132,23 @@ export function Header() {
   const handleSelectKeyword = (term: string) => {
     setSearchQuery(term);
     setIsSuggestionsOpen(false);
+    setIsMobileSearchOpen(false);
     router.push(`/pencarian?q=${encodeURIComponent(term)}`);
   };
 
   const handleSelectAuthor = (authorName: string) => {
     setSearchQuery(authorName);
     setIsSuggestionsOpen(false);
+    setIsMobileSearchOpen(false);
     router.push(`/pencarian?q=${encodeURIComponent(authorName)}&penulis=${encodeURIComponent(authorName)}`);
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-white">
+    <header className={`sticky top-0 z-40 w-full border-b border-border bg-white ${hideMobileHeader ? "hidden md:block" : ""}`}>
       {/* Container Lebar 1280px */}
       <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)]">
         {/* Baris Utama Header: Logo, Search + Rekomendasi Teks Terpadu, Masuk/Profil */}
-        <div className="flex items-start justify-between gap-4 sm:gap-8 py-3.5 sm:py-4">
+        <div className="hidden md:flex items-start justify-between gap-4 sm:gap-8 py-3.5 sm:py-4">
           {/* Sisi Kiri: Logo + BILIK */}
           <Link
             href="/"
@@ -330,40 +339,136 @@ export function Header() {
             )}
           </div>
         </div>
-      </div>
 
-      {/* Kolom Cari Ponsel (< 768px) */}
-      <div className="border-t border-border p-3 md:hidden bg-card space-y-2">
-        <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-          <input
-            id="mobile-search-input"
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari judul buku, penulis, atau ISBN..."
-            className="w-full rounded-2xl border border-input bg-card pl-9 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            aria-label="Cari judul buku, penulis, atau ISBN pada perangkat ponsel"
-          />
-          <Search className="absolute left-3 h-4 w-4 text-muted-foreground" />
-        </form>
-
-        {/* Popular Search Chips di Ponsel */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {POPULAR_TERMS.slice(0, 5).map((term) => (
-            <button
-              key={term}
-              type="button"
-              onClick={() => {
-                setSearchQuery(term);
-                router.push(`/pencarian?q=${encodeURIComponent(term)}`);
-              }}
-              className="rounded-full bg-primary-soft border border-sky-blue px-3 py-0.5 text-[11px] font-medium text-primary-soft-foreground hover:bg-pale-blue hover:text-primary transition-colors focus-visible:outline-none shrink-0"
-            >
-              {term}
-            </button>
-          ))}
+        <div className="mx-auto flex w-[min(calc(100%-16px),1280px)] items-center gap-2 py-2 md:hidden">
+          <button
+            type="button"
+            onClick={() => setIsMobileSearchOpen(true)}
+            className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-input bg-background px-4 text-left text-sm text-muted-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+            aria-label="Buka pencarian buku"
+          >
+            <Search className="h-4 w-4 shrink-0" />
+            <span className="truncate">Cari judul buku, penulis, atau ISBN...</span>
+          </button>
+          <ReservationPopover />
         </div>
       </div>
+
+      <Dialog open={isMobileSearchOpen} onOpenChange={setIsMobileSearchOpen}>
+        <DialogContent
+          showCloseButton={false}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            mobileSearchInputRef.current?.focus();
+          }}
+          className="fixed inset-0 left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 shadow-none sm:max-w-none sm:rounded-none"
+        >
+          <DialogTitle className="sr-only">Cari buku</DialogTitle>
+          <div className="flex shrink-0 items-center gap-2 border-b border-border bg-background px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+            <DialogClose asChild>
+              <button
+                type="button"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                aria-label="Kembali"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+            </DialogClose>
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-input bg-card px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
+            >
+              <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <input
+                ref={mobileSearchInputRef}
+                id="mobile-search-input"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setIsSuggestionsOpen(true);
+                }}
+                placeholder="Cari judul buku, penulis, atau ISBN"
+                className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+                aria-label="Cari judul buku, penulis, atau ISBN"
+                autoComplete="off"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    mobileSearchInputRef.current?.focus();
+                  }}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                  aria-label="Hapus pencarian"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </form>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+            {queryClean ? (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => handleSelectKeyword(searchQuery.trim())}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm font-semibold text-foreground hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                >
+                  <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate">Cari “{searchQuery.trim()}”</span>
+                  <ArrowLeft className="h-4 w-4 rotate-45 text-muted-foreground" />
+                </button>
+                {keywordSuggestions.filter((term) => term.toLowerCase() !== queryClean).map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => handleSelectKeyword(term)}
+                    className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm text-foreground hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                  >
+                    <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">{term}</span>
+                  </button>
+                ))}
+                {authorSuggestions.length > 0 && (
+                  <div className="mt-4 border-t border-border pt-3">
+                    <h2 className="px-2 pb-1 text-xs font-semibold text-muted-foreground">Penulis</h2>
+                    {authorSuggestions.map((author) => (
+                      <button
+                        key={author.nama}
+                        type="button"
+                        onClick={() => handleSelectAuthor(author.nama)}
+                        className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                      >
+                        <User className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{author.nama}</span>
+                        <span className="text-xs text-muted-foreground">{author.jumlahBuku} buku</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <h2 className="px-2 pb-1 text-xs font-semibold text-muted-foreground">Pencarian populer</h2>
+                {POPULAR_TERMS.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => handleSelectKeyword(term)}
+                    className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm text-foreground hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                  >
+                    <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span>{term}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }

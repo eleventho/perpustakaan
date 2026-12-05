@@ -101,7 +101,7 @@ export function BookRow({
     >
       <div className="flex items-end justify-between">
         <div>
-          <h2 id={headingId} className="text-xl sm:text-[22px] font-bold text-heading tracking-tight">
+          <h2 id={headingId} className="text-lg sm:text-[22px] font-bold text-heading tracking-tight">
             {title}
           </h2>
           {description && (

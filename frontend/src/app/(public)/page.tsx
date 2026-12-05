@@ -95,7 +95,7 @@ export default async function HomePage() {
       <UtilityBar />
       <Header />
 
-      <main className="flex-1 py-5 sm:py-7">
+      <main className="flex-1 py-5 pb-24 md:py-7">
         <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-7 sm:space-y-9">
           <BannerCarousel />
           <CategoryChips />

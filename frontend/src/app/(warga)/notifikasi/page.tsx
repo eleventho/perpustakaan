@@ -91,12 +91,12 @@ export default function NotifikasiPage() {
       <UtilityBar />
       <Header />
 
-      <main className="flex-1 py-6 sm:py-8">
+      <main className="flex-1 py-6 pb-24 md:py-8">
         <div className="mx-auto w-[min(calc(100%-32px),960px)] sm:w-[min(calc(100%-48px),960px)] space-y-6">
           {/* Breadcrumb */}
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex"
           >
             <Link href="/" className="hover:text-primary transition-colors font-medium">
               Beranda

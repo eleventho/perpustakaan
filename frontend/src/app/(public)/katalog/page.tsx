@@ -47,7 +47,7 @@ export default async function KatalogPage({ searchParams }: KatalogPageProps) {
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <UtilityBar />
       <Header />
-      <main className="flex-1 py-6 sm:py-8">
+      <main className="flex-1 py-6 pb-24 md:py-8">
         <CatalogExplorer
           initialBooks={initial.books}
           categories={initial.categories}

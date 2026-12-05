@@ -43,17 +43,25 @@ const slides: BannerSlide[] = [
 export function BannerCarousel() {
   const [activeSlide, setActiveSlide] = React.useState(0);
   const [isPaused, setIsPaused] = React.useState(false);
+  const mobileTrackRef = React.useRef<HTMLDivElement>(null);
   const totalSlides = slides.length;
 
   React.useEffect(() => {
     if (isPaused) return;
 
     const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % totalSlides);
+      const next = (activeSlide + 1) % totalSlides;
+      setActiveSlide(next);
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        mobileTrackRef.current?.scrollTo({
+          left: next * (mobileTrackRef.current?.clientWidth ?? 0),
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        });
+      }
     }, 6000);
 
     return () => clearInterval(timer);
-  }, [isPaused, totalSlides]);
+  }, [activeSlide, isPaused, totalSlides]);
 
   const handlePrev = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -67,12 +75,54 @@ export function BannerCarousel() {
     setActiveSlide((prev) => (prev + 1) % totalSlides);
   };
 
+  const handleMobileScroll = () => {
+    const track = mobileTrackRef.current;
+    if (!track || track.clientWidth === 0) return;
+    const nextIndex = Math.round(track.scrollLeft / track.clientWidth);
+    setActiveSlide((current) => current === nextIndex ? current : nextIndex);
+  };
+
+  const goToSlide = (index: number) => {
+    setActiveSlide(index);
+    const track = mobileTrackRef.current;
+    if (track) {
+      track.scrollTo({
+        left: index * track.clientWidth,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+    }
+  };
+
   return (
     <section
       aria-label="Banner Utama dan Promosi Perpustakaan"
       className="w-full"
     >
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
+        <div className="relative -mx-4 aspect-[16/7] overflow-hidden lg:hidden">
+          <div className="flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" ref={mobileTrackRef} onScroll={handleMobileScroll} onPointerDown={() => setIsPaused(true)} onPointerUp={() => setIsPaused(false)} role="group" aria-label="Geser untuk melihat banner">
+            {slides.map((slide, index) => (
+              <Link
+                key={slide.id}
+                href={slide.link}
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`${index + 1} dari ${totalSlides}: ${slide.alt}`}
+                className="relative block h-full w-full shrink-0 snap-center"
+              >
+                <Image src={slide.image} alt={slide.alt} fill sizes="100vw" className="object-cover" priority={index === 0} />
+              </Link>
+            ))}
+          </div>
+          <div className="absolute bottom-1 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5">
+            {slides.map((slide, index) => (
+              <button key={slide.id} type="button" onClick={() => goToSlide(index)} aria-label={`Buka slide ${index + 1}`} aria-current={activeSlide === index ? "true" : undefined} className="pointer-events-auto flex min-h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                <span className={cn("block h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none", activeSlide === index ? "w-5 bg-white shadow-2xs" : "w-1.5 bg-white/50")} />
+              </button>
+            ))}
+          </div>
+          <p className="sr-only" aria-live="polite" aria-atomic="true">Slide {activeSlide + 1} dari {totalSlides}</p>
+        </div>
         {/* MAIN BANNER CAROUSEL (KOLOM KIRI: 9/12) */}
         <div
           onMouseEnter={() => setIsPaused(true)}
@@ -83,7 +133,7 @@ export function BannerCarousel() {
               setIsPaused(false);
             }
           }}
-          className="group/banner relative min-h-[300px] sm:min-h-[326px] overflow-hidden rounded-[14px] bg-primary shadow-xs border border-border/50 lg:col-span-9 select-none"
+          className="group/banner relative hidden overflow-hidden bg-primary shadow-xs border border-border/50 lg:col-span-9 lg:block lg:min-h-[326px] lg:rounded-[14px] select-none"
         >
           {/* Carousel Images */}
           {slides.map((slide, index) => (
@@ -179,7 +229,7 @@ export function BannerCarousel() {
         </div>
 
         {/* SECONDARY PROMOTIONAL BANNERS (KOLOM KANAN: 3/12) */}
-        <div className="flex flex-col gap-3.5 lg:col-span-3">
+        <div className="hidden flex-col gap-3.5 lg:col-span-3 lg:flex">
           {/* Banner 1: Pekan Literasi / Koleksi Teknologi (Full Graphic Banner) */}
           <Link
             href="/pencarian?kategori=Teknologi"

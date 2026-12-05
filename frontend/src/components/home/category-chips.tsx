@@ -78,7 +78,7 @@ export function CategoryChips() {
     <section aria-labelledby="category-nav-heading" className="w-full space-y-3.5">
       {/* Header Kategori: Judul Navy di Kiri & "Lihat Semua →" di Kanan */}
       <div className="flex items-center justify-between">
-        <h2 id="category-nav-heading" className="text-xl sm:text-[22px] font-bold text-heading tracking-tight">
+        <h2 id="category-nav-heading" className="text-lg sm:text-[22px] font-bold text-heading tracking-tight">
           Jelajahi Kategori
         </h2>
         <Link

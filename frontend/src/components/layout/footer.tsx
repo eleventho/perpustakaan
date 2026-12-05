@@ -4,7 +4,7 @@ import { Clock, BookCheck, ShieldCheck, MapPin } from "lucide-react";
 
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-card text-foreground pb-20 md:pb-8 pt-10 sm:pt-12">
+    <footer className="hidden border-t border-border bg-card text-foreground pb-8 pt-10 sm:pt-12 md:block">
       {/* Menggunakan Standar Wide Container min(calc(100% - 48px), 1280px) */}
       <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)]">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
