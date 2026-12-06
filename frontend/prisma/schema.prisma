@@ -172,6 +172,8 @@ model Eksemplar {
   pinjaman      Pinjaman[]
   opname_detail OpnameDetail[]
 
+  @@index([buku_id, deleted_at, status, kode_barcode])
+  @@index([buku_id, deleted_at, kode_barcode])
   @@map("eksemplar")
 }
 
@@ -192,6 +194,8 @@ model Reservasi {
   eksemplar Eksemplar? @relation(fields: [eksemplar_id], references: [id])
   pinjaman  Pinjaman[]
 
+  @@index([pengguna_id, status])
+  @@index([buku_id, jenis, status, created_at(sort: Asc)])
   @@map("reservasi")
 }
 
@@ -216,6 +220,7 @@ model Pinjaman {
 
   @@index([tanggal_pinjam(sort: Desc), id(sort: Desc)])
   @@index([status, tanggal_pinjam(sort: Desc), id(sort: Desc)])
+  @@index([pengguna_id, status])
   @@map("pinjaman")
 }
 
@@ -251,6 +256,7 @@ model Denda {
   pengguna Pengguna @relation(fields: [pengguna_id], references: [id])
   pinjaman Pinjaman @relation(fields: [pinjaman_id], references: [id])
 
+  @@index([pengguna_id, status])
   @@map("denda")
 }
 
@@ -279,6 +285,7 @@ model Ulasan {
   buku     Buku     @relation(fields: [buku_id], references: [id], onDelete: Cascade)
 
   @@unique([pengguna_id, buku_id])
+  @@index([buku_id, created_at(sort: Desc)])
   @@map("ulasan")
 }
 

@@ -294,11 +294,12 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
   const handleConfirmAction = async () => {
     if (!actionType || isSubmittingAction) return;
+    const confirmedAction = actionType;
     setIsSubmittingAction(true);
 
     try {
       const endpoint =
-        actionType === "booking"
+        confirmedAction === "booking"
           ? "/api/v1/reservasi/pengajuan"
           : "/api/v1/reservasi/antre";
 
@@ -325,13 +326,19 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
         return;
       }
 
-      await Promise.all([refreshSession(), fetchBookDetail()]);
       setActionSuccess(
-        actionType === "booking"
+        confirmedAction === "booking"
           ? `Pengajuan peminjaman "${book.judul}" berhasil diajukan. Ambil buku di meja sirkulasi dalam 24 jam.`
           : `Berhasil masuk antrean buku "${book.judul}". Anda akan otomatis dipromosikan saat buku siap diambil.`
       );
       setActionType(null);
+      void Promise.all([refreshSession(), fetchBookDetail()]).catch((error: unknown) => {
+        console.error("Penyegaran data setelah reservasi gagal:", error);
+        toast({
+          message: "Permintaan berhasil, tetapi data buku belum diperbarui. Muat ulang halaman untuk melihat status terbaru.",
+          variant: "warning",
+        });
+      });
     } catch (error) {
       console.error("Pengajuan/antre buku error:", error);
       toast({

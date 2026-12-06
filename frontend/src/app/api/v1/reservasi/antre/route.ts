@@ -26,6 +26,11 @@ export async function POST(request: NextRequest) {
 
     const { buku_id } = parsed.data;
     const penggunaId = sesi.pengguna.id;
+    const buku = await prisma.buku.findUnique({
+      where: { id: buku_id },
+      select: { id: true, judul: true },
+    });
+
     const hasilTransaksi = await prisma.$transaction(async (tx) => {
       const pengguna = await tx.pengguna.findUnique({
         where: { id: penggunaId },
@@ -56,7 +61,6 @@ export async function POST(request: NextRequest) {
         return { error: { status: 409, code: "ACTIVE_TRANSACTION_EXISTS", title: "Batas 1 Buku Aktif", detail: "Anda sudah memiliki pinjaman atau pengajuan/antrean aktif." } };
       }
 
-      const buku = await tx.buku.findUnique({ where: { id: buku_id }, select: { id: true, judul: true } });
       if (!buku) {
         return { error: { status: 404, code: "BOOK_NOT_FOUND", title: "Buku Tidak Ditemukan", detail: "Koleksi buku tidak ditemukan." } };
       }

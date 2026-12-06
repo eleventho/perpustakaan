@@ -27,6 +27,17 @@ export async function POST(request: NextRequest) {
 
     const { buku_id } = parsed.data;
     const penggunaId = sesi.pengguna.id;
+    const [buku, kebijakan] = await Promise.all([
+      prisma.buku.findUnique({
+        where: { id: buku_id },
+        select: { id: true, judul: true },
+      }),
+      prisma.kebijakanSistem.findUnique({
+        where: { id: "default" },
+        select: { batas_pengambilan_jam: true },
+      }),
+    ]);
+
     const hasilTransaksi = await prisma.$transaction(async (tx) => {
       const pengguna = await tx.pengguna.findUnique({
         where: { id: penggunaId },
@@ -57,19 +68,16 @@ export async function POST(request: NextRequest) {
         return { error: { status: 409, code: "ACTIVE_TRANSACTION_EXISTS", title: "Batas 1 Buku Aktif", detail: "Anda sudah memiliki pinjaman atau pengajuan/antrean aktif. Selesaikan terlebih dahulu sebelum mengajukan buku lain." } };
       }
 
-      const buku = await tx.buku.findUnique({ where: { id: buku_id }, select: { id: true } });
       if (!buku) {
         return { error: { status: 404, code: "BOOK_NOT_FOUND", title: "Buku Tidak Ditemukan", detail: "Koleksi buku tidak ditemukan." } };
       }
 
-      const kebijakan = await tx.kebijakanSistem.findUnique({ where: { id: "default" }, select: { batas_pengambilan_jam: true } });
       const batasJam = kebijakan?.batas_pengambilan_jam ?? 24;
       const eksemplarTersedia = await tx.eksemplar.findFirst({
         where: { buku_id, status: "tersedia", deleted_at: null },
-        include: { buku: true },
+        select: { id: true, kode_barcode: true },
         orderBy: { kode_barcode: "asc" },
       });
-
       if (!eksemplarTersedia) {
         return { error: { status: 409, code: "NO_AVAILABLE_COPY", title: "Stok Habis", detail: "Seluruh eksemplar buku sedang tidak tersedia. Silakan gunakan fitur Antre Buku." } };
       }
@@ -100,7 +108,7 @@ export async function POST(request: NextRequest) {
           pengguna_id: pengguna.id,
           target_peran: "warga",
           judul: "Pengajuan Peminjaman Berhasil",
-          pesan: `Buku "${eksemplarTersedia.buku.judul}" (${eksemplarTersedia.kode_barcode}) disisihkan untuk Anda dengan kode ${kodeReservasi}. Ambil dalam ${batasJam} jam.`,
+          pesan: `Buku "${buku.judul}" (${eksemplarTersedia.kode_barcode}) disisihkan untuk Anda dengan kode ${kodeReservasi}. Ambil dalam ${batasJam} jam.`,
           tautan: "/profil?tab=antrean",
         },
       });
@@ -122,7 +130,7 @@ export async function POST(request: NextRequest) {
             pengguna_id: adm.id,
             target_peran: "admin",
             judul: "Pengajuan Peminjaman Baru",
-            pesan: `${pengguna.nama_lengkap} (${pengguna.nomor_induk}) mengajukan peminjaman buku "${eksemplarTersedia.buku.judul}" (${eksemplarTersedia.kode_barcode}).`,
+            pesan: `${pengguna.nama_lengkap} (${pengguna.nomor_induk}) mengajukan peminjaman buku "${buku.judul}" (${eksemplarTersedia.kode_barcode}).`,
             tautan: `/admin/sirkulasi?warga=${pengguna.id}&reservasi=${reservasi.id}`,
           })),
         });
