@@ -18,7 +18,7 @@ const slides: BannerSlide[] = [
   {
     id: "slide-spmb",
     image: "/images/banners/default-banner/1.webp",
-    link: "#",
+    link: "https://smktibazma.sch.id/spmb",
     alt: "Informasi SPMB SMK TI BAZMA tahun ajaran 2027/2028. Pendaftaran sebelum 31 Desember 2026.",
   },
   {
@@ -117,6 +117,8 @@ export function BannerCarousel() {
               <Link
                 key={slide.id}
                 href={slide.link}
+                target={slide.id === "slide-spmb" ? "_blank" : undefined}
+                rel={slide.id === "slide-spmb" ? "noopener noreferrer" : undefined}
                 role="group"
                 aria-roledescription="slide"
                 aria-label={`${index + 1} dari ${totalSlides}: ${slide.alt}`}
@@ -153,6 +155,8 @@ export function BannerCarousel() {
             <Link
               key={slide.id}
               href={slide.link}
+              target={slide.id === "slide-spmb" ? "_blank" : undefined}
+              rel={slide.id === "slide-spmb" ? "noopener noreferrer" : undefined}
               tabIndex={activeSlide === index ? 0 : -1}
               aria-label={`Buka banner ${index + 1}: ${slide.alt}`}
               aria-hidden={activeSlide !== index}
@@ -269,10 +273,11 @@ export function BannerCarousel() {
 
           {/* Mini-banner SPMB */}
           <Link
-            href="#"
+            href="https://smktibazma.sch.id/spmb"
+            target="_blank"
+            rel="noopener noreferrer"
             className="group relative aspect-[4/3] min-w-0 overflow-hidden rounded-[14px] border border-border bg-muted shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:aspect-auto lg:h-full"
             aria-label="Informasi pendaftaran SPMB SMK TI BAZMA"
-            onClick={(event) => handleBannerClick(event, "#")}
           >
             <Image
               src="/images/banners/mini-banner/2.png"
