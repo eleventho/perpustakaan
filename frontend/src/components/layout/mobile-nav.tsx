@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Compass, Bookmark, Clock, User } from "lucide-react";
+import { Home, Compass, Heart, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -15,8 +15,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Beranda", href: "/", icon: Home },
   { label: "Pencarian", href: "/pencarian", icon: Compass },
-  { label: "Antrean", href: "/profil?tab=antrean", icon: Bookmark },
-  { label: "Pinjaman", href: "/pinjaman", icon: Clock },
+  { label: "Favorit", href: "/favorit", icon: Heart },
   { label: "Profil", href: "/profil", icon: User },
 ];
 
