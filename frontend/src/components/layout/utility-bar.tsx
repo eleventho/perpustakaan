@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
+import { usePathname } from "next/navigation";
 import { Globe } from "lucide-react";
 import {
   DropdownMenu,
@@ -14,6 +15,8 @@ import {
 export function UtilityBar() {
   const t = useTranslations("common");
   const locale = useLocale();
+  const pathname = usePathname();
+  const isBookDetail = pathname.startsWith("/buku/");
 
   const setLanguage = (newLocale: string) => {
     document.cookie = `NEXT_LOCALE=${newLocale}; path=/; max-age=31536000; SameSite=Lax`;
@@ -21,7 +24,7 @@ export function UtilityBar() {
   };
 
   return (
-    <div className="hidden md:block bg-navy text-white/90 text-xs">
+    <div className={`hidden ${isBookDetail ? "lg:block" : "md:block"} bg-navy text-white/90 text-xs`}>
       <div className="mx-auto flex h-[38px] w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] items-center justify-between">
         {/* KIRI: Yayasan & Sekolah */}
         <div className="hidden sm:flex items-center gap-2.5 text-[12px] font-normal text-white/95">

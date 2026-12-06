@@ -313,10 +313,10 @@ export default function BukuTamuPage() {
           className={cn(
             "flex items-start gap-3 rounded-xl border p-4 text-xs sm:text-sm",
             feedback.type === "success"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+              ? "border-success-fg/30 bg-success-bg text-success-fg"
               : feedback.type === "warning"
-                ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200"
-                : "border-destructive/30 bg-destructive/10 text-destructive"
+                ? "border-warning-fg/30 bg-warning-bg text-warning-fg"
+                : "border-destructive/30 bg-danger-bg text-danger-fg"
           )}
         >
           {feedback.type === "success" ? (
@@ -350,7 +350,7 @@ export default function BukuTamuPage() {
         </TabsList>
 
         <TabsContent value="kartu" className="space-y-3">
-          <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <div className="flex items-center gap-2 text-xs font-medium text-success-fg">
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>Status: Siap memindai kartu anggota (NFC/RFID/Barcode NIS)</span>
           </div>

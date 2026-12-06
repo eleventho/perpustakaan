@@ -18,15 +18,17 @@ import type { UserLoanItem, UserQueueItem } from "@/types/profile";
 interface TabPeminjamanSayaProps {
   initialLoans: UserLoanItem[];
   initialQueues: UserQueueItem[];
+  initialSubtab?: "aktif" | "riwayat" | "pengajuan";
   onRefresh?: () => Promise<void> | void;
 }
 
 export function TabPeminjamanSaya({
   initialLoans,
   initialQueues,
+  initialSubtab,
   onRefresh,
 }: TabPeminjamanSayaProps) {
-  const [subTab, setSubTab] = React.useState<"aktif" | "riwayat" | "pengajuan">("aktif");
+  const [subTab, setSubTab] = React.useState<"aktif" | "riwayat" | "pengajuan">(initialSubtab ?? "aktif");
 
   // Loans & ajuan peminjaman state (hanya jenis "booking", antrean ada di TabAntreanBuku)
   const [loans, setLoans] = React.useState<UserLoanItem[]>(initialLoans);

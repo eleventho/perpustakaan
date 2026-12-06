@@ -40,12 +40,14 @@ export function BookCover({
 }: BookCoverProps) {
   const [hasError, setHasError] = React.useState(false);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [webpFallbackSrc, setWebpFallbackSrc] = React.useState<string | null>(null);
 
   // Tentukan cover default berdasarkan slug kategori jika ada (format PNG modern)
   const defaultFallback = (kategoriSlug && CATEGORY_DEFAULT_COVERS[kategoriSlug]) || "/images/defaults/cover-umum.webp";
 
   // URL yang akan dimuat: jika src null atau terjadi error, pakai defaultFallback
-  const resolvedSrc = hasError || !src ? defaultFallback : (assetUrl(src) || defaultFallback);
+  const originalSrc = src ? assetUrl(src) : null;
+  const resolvedSrc = webpFallbackSrc ?? (hasError || !originalSrc ? defaultFallback : originalSrc);
 
   const isDefault = hasError || !src;
   const altText = isDefault ? `Sampul belum tersedia: ${judul}` : `Sampul buku ${judul}`;
@@ -78,6 +80,15 @@ export function BookCover({
         )}
         onLoad={() => setIsLoading(false)}
         onError={() => {
+          if (
+            !webpFallbackSrc &&
+            originalSrc?.startsWith("/images/covers/") &&
+            /\.png([?#].*)?$/i.test(originalSrc)
+          ) {
+            setWebpFallbackSrc(originalSrc.replace(/\.png([?#].*)?$/i, ".webp"));
+            setIsLoading(true);
+            return;
+          }
           setHasError(true);
           setIsLoading(false);
         }}

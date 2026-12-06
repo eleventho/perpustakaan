@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookCard } from "@/components/book/book-card";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { BookItem, CategoryItem } from "@/types/library";
 import { cn } from "@/lib/utils";
 import {
@@ -13,6 +19,7 @@ import {
   X,
   Search,
   AlertCircle,
+  SlidersHorizontal,
 } from "lucide-react";
 
 interface CatalogExplorerProps {
@@ -50,6 +57,11 @@ export function CatalogExplorer({
   const [selectedAuthor, setSelectedAuthor] = React.useState(initialAuthor);
   const [onlyAvailable, setOnlyAvailable] = React.useState(initialAvailableOnly);
   const [sortBy, setSortBy] = React.useState<"relevan" | "terbaru" | "az" | "za">(initialSort);
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = React.useState(false);
+  const [draftCategory, setDraftCategory] = React.useState(initialCategory);
+  const [draftAuthor, setDraftAuthor] = React.useState(initialAuthor);
+  const [draftAvailable, setDraftAvailable] = React.useState(initialAvailableOnly);
+  const [draftSort, setDraftSort] = React.useState(initialSort);
 
   const [isLoadingFilter, setIsLoadingFilter] = React.useState(false);
   const [isLoadingMore, setIsLoadingMore] = React.useState(false);
@@ -57,6 +69,7 @@ export function CatalogExplorer({
 
   const loadMoreRef = React.useRef<HTMLDivElement | null>(null);
   const inFlightRef = React.useRef(false);
+  const filterDisclosureRef = React.useRef<HTMLDetailsElement | null>(null);
 
   // Sinkronkan state ketika props dari Server Component berubah (mis. navigasi back/forward atau search navbar)
   const [prevInitialKey, setPrevInitialKey] = React.useState(
@@ -73,6 +86,10 @@ export function CatalogExplorer({
     setSelectedAuthor(initialAuthor);
     setOnlyAvailable(initialAvailableOnly);
     setSortBy(initialSort);
+    setDraftCategory(initialCategory);
+    setDraftAuthor(initialAuthor);
+    setDraftAvailable(initialAvailableOnly);
+    setDraftSort(initialSort);
     setIsLoadingFilter(false);
     setErrorMessage(null);
   }
@@ -98,7 +115,7 @@ export function CatalogExplorer({
 
       const qs = params.toString();
       setIsLoadingFilter(true);
-      router.push(qs ? `/katalog?${qs}` : "/katalog", { scroll: false });
+      router.push(qs ? `/pencarian?${qs}` : "/pencarian", { scroll: false });
     },
     [initialQuery, selectedCategory, selectedAuthor, onlyAvailable, sortBy, router]
   );
@@ -166,29 +183,66 @@ export function CatalogExplorer({
     Boolean(selectedAuthor) ||
     Boolean(initialQuery);
 
+  const activeFilterCount =
+    Number(selectedCategory !== "Semua" && selectedCategory !== "Semua Kategori") +
+    Number(Boolean(selectedAuthor)) +
+    Number(onlyAvailable);
+  const selectedCategoryName =
+    categories.find((category) => category.slug === selectedCategory || category.nama === selectedCategory)?.nama ??
+    (selectedCategory === "Semua" || selectedCategory === "Semua Kategori" ? "Semua Kategori" : selectedCategory);
+
+  const syncFilterDraft = () => {
+    setDraftCategory(selectedCategory);
+    setDraftAuthor(selectedAuthor);
+    setDraftAvailable(onlyAvailable);
+    setDraftSort(sortBy);
+  };
+
+  const applyFilterDraft = (closeDisclosure = false) => {
+    setSelectedCategory(draftCategory);
+    setSelectedAuthor(draftAuthor.trim());
+    setOnlyAvailable(draftAvailable);
+    setSortBy(draftSort);
+    pushFilterUrl({
+      kategori: draftCategory,
+      penulis: draftAuthor.trim(),
+      tersedia: draftAvailable,
+      sort: draftSort,
+    });
+    setIsMobileFilterOpen(false);
+    if (closeDisclosure && filterDisclosureRef.current) {
+      filterDisclosureRef.current.open = false;
+    }
+  };
+
   const handleResetFilters = () => {
     setSelectedCategory("Semua");
     setSelectedAuthor("");
     setOnlyAvailable(false);
     setSortBy("relevan");
-    router.push("/katalog");
+    setDraftCategory("Semua");
+    setDraftAuthor("");
+    setDraftAvailable(false);
+    setDraftSort("relevan");
+    setIsMobileFilterOpen(false);
+    router.push("/pencarian");
   };
 
   return (
-    <div className="mx-auto w-[min(calc(100%-32px),1600px)] sm:w-[min(calc(100%-48px),1600px)] space-y-6">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6">
+      <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 text-xs text-muted-foreground md:flex">
         <Link href="/" className="hover:text-primary transition-colors font-medium">
           Beranda
         </Link>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="font-semibold text-foreground">Katalog Buku</span>
+        <span className="font-semibold text-foreground">Pencarian Buku</span>
       </nav>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[240px_1fr] gap-4 xl:gap-6 items-start">
         {/* Sidebar Filter */}
-        <aside className="rounded-xl border border-border bg-card p-4 space-y-5 lg:sticky lg:top-20">
+        <aside className="hidden rounded-xl border border-border bg-card p-4 space-y-5 xl:sticky xl:top-20 xl:block">
           <div className="flex items-center justify-between border-b border-border pb-3">
-            <h2 className="text-sm font-bold text-heading">Filter Katalog</h2>
+            <h2 className="text-sm font-bold text-heading">Filter Pencarian</h2>
             {hasActiveFilters && (
               <button
                 type="button"
@@ -241,6 +295,31 @@ export function CatalogExplorer({
             </div>
           </div>
 
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const author = draftAuthor.trim();
+              setSelectedAuthor(author);
+              pushFilterUrl({ penulis: author });
+            }}
+            className="space-y-2 border-t border-border pt-4"
+          >
+            <label htmlFor="filter-author-sidebar" className="text-xs font-semibold text-heading">Penulis</label>
+            <div className="flex gap-2">
+              <input
+                id="filter-author-sidebar"
+                type="search"
+                value={draftAuthor}
+                onChange={(event) => setDraftAuthor(event.target.value)}
+                placeholder="Nama penulis"
+                className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              />
+              <Button type="submit" variant="outline" size="icon" aria-label="Terapkan filter penulis" className="h-11 w-11 shrink-0">
+                <Search className="h-4 w-4" />
+              </Button>
+            </div>
+          </form>
+
           <div className="border-t border-border pt-4 space-y-2">
             <label className="flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer">
               <input
@@ -258,8 +337,98 @@ export function CatalogExplorer({
           </div>
         </aside>
 
-        {/* Area Hasil Katalog */}
-        <section className="space-y-4">
+        {/* Area hasil pencarian */}
+        <section className="min-w-0 space-y-4">
+          <div className="xl:hidden">
+            <div className="flex items-center gap-3 md:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileFilterOpen(true);
+                }}
+                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-haspopup="dialog"
+                aria-label={`Buka filter katalog${activeFilterCount ? `, ${activeFilterCount} filter aktif` : ""}`}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                <span>Filter</span>
+                {activeFilterCount > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] text-primary-foreground">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+              <div className="min-w-0 text-xs text-muted-foreground">
+                <p className="truncate font-medium text-foreground">{selectedCategoryName}</p>
+                {onlyAvailable && <p className="truncate">Hanya yang tersedia</p>}
+              </div>
+            </div>
+
+            <details
+              ref={filterDisclosureRef}
+              className="hidden rounded-xl border border-border bg-card md:block xl:hidden"
+              onToggle={(event) => {
+                if (event.currentTarget.open) syncFilterDraft();
+              }}
+            >
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <SlidersHorizontal className="h-4 w-4 text-primary" />
+                  Filter Pencarian
+                </span>
+                <span className="min-w-0 truncate text-right text-xs text-muted-foreground">
+                  {selectedCategoryName}
+                  {onlyAvailable ? " · Tersedia" : ""}
+                  {activeFilterCount > 0 ? ` · ${activeFilterCount} aktif` : ""}
+                </span>
+              </summary>
+              <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2 xl:grid-cols-1">
+                <div className="space-y-1.5">
+                  <label htmlFor="filter-category-compact" className="text-xs font-semibold text-foreground">Kategori</label>
+                  <select
+                    id="filter-category-compact"
+                    value={draftCategory === "Semua Kategori" ? "Semua" : draftCategory}
+                    onChange={(event) => setDraftCategory(event.target.value)}
+                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <option value="Semua">Semua Kategori</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.slug}>{category.nama}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="filter-author-compact" className="text-xs font-semibold text-foreground">Penulis</label>
+                  <input
+                    id="filter-author-compact"
+                    type="search"
+                    value={draftAuthor}
+                    onChange={(event) => setDraftAuthor(event.target.value)}
+                    placeholder="Nama penulis"
+                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  />
+                </div>
+                <label className="flex min-h-11 items-center gap-2.5 text-sm text-foreground">
+                  <input type="checkbox" checked={draftAvailable} onChange={(event) => setDraftAvailable(event.target.checked)} className="h-4 w-4 rounded border-border accent-primary" />
+                  Hanya yang tersedia
+                </label>
+                <div className="space-y-1.5">
+                  <label htmlFor="filter-sort-compact" className="text-xs font-semibold text-foreground">Urutkan</label>
+                  <select id="filter-sort-compact" value={draftSort} onChange={(event) => setDraftSort(event.target.value as typeof draftSort)} className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <option value="relevan">Paling relevan</option>
+                    <option value="terbaru">Terbaru</option>
+                    <option value="az">Judul A - Z</option>
+                    <option value="za">Judul Z - A</option>
+                  </select>
+                </div>
+                <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                  {hasActiveFilters && <Button type="button" variant="ghost" onClick={handleResetFilters} className="min-h-11">Reset</Button>}
+                  <Button type="button" onClick={() => applyFilterDraft(true)} className="min-h-11 px-5">Terapkan Filter</Button>
+                </div>
+              </div>
+            </details>
+          </div>
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
             <div className="space-y-1">
               <p className="text-xs sm:text-sm text-muted-foreground">
@@ -289,7 +458,7 @@ export function CatalogExplorer({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="hidden items-center gap-2 xl:flex">
               <label htmlFor="katalog-sort" className="text-xs text-muted-foreground">
                 Urutkan:
               </label>
@@ -303,7 +472,8 @@ export function CatalogExplorer({
                 }}
                 className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground"
               >
-                <option value="relevan">Terbaru</option>
+                <option value="relevan">Paling relevan</option>
+                <option value="terbaru">Terbaru</option>
                 <option value="az">Judul A - Z</option>
                 <option value="za">Judul Z - A</option>
               </select>
@@ -311,8 +481,8 @@ export function CatalogExplorer({
           </div>
 
           {isLoadingFilter ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7 gap-3 sm:gap-4">
-              {Array.from({ length: 8 }).map((_, i) => (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+              {Array.from({ length: 12 }).map((_, i) => (
                 <div key={i} className="space-y-2">
                   <div className="aspect-[2/3] rounded-xl bg-muted animate-pulse" />
                   <div className="h-4 w-4/5 rounded bg-muted animate-pulse" />
@@ -339,7 +509,7 @@ export function CatalogExplorer({
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7 gap-3 sm:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
                 {books.map((book) => (
                   <BookCard key={book.id} book={book} layout="vertical" />
                 ))}
@@ -363,8 +533,8 @@ export function CatalogExplorer({
                   className="flex flex-col items-center justify-center gap-3 border-t border-border pt-5 text-xs text-muted-foreground"
                 >
                   {isLoadingMore && (
-                    <div className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7 gap-3">
-                      {Array.from({ length: 7 }).map((_, i) => (
+                    <div className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+                      {Array.from({ length: 12 }).map((_, i) => (
                         <div key={i} className="aspect-[2/3] rounded-xl bg-muted animate-pulse" />
                       ))}
                     </div>
@@ -385,6 +555,81 @@ export function CatalogExplorer({
           )}
         </section>
       </div>
+
+      <Dialog
+        open={isMobileFilterOpen}
+        onOpenChange={(open) => {
+          setIsMobileFilterOpen(open);
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          overlayClassName="backdrop-blur-none"
+          className="fixed inset-x-0 bottom-0 left-0 top-auto z-[81] flex max-h-[88dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden overscroll-contain rounded-t-2xl border border-border bg-card p-0 shadow-lg sm:max-w-none sm:rounded-t-2xl md:hidden"
+        >
+          <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/35" />
+          <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-4">
+            <div className="space-y-1">
+              <DialogTitle className="text-base">Filter Pencarian</DialogTitle>
+              <p className="text-xs text-muted-foreground">Pilih kategori, penulis, stok, dan urutan buku.</p>
+            </div>
+            <DialogClose asChild>
+              <button type="button" aria-label="Tutup filter" className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <X className="h-5 w-5" />
+              </button>
+            </DialogClose>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5">
+            <div className="space-y-2">
+              <label htmlFor="filter-category-mobile" className="text-sm font-semibold text-foreground">Kategori</label>
+              <select
+                id="filter-category-mobile"
+                value={draftCategory === "Semua Kategori" ? "Semua" : draftCategory}
+                onChange={(event) => setDraftCategory(event.target.value)}
+                className="h-12 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <option value="Semua">Semua Kategori</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.slug}>{category.nama} ({category.jumlah_judul})</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="filter-author-mobile" className="text-sm font-semibold text-foreground">Penulis</label>
+              <input
+                id="filter-author-mobile"
+                type="search"
+                value={draftAuthor}
+                onChange={(event) => setDraftAuthor(event.target.value)}
+                placeholder="Cari nama penulis"
+                className="h-12 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="filter-sort-mobile" className="text-sm font-semibold text-foreground">Urutkan</label>
+              <select id="filter-sort-mobile" value={draftSort} onChange={(event) => setDraftSort(event.target.value as typeof draftSort)} className="h-12 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <option value="relevan">Paling relevan</option>
+                <option value="terbaru">Terbaru</option>
+                <option value="az">Judul A - Z</option>
+                <option value="za">Judul Z - A</option>
+              </select>
+            </div>
+
+            <label className="flex min-h-12 items-center gap-3 rounded-lg border border-border px-3 text-sm font-medium text-foreground">
+              <input type="checkbox" checked={draftAvailable} onChange={(event) => setDraftAvailable(event.target.checked)} className="h-5 w-5 rounded border-border accent-primary" />
+              Hanya yang tersedia
+            </label>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-3 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <Button type="button" variant="outline" onClick={handleResetFilters} className="h-12 flex-1">Reset</Button>
+            <Button type="button" onClick={() => applyFilterDraft()} className="h-12 flex-[2]">Terapkan Filter</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

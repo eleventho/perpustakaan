@@ -58,7 +58,7 @@ export interface AuthContextType {
   isLoading: boolean;
   login: (nomorInduk: string, password: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
-  refreshSession: () => Promise<void>;
+  refreshSession: () => Promise<AuthUser | null>;
 }
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
@@ -107,16 +107,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/v1/auth/sesi", { cache: "no-store" });
       if (!res.ok) {
         setUser(null);
-        return;
+        return null;
       }
       const data = await res.json();
       if (data?.pengguna) {
-        setUser(mapApiUser(data.pengguna));
-      } else {
-        setUser(null);
+        const updatedUser = mapApiUser(data.pengguna);
+        setUser(updatedUser);
+        return updatedUser;
       }
+      setUser(null);
+      return null;
     } catch {
       setUser(null);
+      return null;
     } finally {
       setIsLoading(false);
     }

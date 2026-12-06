@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: "/", changeFrequency: "daily", priority: 1 },
-    { url: "/katalog", changeFrequency: "daily", priority: 0.9 },
+    { url: "/pencarian", changeFrequency: "daily", priority: 0.9 },
     { url: "/layanan-dan-ketentuan", changeFrequency: "monthly", priority: 0.6 },
     { url: "/tentang", changeFrequency: "monthly", priority: 0.5 },
     { url: "/tentang-pengembang", changeFrequency: "monthly", priority: 0.4 },

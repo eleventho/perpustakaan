@@ -162,7 +162,7 @@ export function FloatingPanel() {
           <button
             type="button"
             onClick={() => setIsPersistent(!isPersistent)}
-            className={`relative flex items-center h-5 w-10 p-0.5 rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${isPersistent ? "bg-[var(--accent-lime)]" : "bg-white/25"
+            className={`relative flex items-center h-5 w-10 p-0.5 rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${isPersistent ? "bg-primary-soft" : "bg-white/25"
               }`}
             aria-label={isPersistent ? "Mode Tetap Aktif" : "Mode Tetap Nonaktif"}
             aria-pressed={isPersistent}
@@ -191,13 +191,13 @@ export function FloatingPanel() {
             type="button"
             onClick={() => setIsPinned(!isPinned)}
             className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${isPinned
-              ? "bg-white/20 text-[var(--accent-lime)]"
+              ? "bg-white/25 text-white"
               : "text-white/85 hover:text-white hover:bg-white/15"
               }`}
             aria-label={isPinned ? "Lepas Sematan Posisi" : "Sematkan Posisi Panel"}
             aria-pressed={isPinned}
           >
-            {isPinned ? <Pin className="h-4 w-4 fill-[var(--accent-lime)]" /> : <PinOff className="h-4 w-4" />}
+            {isPinned ? <Pin className="h-4 w-4 fill-white" /> : <PinOff className="h-4 w-4" />}
           </button>
           <div
             role="tooltip"
@@ -315,7 +315,7 @@ export function FloatingPanel() {
                     >
                       <IconComponent className="h-5 w-5 sm:h-[22px] sm:w-[22px]" />
                       {isActive && (
-                        <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[var(--accent-lime)] ring-2 ring-primary" />
+                        <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-white ring-2 ring-primary" />
                       )}
                     </button>
 
@@ -326,7 +326,7 @@ export function FloatingPanel() {
                     >
                       <span>{module.name}</span>
                       {!module.isAvailable && (
-                        <span className="ml-1.5 text-[10px] text-[var(--accent-lime)]">(Segera Hadir)</span>
+                        <span className="ml-1.5 text-[10px] text-primary-soft">(Segera Hadir)</span>
                       )}
                     </div>
                   </div>

@@ -98,8 +98,8 @@ export function BannerCarousel() {
       aria-label="Banner Utama dan Promosi Perpustakaan"
       className="w-full"
     >
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <div className="relative -mx-4 aspect-[16/7] overflow-hidden lg:hidden">
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-12">
+        <div className="relative -mx-4 col-span-2 aspect-[2/1] overflow-hidden bg-muted lg:hidden">
           <div className="flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" ref={mobileTrackRef} onScroll={handleMobileScroll} onPointerDown={() => setIsPaused(true)} onPointerUp={() => setIsPaused(false)} role="group" aria-label="Geser untuk melihat banner">
             {slides.map((slide, index) => (
               <Link
@@ -110,7 +110,7 @@ export function BannerCarousel() {
                 aria-label={`${index + 1} dari ${totalSlides}: ${slide.alt}`}
                 className="relative block h-full w-full shrink-0 snap-center"
               >
-                <Image src={slide.image} alt={slide.alt} fill sizes="100vw" className="object-cover" priority={index === 0} />
+                <Image src={slide.image} alt={slide.alt} fill sizes="100vw" className="object-contain object-center" priority={index === 0} />
               </Link>
             ))}
           </div>
@@ -133,7 +133,7 @@ export function BannerCarousel() {
               setIsPaused(false);
             }
           }}
-          className="group/banner relative hidden overflow-hidden bg-primary shadow-xs border border-border/50 lg:col-span-9 lg:block lg:min-h-[326px] lg:rounded-[14px] select-none"
+          className="group/banner relative hidden overflow-hidden border border-border/50 bg-muted shadow-xs lg:col-span-9 lg:aspect-[2/1] lg:block lg:rounded-[14px] select-none"
         >
           {/* Carousel Images */}
           {slides.map((slide, index) => (
@@ -155,7 +155,7 @@ export function BannerCarousel() {
                 alt={slide.alt}
                 fill
                 sizes="(max-width: 1024px) 100vw, 75vw"
-                className="object-cover"
+                className="object-contain object-center"
                 priority={index === 0}
               />
             </Link>
@@ -229,19 +229,19 @@ export function BannerCarousel() {
         </div>
 
         {/* SECONDARY PROMOTIONAL BANNERS (KOLOM KANAN: 3/12) */}
-        <div className="hidden flex-col gap-3.5 lg:col-span-3 lg:flex">
+        <div className="col-span-2 grid grid-cols-2 gap-3.5 lg:col-span-3 lg:h-full lg:grid-cols-1 lg:grid-rows-2">
           {/* Banner 1: Pekan Literasi / Koleksi Teknologi (Full Graphic Banner) */}
           <Link
             href="/pencarian?kategori=Teknologi"
-            className="group relative flex h-[155px] w-full overflow-hidden rounded-[14px] border border-border bg-card shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="group relative aspect-[4/3] min-w-0 overflow-hidden rounded-[14px] border border-border bg-muted shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:aspect-auto lg:h-full"
             aria-label="Pekan Literasi - Jelajahi Koleksi Teknologi"
           >
             <Image
               src="/images/banners/cs-e-book.webp"
               alt="Pekan Literasi - Membaca adalah Jembatan Ilmu"
               fill
-              sizes="(max-width: 1024px) 100vw, 320px"
-              className="object-cover transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)] group-hover:scale-105"
+              sizes="(max-width: 1023px) 50vw, 320px"
+              className="object-contain object-center"
               priority
             />
 
@@ -254,7 +254,7 @@ export function BannerCarousel() {
           {/* Banner 2: Pilihan Literasi (Background Gambar Penuh Tanpa Blur & Tanpa Sampul Buku) */}
           <Link
             href="/pencarian?kategori=Sastra"
-            className="group relative flex h-[155px] w-full overflow-hidden rounded-[14px] border border-border shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="group relative aspect-[4/3] min-w-0 overflow-hidden rounded-[14px] border border-border bg-muted shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:aspect-auto lg:h-full"
             aria-label="Pilihan Literasi - Buku Inspiratif untuk Masa Depan"
           >
             {/* Background Gambar Seperti Pekan Literasi (100% Opasitas Penuh Tanpa Blur) */}
@@ -262,27 +262,13 @@ export function BannerCarousel() {
               src="/images/banners/pekan-literasi1.webp"
               alt="Pekan Literasi"
               fill
-              sizes="(max-width: 1024px) 100vw, 320px"
-              className="object-cover transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)] group-hover:scale-105"
+              sizes="(max-width: 1023px) 50vw, 320px"
+              className="object-contain object-center"
             />
 
-            {/* Konten Teks Sisi Kiri (Layout Tetap Seperti Sebelumnya) */}
-            <div className="relative z-10 flex flex-col justify-between h-full max-w-[200px] p-4">
-              <div>
-                <h3 className="text-[17px] font-bold text-heading leading-tight group-hover:text-primary transition-colors">
-                  Eksplorasi
-                </h3>
-
-                <p className="mt-1 text-[11px] text-muted-foreground font-medium leading-snug">
-                  Baca bukumu<br />
-                  di setiap minggu.
-                </p>
-              </div>
-
-              {/* Tombol Panah Lingkaran dengan State Layer M3 */}
-              <div className="h-7 w-7 rounded-full bg-card/90 backdrop-blur-xs shadow-xs flex items-center justify-center text-heading group-hover:bg-primary group-hover:text-primary-foreground transition-all duration-200">
-                <ArrowRight className="h-3.5 w-3.5" />
-              </div>
+            {/* Tombol Panah Lingkaran dengan State Layer M3 */}
+            <div className="absolute bottom-2 left-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-card/90 text-heading shadow-xs backdrop-blur-xs transition-all duration-200 group-hover:bg-primary group-hover:text-primary-foreground sm:bottom-3 sm:left-3 lg:bottom-4 lg:left-4">
+              <ArrowRight className="h-3.5 w-3.5" />
             </div>
           </Link>
         </div>

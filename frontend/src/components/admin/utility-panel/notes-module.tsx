@@ -144,7 +144,7 @@ export function NotesModule() {
           <div className="flex items-center gap-1.5 text-[11px] font-medium mr-2">
             {savedStatus === "saved" ? (
               <>
-                <span className="h-2 w-2 rounded-full bg-[var(--accent-lime)]" />
+                <span className="h-2 w-2 rounded-full bg-success-fg" />
                 <span className="text-primary font-semibold">Tersimpan</span>
               </>
             ) : (

@@ -52,7 +52,7 @@ export default function FavoritPage() {
 
       <main className="flex-1 py-6 pb-24 md:py-8">
         <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-6">
-          <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+          <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-xs text-muted-foreground md:flex">
             <Link href="/" className="hover:text-foreground transition-colors">
               Beranda
             </Link>

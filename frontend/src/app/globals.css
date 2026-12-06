@@ -81,8 +81,6 @@
   --color-ice-blue: #EBF0FB;
   --color-sky-blue: #D7E9F9;
   --color-white: #FFFFFF;
-  --accent-lime: #B7D731;
-  --accent-lime-foreground: #17365C;
 }
 
 @theme inline {
@@ -143,8 +141,6 @@
   --color-pale-blue: var(--color-pale-blue);
   --color-ice-blue: var(--color-ice-blue);
   --color-sky-blue: var(--color-sky-blue);
-  --color-accent-lime: var(--accent-lime);
-  --color-accent-lime-foreground: var(--accent-lime-foreground);
 
   /* Radius Scale */
   --radius-xs: var(--radius-xs);

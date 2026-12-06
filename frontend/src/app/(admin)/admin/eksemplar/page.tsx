@@ -126,8 +126,8 @@ export default function EksemplarPage() {
           <div
             className={
               feedback.type === "success"
-                ? "rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300"
-                : "rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                ? "rounded-lg border border-success-fg/30 bg-success-bg px-3 py-2 text-xs text-success-fg"
+                : "rounded-lg border border-destructive/30 bg-danger-bg px-3 py-2 text-xs text-danger-fg"
             }
           >
             {feedback.message}

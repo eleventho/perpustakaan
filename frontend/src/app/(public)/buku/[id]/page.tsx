@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, type AuthUser } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/toast";
 import type { BookDetailItem, BookItem } from "@/types/library";
 
@@ -39,17 +39,15 @@ import {
   ArrowLeft,
   ChevronRight,
   Star,
-  Plus,
-  Minus,
-  CheckCircle2,
   Clock,
+  Users,
+  CheckCircle2,
   ArrowRight,
   MoreVertical,
   ThumbsUp,
   ThumbsDown,
   Check,
   ChevronLeft,
-  Users,
   Heart,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -72,9 +70,8 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   const [activeImageIndex, setActiveImageIndex] = React.useState(0);
   const [selectedDuration, setSelectedDuration] = React.useState<number>(7);
   const [durationType, setDurationType] = React.useState<"7" | "custom">("7");
-  const [customDays, setCustomDays] = React.useState<number>(14);
+  const [customDays, setCustomDays] = React.useState("14");
   const [isFavorited, setIsFavorited] = React.useState(false);
-  const [quantity, setQuantity] = React.useState(1);
 
   const [actionType, setActionType] = React.useState<"booking" | "antre" | null>(null);
   const [actionSuccess, setActionSuccess] = React.useState<string | null>(null);
@@ -89,6 +86,23 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   const [newReviewRating, setNewReviewRating] = React.useState(5);
   const [visibleReviewCount, setVisibleReviewCount] = React.useState(3);
   const [carouselIndex, setCarouselIndex] = React.useState(0);
+  const [showCompactMobileHeader, setShowCompactMobileHeader] = React.useState(false);
+  const mobileHeaderSentinelRef = React.useRef<HTMLDivElement>(null);
+
+  React.useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [id]);
+
+  React.useEffect(() => {
+    const sentinel = mobileHeaderSentinelRef.current;
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      setShowCompactMobileHeader(!entry.isIntersecting);
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [id, isLoadingBook]);
 
   const fetchBookDetail = React.useCallback(async () => {
     try {
@@ -144,18 +158,18 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
   if (isLoadingBook || !book) {
     return (
-      <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
         <UtilityBar />
         <Header />
-        <Link href="/" aria-label="Kembali ke halaman publik" className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm md:hidden">
+        <Link href="/" aria-label="Kembali ke halaman publik" className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm lg:hidden">
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        <main className="flex-1 py-10">
+        <main className="flex-1 pt-3 pb-24 lg:py-10">
           <div className="mx-auto w-[min(calc(100%-32px),1280px)] flex items-center justify-center py-20">
             <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
           </div>
         </main>
-        <Footer />
+        <Footer desktopOnly />
       </div>
     );
   }
@@ -194,8 +208,61 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     });
   };
 
+  const showActiveActivityToast = (
+    activeUser: Pick<AuthUser, "pinjaman_aktif" | "reservasi_aktif"> | null
+  ) => {
+    if (activeUser?.pinjaman_aktif) {
+      toast({
+        message: "Anda masih memiliki pinjaman aktif. Kembalikan buku sebelum mengajukan buku lain.",
+        variant: "warning",
+        action: {
+          label: "Lihat Peminjaman",
+          onClick: () => router.push("/profil?tab=peminjaman"),
+        },
+      });
+      return true;
+    }
+
+    const reservation = activeUser?.reservasi_aktif;
+    if (!reservation) return false;
+
+    const isQueue = reservation.jenis === "antre";
+    toast({
+      message: isQueue
+        ? "Anda masih terdaftar dalam antrean buku. Selesaikan atau batalkan antrean sebelum mengajukan buku lain."
+        : reservation.status === "siap_diambil"
+          ? "Anda masih memiliki pengajuan peminjaman yang siap diambil."
+          : "Anda masih memiliki pengajuan peminjaman aktif.",
+      variant: "warning",
+      action: {
+        label: isQueue ? "Lihat Antrean" : "Lihat Pengajuan",
+        onClick: () => router.push(
+          isQueue ? "/profil?tab=antrean" : "/profil?tab=peminjaman&subtab=pengajuan"
+        ),
+      },
+    });
+    return true;
+  };
+
   // Handler Aksi Pengajuan Peminjaman / Antre Buku
   const handleActionClick = (type: "booking" | "antre") => {
+    if (type === "booking" && durationType === "custom") {
+      const requestedDuration = Number(customDays);
+      if (
+        customDays.trim() === "" ||
+        !Number.isInteger(requestedDuration) ||
+        requestedDuration < 1 ||
+        requestedDuration > 14
+      ) {
+        toast({
+          message: "Durasi peminjaman harus berupa bilangan bulat dari 1 sampai 14 hari.",
+          variant: "error",
+        });
+        return;
+      }
+      setSelectedDuration(requestedDuration);
+    }
+
     if (!user) {
       router.push(`/masuk?next=/buku/${book.id}`);
       return;
@@ -217,15 +284,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       return;
     }
 
-    if (user.pinjaman_aktif || user.reservasi_aktif) {
-      toast({
-        message: "Anda masih memiliki pinjaman atau pengajuan aktif",
-        variant: "warning",
-        action: {
-          label: "Lihat Aktivitas",
-          onClick: () => router.push("/profil?tab=peminjaman"),
-        },
-      });
+    if (showActiveActivityToast(user)) {
       return;
     }
 
@@ -250,6 +309,13 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
       const data = await res.json();
       if (!res.ok) {
+        if (data?.code === "ACTIVE_TRANSACTION_EXISTS") {
+          const currentUser = await refreshSession();
+          if (showActiveActivityToast(currentUser)) {
+            setActionType(null);
+            return;
+          }
+        }
         toast({
           message: data?.detail || "Gagal memproses permintaan.",
           variant: "error",
@@ -346,16 +412,30 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   });
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <UtilityBar />
-      <Header />
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
+      <div className="hidden md:block">
+        <UtilityBar />
+        <Header />
+      </div>
 
-      <main className="flex-1 pb-24 md:py-8">
-        <div className="mx-auto w-[min(calc(100%-32px),1280px)] space-y-0 sm:w-[min(calc(100%-48px),1280px)] sm:space-y-8">
+      {showCompactMobileHeader && (
+        <header className="fixed inset-x-0 top-0 z-[75] border-b border-border bg-card/95 pt-[env(safe-area-inset-top)] shadow-xs backdrop-blur-sm md:hidden">
+          <div className="mx-auto flex h-14 w-full items-center gap-4 px-4">
+            <Link href="/" aria-label="Kembali ke beranda" className="flex h-11 w-9 shrink-0 items-center justify-center text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <ArrowLeft className="h-6 w-6" aria-hidden="true" />
+            </Link>
+            <h1 className="min-w-0 truncate text-base font-bold text-heading">{book?.judul}</h1>
+          </div>
+        </header>
+      )}
+
+      <main className="relative min-w-0 w-full flex-1 pb-24 md:py-8">
+        <div ref={mobileHeaderSentinelRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-16 h-px w-px md:hidden" />
+        <div className="mx-auto min-w-0 w-full overflow-x-clip px-3 space-y-0 sm:px-6 lg:w-[min(calc(100%-48px),1280px)] lg:px-0 lg:space-y-8">
           {/* =========================================================================
               1. BREADCRUMB NAVIGATION (Di Luar dan Tepat di Atas Container Pertama)
              ========================================================================= */}
-          <nav aria-label="Breadcrumb" className="hidden sm:flex items-center flex-wrap gap-1.5 text-xs text-muted-foreground">
+          <nav aria-label="Breadcrumb" className="hidden lg:flex items-center flex-wrap gap-1.5 text-xs text-muted-foreground">
             <Link href="/" className="hover:text-primary transition-colors font-medium">
               Beranda
             </Link>
@@ -398,18 +478,18 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="main-info-heading"
-            className="-mx-4 rounded-none border-0 bg-background p-0 shadow-none sm:mx-0 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-6 md:p-7 sm:shadow-xs"
+            className="-mx-3 min-w-0 overflow-visible border-0 bg-background p-0 shadow-none lg:mx-0 lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-6 lg:shadow-xs xl:p-7"
           >
             <h2 id="main-info-heading" className="sr-only">
               Informasi Utama Buku dan Formulir Peminjaman
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-start">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-0 lg:grid-cols-12 lg:gap-8">
               {/* KOLOM KIRI: SAMPUL BUKU & THUMBNAILS DI BAWAHNYA */}
-              <div className="md:col-span-5 lg:col-span-4 space-y-4">
-                <div className="relative mx-auto w-full overflow-hidden bg-muted/20 sm:max-w-[280px] sm:rounded-xl sm:border sm:border-border/80 sm:shadow-md md:max-w-[310px]">
-                  <Link href="/" aria-label="Kembali ke halaman publik" className="absolute left-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-border/70 bg-background/95 text-foreground shadow-sm md:hidden">
-                    <ArrowLeft className="h-5 w-5" />
+              <div className="min-w-0 space-y-4 lg:col-span-5 xl:col-span-4">
+                <div className="relative mx-auto w-full max-w-none overflow-hidden bg-muted/20 lg:max-w-[280px] lg:rounded-xl lg:border lg:border-border/80 lg:shadow-md xl:max-w-[310px]">
+                  <Link href="/" aria-label="Kembali ke beranda" className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full border border-border/80 bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                   </Link>
                   <BookCover
                     src={galleryImages[activeImageIndex]}
@@ -453,11 +533,11 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               </div>
 
               {/* KOLOM KANAN: INFORMASI BUKU, SINOPSIS & KONTROL TRANSAKSI */}
-              <div className="md:col-span-7 lg:col-span-8 space-y-4 px-4 pb-5 sm:px-0 sm:pb-0">
+              <div className="min-w-0 space-y-4 px-4 pb-6 pt-5 lg:col-span-7 lg:px-0 lg:py-0 xl:col-span-8">
                 {/* 1. Judul, Penulis, Penerbit, Tahun & Rating Ulasan */}
                 <div className="space-y-1">
                   <div className="flex items-start justify-between gap-3">
-                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-heading leading-tight">
+                    <h1 className="min-w-0 break-words text-xl font-extrabold tracking-tight text-heading leading-tight lg:text-3xl">
                       {book.judul}
                     </h1>
                     <button
@@ -542,111 +622,69 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                         setSelectedDuration(7);
                       }}
                       className={cn(
-                        "px-4 py-2 rounded-lg text-xs font-bold border transition-colors",
+                        "min-h-11 rounded-lg border px-4 py-2 text-xs font-bold transition-colors",
                         durationType === "7"
-                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                          : "bg-background text-foreground border-border hover:bg-muted/60"
+                          ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                          : "border-border bg-background text-foreground hover:bg-muted/60"
                       )}
                     >
                       7 Hari
                     </button>
-                    <div
-                      onClick={() => {
-                        setDurationType("custom");
-                        setSelectedDuration(customDays);
-                      }}
+                    <label
                       className={cn(
-                        "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                        "flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors",
                         durationType === "custom"
-                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                          : "bg-background text-foreground border-border hover:bg-muted/60"
+                          ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                          : "border-border bg-background text-foreground hover:bg-muted/60"
                       )}
                     >
-                      <span> Kustom:</span>
+                      <span>Kustom:</span>
                       <input
                         type="number"
-                        min={1}
-                        max={14}
+                        step={1}
                         value={customDays}
-                        onChange={(e) => {
-                          const val = Math.min(14, Math.max(1, parseInt(e.target.value) || 1));
-                          setCustomDays(val);
-                          setSelectedDuration(val);
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setCustomDays(value);
+                          if (value !== "" && Number.isInteger(Number(value))) {
+                            setSelectedDuration(Number(value));
+                          }
                           setDurationType("custom");
                         }}
-                        onClick={(e) => e.stopPropagation()}
                         className={cn(
-                          "w-12 px-1 py-0.5 text-center text-xs font-bold rounded border focus:outline-none transition-colors",
+                          "w-14 rounded border px-1 py-0.5 text-center text-xs font-bold focus:outline-none",
                           durationType === "custom"
-                            ? "bg-primary-hover text-white border-white/40 focus:border-white"
-                            : "bg-muted text-foreground border-input focus:border-primary"
+                            ? "border-white/40 bg-primary-hover text-white focus:border-white"
+                            : "border-input bg-muted text-foreground focus:border-primary"
                         )}
                         aria-label="Jumlah hari kustom"
                       />
-                      <span>Hari </span>
-                    </div>
+                      <span>Hari</span>
+                    </label>
                   </div>
                 </div>
 
-                {/* 4. JUMLAH EKSEMPLAR */}
+                {/* 4. KETERSEDIAAN */}
                 <div className="space-y-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
-                    JUMLAH BUKU
+                    KETERSEDIAAN
                   </span>
-                  <div className="flex items-center gap-3.5 flex-wrap">
-                    <div className="flex items-center border border-border rounded-lg bg-background overflow-hidden shadow-xs">
-                      <button
-                        type="button"
-                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                        disabled={quantity <= 1}
-                        className="px-3 py-1.5 text-muted-foreground hover:bg-muted disabled:opacity-40 transition-colors focus:outline-none"
-                        aria-label="Kurangi eksemplar"
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="px-4 py-1.5 font-mono font-bold text-xs text-foreground min-w-[44px] text-center">
-                        {quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setQuantity((q) => Math.min(Math.max(1, book.eksemplar_tersedia), q + 1))}
-                        disabled={quantity >= Math.max(1, book.eksemplar_tersedia) || quantity >= 1}
-                        className="px-3 py-1.5 text-muted-foreground hover:bg-muted disabled:opacity-40 transition-colors focus:outline-none"
-                        aria-label="Tambah eksemplar"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <span className="text-xs text-muted-foreground font-medium">
-                      <strong className="text-foreground font-semibold">{quantity}</strong> dari{" "}
-                      <strong className="text-foreground font-semibold">
-                        {book.eksemplar_tersedia > 0 ? book.eksemplar_tersedia : book.total_eksemplar}
-                      </strong>{" "}
-                      tersedia
-                    </span>
-                  </div>
+                  <p className="text-sm font-medium text-foreground">
+                    {book.eksemplar_tersedia > 0
+                      ? `${book.eksemplar_tersedia} eksemplar tersedia`
+                      : "Semua eksemplar sedang dipinjam"}
+                  </p>
                 </div>
 
                 {/* 5. TOMBOL AKSI (Antre Buku di kiri & Ajukan Peminjaman di kanan) */}
-                <div className="hidden pt-2 flex-wrap gap-3 md:flex">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => handleActionClick("antre")}
-                    className="flex-1 sm:flex-none sm:min-w-[180px] gap-2"
-                  >
+                <div className="hidden flex-wrap gap-3 pt-2 md:flex">
+                  <Button type="button" variant="outline" onClick={() => handleActionClick("antre")} className="min-h-11 gap-2">
                     <Users className="h-4 w-4" />
-                    <span>Antre Buku</span>
+                    Antre Buku
                   </Button>
-
-                  <Button
-                    type="button"
-                    disabled={book.eksemplar_tersedia <= 0}
-                    onClick={() => handleActionClick("booking")}
-                    className="flex-1 sm:flex-none sm:min-w-[190px] gap-2"
-                  >
+                  <Button type="button" disabled={book.eksemplar_tersedia <= 0} onClick={() => handleActionClick("booking")} className="min-h-11 gap-2">
                     <Clock className="h-4 w-4" />
-                    <span>{book.eksemplar_tersedia <= 0 ? "Stok Habis" : "Ajukan Peminjaman"}</span>
+                    Ajukan Peminjaman
                   </Button>
                 </div>
               </div>
@@ -659,7 +697,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
           <section
             id="sinopsis-lengkap"
             aria-labelledby="full-desc-heading"
-            className="rounded-xl border border-border bg-card p-4 md:p-7 shadow-xs space-y-4 scroll-mt-24"
+            className="min-w-0 space-y-4 border-0 border-b border-border/70 bg-background px-4 py-6 shadow-none scroll-mt-24 lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
           >
             <h2 id="full-desc-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
               SINOPSIS
@@ -675,7 +713,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="book-detail-heading"
-            className="rounded-xl border border-border bg-card p-4 md:p-7 shadow-xs space-y-6"
+            className="min-w-0 space-y-6 border-0 border-b border-border/70 bg-background px-4 py-6 shadow-none lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
           >
             <h2 id="book-detail-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
               DETAIL BUKU
@@ -773,7 +811,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="reviews-heading"
-            className="rounded-xl border border-border bg-card p-4 md:p-7 shadow-xs space-y-6"
+            className="min-w-0 space-y-6 border-0 border-b border-border/70 bg-background px-4 py-6 shadow-none lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <h2 id="reviews-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
@@ -1053,7 +1091,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="related-heading"
-            className="rounded-xl border border-border bg-card p-4 md:p-7 shadow-xs space-y-4 md:space-y-5"
+            className="min-w-0 space-y-4 bg-background px-4 py-6 shadow-none lg:space-y-5 lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
           >
             <div className="flex flex-col gap-2 border-b border-border pb-3 md:flex-row md:items-center md:justify-between md:pb-4">
               <div>
@@ -1078,7 +1116,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               role="region"
               aria-label="Buku yang mungkin Anda suka, geser ke samping untuk melihat lainnya"
               tabIndex={0}
-              className="flex gap-3 overflow-x-auto pb-2 no-scrollbar [scroll-snap-type:x_mandatory] [overscroll-behavior-x:contain] md:hidden"
+              className="min-w-0 w-full max-w-full flex gap-3 overflow-x-auto overflow-y-hidden contain-paint pb-2 no-scrollbar [scroll-snap-type:x_mandatory] [overscroll-behavior-x:contain] lg:hidden"
             >
               {relatedBooks.map((relBook, index) => (
                 <div key={relBook.id} className="shrink-0 [scroll-snap-align:start]">
@@ -1089,7 +1127,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             </div>
 
             {/* Grid untuk layar lebar */}
-            <div className="hidden grid-cols-2 gap-4 md:grid sm:grid-cols-3 lg:grid-cols-4">
+            <div className="hidden grid-cols-2 gap-4 lg:grid lg:grid-cols-3 xl:grid-cols-4">
               {relatedBooks.slice(carouselIndex, carouselIndex + 4).map((relBook) => (
                 <BookCard key={relBook.id} book={relBook} />
               ))}
@@ -1184,49 +1222,45 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
       {/* DIALOG KONFIRMASI PENGAJUAN / ANTRE BUKU */}
       <Dialog open={actionType !== null} onOpenChange={(open) => !open && setActionType(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <DialogContent className="!left-0 !top-auto !bottom-0 !z-[90] !flex !h-auto !max-h-[88dvh] !w-full !max-w-none !translate-x-0 !translate-y-0 !flex-col !gap-4 !overflow-y-auto !overscroll-contain !rounded-t-2xl !rounded-b-none !border-x-0 !border-b-0 !px-4 !pt-3 !pb-[max(1rem,env(safe-area-inset-bottom))] sm:!left-1/2 sm:!top-1/2 sm:!bottom-auto sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:!max-h-[85dvh] sm:!w-[calc(100%-2rem)] sm:!max-w-md sm:!rounded-xl sm:!border sm:!p-6">
+          <div aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30 sm:hidden" />
+          <DialogHeader className="shrink-0 pr-8">
             <DialogTitle>
-              {actionType === "booking" ? "Konfirmasi Pengajuan Peminjaman" : "Konfirmasi Antrean Buku"}
+              {actionType === "booking" ? "Ajukan Peminjaman" : "Antrean Buku"}
             </DialogTitle>
             <DialogDescription>
               {actionType === "booking"
-                ? "Satu eksemplar fisik akan disisihkan selama 24 jam kalender di rak sirkulasi meja admin."
-                : `Anda akan didaftarkan ke antrean daring FIFO untuk buku "${book.judul}". Begitu buku dikembalikan, Anda otomatis dipromosikan.`}
+                ? "Buku yang disetujui perlu diambil di meja sirkulasi dalam 24 jam."
+                : "Antrean mengikuti urutan FIFO. Anda akan dihubungi saat buku tersedia."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-2 text-xs">
-            <div className="font-bold text-foreground">{book.judul}</div>
-            <div className="text-muted-foreground">Penulis: {book.penulis}</div>
-            {actionType === "booking" ? (
-              <>
-                <div className="flex justify-between pt-1 border-t border-border/60">
-                  <span className="text-muted-foreground">Durasi:</span>
-                  <span className="font-bold text-foreground">{selectedDuration} Hari</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Jumlah:</span>
-                  <span className="font-bold text-foreground">{quantity} Eksemplar</span>
-                </div>
-              </>
-            ) : (
-              <div className="flex justify-between pt-1 border-t border-border/60">
-                <span className="text-muted-foreground">Nomor Antrean Anda:</span>
-                <span className="font-bold text-primary font-mono">#{(book.jumlah_antrean || 0) + 1}</span>
-              </div>
-            )}
+          <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-muted/40 p-3">
+            <div className="relative h-[66px] w-11 shrink-0 overflow-hidden rounded-md border border-border bg-background">
+              <BookCover src={book.cover_url} judul={book.judul} kategoriSlug={book.kategori_id.replace("cat-", "")} fit="cover" borderless className="h-full w-full" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <p className="break-words text-sm font-semibold leading-snug text-foreground">{book.judul}</p>
+              <p className="truncate text-xs text-muted-foreground">{book.penulis}</p>
+              <p className="text-xs font-medium text-primary">
+                {actionType === "booking"
+                  ? `${book.eksemplar_tersedia} eksemplar tersedia`
+                  : "Buku sedang tidak tersedia"}
+              </p>
+              {actionType === "booking" && (
+                <p className="text-xs text-muted-foreground">Durasi pilihan: {selectedDuration} hari</p>
+              )}
+            </div>
           </div>
 
-          <DialogFooter className="pt-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setActionType(null)}>
+          <DialogFooter className="!flex-col sticky bottom-0 -mx-4 -mb-[max(1rem,env(safe-area-inset-bottom))] mt-auto shrink-0 gap-2 border-t border-border bg-card px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:!flex-row sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:bg-transparent sm:p-0">
+            <Button type="button" variant="outline" onClick={() => setActionType(null)} className="min-h-11">
               Batal
             </Button>
             <Button
               type="button"
-              size="sm"
               onClick={handleConfirmAction}
-              className="font-semibold rounded-lg transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-[0_10px_22px_-4px_rgba(19,43,109,0.32)] active:translate-y-0 cursor-pointer"
+              className="min-h-11 font-semibold"
             >
               {actionType === "booking" ? "Ya, Ajukan Peminjaman" : "Ya, Masuk Antrean"}
             </Button>
@@ -1234,19 +1268,21 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
         </DialogContent>
       </Dialog>
 
-      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_-16px_rgba(0,0,0,0.35)] md:hidden">
-        <div className="mx-auto flex max-w-lg gap-2">
-          <Button type="button" variant="outline" onClick={() => handleActionClick("antre")} className="h-12 min-h-11 min-w-0 flex-1 gap-2 px-2 text-xs">
-            <Users className="h-4 w-4" />
-            <span>Antre Buku</span>
-          </Button>
-          <Button type="button" disabled={book.eksemplar_tersedia <= 0} onClick={() => handleActionClick("booking")} className="h-12 min-h-11 min-w-0 flex-1 gap-2 px-2 text-xs">
-            <Clock className="h-4 w-4" />
-            <span>{book.eksemplar_tersedia <= 0 ? "Stok Habis" : "Ajukan Peminjaman"}</span>
-          </Button>
+      {!isWriteReviewOpen && actionType === null && (
+        <div className="fixed inset-x-0 bottom-0 z-[70] mx-auto w-full border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(0,0,0,0.16)] md:hidden">
+          <div className="mx-auto flex w-full max-w-lg gap-2">
+            <Button type="button" variant="outline" onClick={() => handleActionClick("antre")} className="h-12 min-h-11 min-w-0 flex-1 gap-1.5 px-2 text-[11px] font-semibold">
+              <Users className="h-4 w-4 shrink-0" />
+              <span className="truncate">Antre Buku</span>
+            </Button>
+            <Button type="button" disabled={book.eksemplar_tersedia <= 0} onClick={() => handleActionClick("booking")} className="h-12 min-h-11 min-w-0 flex-1 gap-1.5 px-2 text-[11px] font-semibold">
+              <Clock className="h-4 w-4 shrink-0" />
+              <span className="truncate">Ajukan Peminjaman</span>
+            </Button>
+          </div>
         </div>
-      </div>
-      <Footer />
+      )}
+      <Footer desktopOnly />
     </div>
   );
 }

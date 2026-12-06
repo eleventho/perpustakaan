@@ -2,9 +2,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { Clock, BookCheck, ShieldCheck, MapPin } from "lucide-react";
 
-export function Footer() {
+export function Footer({ desktopOnly = false }: { desktopOnly?: boolean }) {
   return (
-    <footer className="hidden border-t border-border bg-card text-foreground pb-8 pt-10 sm:pt-12 md:block">
+    <footer className={`hidden border-t border-border bg-card text-foreground pb-8 pt-10 sm:pt-12 ${desktopOnly ? "lg:block" : "md:block"}`}>
       {/* Menggunakan Standar Wide Container min(calc(100% - 48px), 1280px) */}
       <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)]">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-4">

@@ -96,7 +96,7 @@ export default function NotifikasiPage() {
           {/* Breadcrumb */}
           <nav
             aria-label="Breadcrumb"
-            className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex"
+            className="hidden items-center gap-1.5 text-xs text-muted-foreground md:flex"
           >
             <Link href="/" className="hover:text-primary transition-colors font-medium">
               Beranda

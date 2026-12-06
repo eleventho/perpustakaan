@@ -67,6 +67,11 @@ export default function ProfilPage() {
     rawTab && VALID_TABS.includes(rawTab as ProfileTab)
       ? (rawTab as ProfileTab)
       : "dashboard";
+  const rawLoanSubtab = searchParams.get("subtab");
+  const initialLoanSubtab =
+    rawLoanSubtab === "aktif" || rawLoanSubtab === "riwayat" || rawLoanSubtab === "pengajuan"
+      ? rawLoanSubtab
+      : undefined;
 
   React.useEffect(() => {
     if (!authLoading && !user) {
@@ -231,6 +236,7 @@ export default function ProfilPage() {
     (tab: ProfileTab) => {
       const params = new URLSearchParams(searchParams.toString());
       params.set("tab", tab);
+      params.delete("subtab");
       router.push(`/profil?${params.toString()}`, { scroll: false });
     },
     [router, searchParams]
@@ -315,8 +321,10 @@ export default function ProfilPage() {
                   </div>
                 ) : (
                   <TabPeminjamanSaya
+                    key={initialLoanSubtab ?? "aktif"}
                     initialLoans={loans}
                     initialQueues={queues}
+                    initialSubtab={initialLoanSubtab}
                     onRefresh={async () => {
                       await Promise.all([fetchPinjamanData(), refreshSession()]);
                     }}
