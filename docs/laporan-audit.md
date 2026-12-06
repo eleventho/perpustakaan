@@ -1,7 +1,8 @@
 # Laporan Audit Teknis BILIK
 
 Tanggal audit: 6 Desember 2026
-Jenis audit: statis, read-only; tidak ada perubahan source, migrasi, atau penghapusan.  
+Pembaruan status: 6 Desember 2026
+Jenis audit: audit source statis dan verifikasi pascaperubahan. Setelah persetujuan pemilik, roster Supabase juga di-reset dalam transaksi database.
 Cakupan utama: frontend/src, frontend/prisma, docs, skrip, kontrak API, konfigurasi frontend, serta pemeriksaan advisori dependensi dan praktik keamanan repository.
 
 ## A. Ringkasan Eksekutif
@@ -22,14 +23,15 @@ Kesiapan belum merata. Temuan utama:
 10. **Medium - token sesi mentah disimpan di database.** Kebocoran database dapat langsung mengungkap bearer token yang masih berlaku.
 11. **Medium - endpoint broadcast tidak memeriksa respons HTTP Supabase.** Kegagalan 4xx/5xx tidak masuk fallback/error log yang dapat diamati.
 12. **Medium - header keamanan HTTP tidak dikonfigurasi dalam Next.js.** CSP dan kebijakan framing/transport tidak tampak pada konfigurasi yang diperiksa.
+13. **Medium - panduan database dan environment tidak sama dengan implementasi.** Panduan masih menyebut dbmate, seeder JavaScript, akun simulasi, dan kredensial bawaan; implementasi memakai Prisma `db push` dan `seed.ts`.
 
-Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi query plan produksi. Database runtime, environment secrets, beban concurrency, pengaturan Supabase/Cloudflare/GitHub, serta tampilan browser tidak diuji.
+Kesimpulan konsistensi: roster database sekarang cocok dengan daftar yang diminta, tetapi kode, kontrak, dan dokumentasi proyek belum sepenuhnya selaras. Audit statis ini tidak mengevaluasi query plan produksi, beban concurrency, konfigurasi Supabase/Cloudflare/GitHub, atau seluruh tampilan browser.
 
 ## B. Cakupan Audit
 
 ### Diperiksa
 
-- Inventaris 174 file dalam frontend/src, frontend/prisma, dan docs; ditemukan 39 route API.
+- Inventaris 185 file dalam frontend/src, frontend/prisma, dan docs; ditemukan 39 route API.
 - Dokumentasi aturan bisnis, spesifikasi backend, penamaan, API/OpenAPI, design system, token desain, dan AGENTS.
 - Seluruh Prisma schema dan file SQL setup di frontend/prisma.
 - Jalur autentikasi/sesi, pinjam, antre, pengembalian, event realtime, profil, katalog, serta sejumlah operasi admin.
@@ -39,15 +41,16 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - Konfigurasi header Next.js, contoh environment, ignore rules, dan keberadaan workflow/repository controls yang terlacak.
 - Panduan Cloudflare security audit, Google Open Source security, WAF, Turnstile, dan ALTCHA sebagai acuan rekomendasi, bukan bukti konfigurasi production.
 - Perintah typecheck, lint, test, dan check:contrast.
+- Pembaruan ini meninjau ulang seed roster, verifikasi Supabase pasca-reset, ketidaksesuaian panduan environment/database, serta alur FIFO/pengembalian. Temuan audit statis sebelumnya dipertahankan; seluruh jalur tidak diuji ulang satu per satu.
 
 ### Belum dapat dipastikan
 
-- Database Supabase aktual dan EXPLAIN/EXPLAIN ANALYZE tidak dijalankan. Tidak ada database staging read-only yang terkonfirmasi; evaluasi indeks/query di sini berdasarkan schema dan kode.
-- Statistik row, indeks manual, constraint remote, RLS, migrasi remote, dan data produksi tidak diperiksa.
-- File .env, kredensial, konfigurasi deployment, dan respons layanan tidak dibaca.
+- Database Supabase yang dikonfigurasi di `frontend/.env` diperiksa sebelum reset, lalu diubah dalam transaksi yang disetujui pemilik. Verifikasi pascaperubahan menemukan 22 akun roster, tabel transaksi/catatan yang ditargetkan kosong, dan katalog tetap ada.
+- Pemilik mengonfirmasi Vercel memakai Supabase yang sama. Dashboard Vercel tidak diperiksa langsung. EXPLAIN/EXPLAIN ANALYZE, indeks manual, constraint remote, RLS, dan konfigurasi migration remote tetap belum diverifikasi.
+- Nilai kredensial tidak dicantumkan dalam laporan. Variabel koneksi dipakai untuk mengakses database; pengaturan deployment dan respons layanan lain tidak diperiksa.
 - Browser/device/axe e2e, load test, fuzzing, dan penetration test tidak dijalankan.
 - Konfigurasi Cloudflare zone/WAF/rate limit, kunci dan authorization Supabase, setting Realtime channel, GitHub branch protection, Dependabot, secret scanning, dan konfigurasi deployment memerlukan akses platform yang tidak tersedia. Tidak adanya file workflow di checkout tidak membuktikan kontrol remote tidak diaktifkan.
-- Working tree sudah berisi modifikasi UI/dokumen serta aset yang berubah sebelum audit. Keadaan itu dipertahankan; laporan ini file baru untuk tugas audit.
+- Working tree saat pembaruan ini menunjukkan perubahan source pada `frontend/prisma/seed.ts` dan pembaruan dokumen audit ini. Perubahan seed belum di-commit atau dideploy.
 
 ## C. Daftar Temuan Audit
 
@@ -101,14 +104,14 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - **Rekomendasi:** pisahkan summary dashboard dan endpoint per kebutuhan tab; pagination cursor untuk riwayat. Terapkan cache/invalidation terukur dan batalkan request yang tidak lagi relevan.
 - **Kompleksitas:** M-L.
 
-### A-06 - Posisi antrean menjalankan query count per antrean
+### A-06 - Posisi antrean memakai query count per antrean dan tie-breaker berbeda
 
 - **Kategori / prioritas:** Database performance, algoritma / Medium
 - **Lokasi:** frontend/src/app/api/v1/pinjaman/saya/route.ts:100-113
-- **Bukti:** setiap antrean menunggu menjalankan satu prisma.reservasi.count berdasarkan buku, jenis/status, dan created_at.
+- **Bukti:** setiap antrean menunggu menjalankan satu `prisma.reservasi.count` berdasarkan buku, jenis/status, dan `created_at <= waktu pemohon`. Promosi FIFO mengurutkan berdasarkan `created_at`, lalu `id`, tetapi hitungan posisi tidak memakai pembanding `id`.
 - **Akar penyebab:** posisi dihitung per baris melalui query terpisah.
-- **Dampak:** hingga N query tambahan per request; paralelisme mengurangi waktu serial tetapi menambah tekanan pool dan DB. Indeks untuk filter tersebut juga tidak tampak pada schema.
-- **Rekomendasi:** hitung hanya untuk tab Antrean dan gunakan window function/batch aggregation yang ekuivalen FIFO. Jika posisi disimpan, mutakhirkan atomik dan sediakan rekonsiliasi.
+- **Dampak:** hingga N query tambahan per request. Jika dua antrean memiliki timestamp sama, keduanya bisa memperoleh posisi yang sama atau posisi yang tidak sesuai urutan FIFO. Indeks untuk filter tersebut juga tidak tampak pada schema.
+- **Rekomendasi:** hitung hanya untuk tab Antrean dan gunakan window function/batch aggregation dengan urutan `(created_at, id)` yang sama seperti promosi. Tambahkan test dua antrean dengan timestamp identik.
 - **Kompleksitas:** M.
 
 ### A-07 - Cache katalog memuat semua buku dan seluruh relasi agregat
@@ -291,6 +294,24 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - **Rekomendasi:** lacak status tiap transport terpisah; jadwalkan fallback bila tidak ada transport sehat, dan lakukan resync ketika status pulih. Pertahankan polling berjeda sebagai cadangan saat visible.
 - **Kompleksitas:** S-M.
 
+### A-25 - Panduan database dan seed tidak sesuai dengan implementasi aktif
+
+- **Kategori / prioritas:** Dokumentasi, operasi / Medium
+- **Lokasi:** 01-arsitektur/panduan-basis-data.md:3,29-70; ../frontend/package.json:12-18,52; ../frontend/prisma/seed.ts:9-19
+- **Bukti:** panduan menyebut dbmate di `infra/db/migrations/`, tetapi folder migrasi itu tidak ada dan script `db:up` menjalankan `prisma db push`. Panduan juga menyebut `seed.js`, akun/persona simulasi lama, dan password bawaan, sedangkan aplikasi menjalankan `seed.ts` yang membutuhkan `INITIAL_ACCOUNT_PASSWORD` dan kini berisi roster 22 akun.
+- **Dampak:** operator dapat mengikuti langkah yang tidak bekerja, membuat asumsi salah tentang akun/password seed, atau menjalankan sinkronisasi schema tanpa migration yang dapat ditinjau.
+- **Rekomendasi:** pilih satu workflow schema versioned, samakan panduan dengan script yang benar, dan hapus kredensial bawaan serta persona yang sudah tidak dipakai.
+- **Kompleksitas:** S-M.
+
+### A-26 - Template environment tidak mencantumkan konfigurasi yang dipakai aplikasi
+
+- **Kategori / prioritas:** Dokumentasi, konfigurasi / Medium
+- **Lokasi:** ../.env.example; ../frontend/prisma/schema.prisma:5-10; ../frontend/prisma/seed.ts:9-19; ../frontend/src/lib/supabase.ts:14-15; ../frontend/src/server/realtime.ts:44-45
+- **Bukti:** template menyebut `DATABASE_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_ASSET_BASE_URL`, `SESSION_SECRET`, dan `TZ`, tetapi tidak mencantumkan `DIRECT_URL`, `INITIAL_ACCOUNT_PASSWORD`, kunci publishable Supabase, atau service-role key yang dibaca kode. `SESSION_SECRET` tidak dipakai pada jalur sesi yang diperiksa.
+- **Dampak:** setup baru dapat gagal saat menjalankan Prisma/seed atau mengaktifkan fitur Supabase. Contoh secret tetap berisiko disalin sebagai nilai produksi walaupun memang dimaksudkan sebagai placeholder.
+- **Rekomendasi:** buat daftar environment variable yang bersumber dari pemakaian aktual, tandai mana yang wajib per lingkungan, jelaskan cara mendapatkannya, dan gunakan placeholder yang tidak bisa disalahartikan sebagai secret produksi.
+- **Kompleksitas:** S.
+
 ## D. Analisis Performa
 
 ### Frontend
@@ -330,6 +351,7 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - Serializable mencegah sebagian race, tetapi kegagalan transient diterjemahkan 409 tanpa retry. Tidak ada constraint eksplisit satu transaksi aktif per pengguna pada schema.
 - Status aktif pinjaman berbeda dari status reservasi, tetapi adapter dan istilah legacy masih bercampur.
 - Posisi FIFO dihitung ulang per query di endpoint profil. Cancel/promosi/expiry perlu diuji bersama.
+- Posisi antrean menggunakan batas timestamp tanpa tie-breaker `id`, sementara promosi FIFO menggunakan keduanya. Timestamp yang sama dapat membuat posisi yang tampil keliru (A-06).
 
 ## F. Audit UI/UX dan Design System
 
@@ -400,12 +422,13 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 3. Alihkan tes ke endpoint aktif sebelum penghapusan kode legacy. (A-04)
 4. Bersihkan tiga warning ESLint unused import.
 5. Tetapkan satu workflow migration versioned dan periksa SQL deployment sebelum perubahan schema. (A-23)
+6. Selaraskan panduan database dan environment template dengan script serta variabel runtime aktual. (A-25/A-26)
 
 ## I. Kesimpulan
 
 BILIK memiliki fondasi teknis yang menjanjikan, tetapi belum cukup bukti untuk menyebutnya optimal atau siap skala. Prioritas tertinggi adalah menutup sesi lama dan mengamankan token sesi, menangani advisori dependency, memperbaiki invalidasi realtime pemilik sesudah pengembalian, membuktikan eligibility lewat integration test endpoint aktif, memisahkan data profil, mengurangi query antrean per row, serta mengukur biaya query katalog/indeks melalui staging. Untuk login, pasang rate limiting dahulu lalu pertimbangkan challenge adaptif. Sebelum rilis, verifikasi konfigurasi Realtime, header, WAF, dan kontrol GitHub yang hanya terlihat dari platform.
 
-Audit ini tidak menemukan bukti bahwa data produksi sudah rusak atau bahwa seluruh transaksi bersamaan menghasilkan duplikasi. Keduanya memerlukan tes/runtime evidence.
+Reset roster Supabase telah diverifikasi berhasil, tetapi itu tidak menutup temuan source/API di atas. Audit ini tidak menemukan bukti bahwa seluruh transaksi bersamaan menghasilkan duplikasi. Hal tersebut masih memerlukan tes/runtime evidence.
 
 ### Metodologi dan referensi keamanan
 
@@ -423,4 +446,19 @@ Kontrol operasional repository yang disarankan meliputi branch protection, PR re
 | npm run check:contrast | Lulus untuk pasangan warna hardcoded; bukan token CSS aktual (A-10) |
 | npm audit --omit=dev | 4 High, 0 Critical; advisori pada prisma dan dependency turunannya (A-19). Perintah exit 1 karena advisori. |
 | EXPLAIN ANALYZE | Tidak dilakukan; tidak ada database staging read-only yang dikonfirmasi |
+
+### Pembaruan verifikasi 6 Desember 2026
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `npm --prefix frontend run typecheck` | Lulus setelah perubahan seed roster |
+| `npm --prefix frontend run lint` | 0 error, 3 warning unused import pada file lain |
+| `npm --prefix frontend run test` | 2 file, 9 test lulus; warning konfigurasi Vite tetap muncul |
+| Verifikasi Supabase pasca-reset | 22 akun cocok dengan roster; 21 akun warga diwajibkan mengganti kata sandi; tabel transaksi, notifikasi, favorit, ulasan, opname, log audit, catatan admin, dan kunjungan yang ditargetkan kosong |
+| Keadaan katalog | 21 buku, 42 eksemplar, 7 kategori, 1 kebijakan tetap ada; seluruh 42 eksemplar tersedia |
+| Vercel | Pemilik mengonfirmasi memakai Supabase yang sama; dashboard environment tidak diperiksa langsung |
+| Build produksi, audit dependency, browser, dan query plan | Tidak dijalankan ulang pada pembaruan ini |
+| Konfigurasi seed | `INITIAL_ACCOUNT_PASSWORD` wajib saat menjalankan seed dan tidak dicantumkan dalam `.env.example` |
+
+Sembilan sesi milik akun lama dihapus dan 15 sesi milik Akbar dipertahankan. Seed roster sudah diperbarui di working tree, tetapi belum di-commit atau dideploy. Seed tetap memerlukan `INITIAL_ACCOUNT_PASSWORD` saat dijalankan; nilainya tidak disimpan dalam source maupun laporan.
 

@@ -33,38 +33,80 @@ async function main() {
     },
   });
 
-  // 2. Tiga Akun Awal Nyata (email null, wajib_ganti_password true)
+  // 2. Akun roster warga (email null, wajib_ganti_password true)
   const initialAccounts: Array<{
     nomor_induk: string;
     nama_lengkap: string;
     kelas_atau_jabatan: string;
     peran: KodePeran[];
     is_admin_master: boolean;
-  }> = [
-      {
-        nomor_induk: "2425011",
-        nama_lengkap: "Muhammad Choerul Akbar",
-        kelas_atau_jabatan: "XII-SIJA",
-        peran: ["warga", "admin", "admin_master"],
-        is_admin_master: true,
-      },
-      {
-        nomor_induk: "2425004",
-        nama_lengkap: "Faray Saleh Abdat",
-        kelas_atau_jabatan: "Kelas 12 SIJA",
-        peran: ["warga", "admin"],
-        is_admin_master: false,
-      },
-      {
-        nomor_induk: "2425005",
-        nama_lengkap: "Halipah Mubarok",
-        kelas_atau_jabatan: "Belum ditentukan",
-        peran: ["warga"],
-        is_admin_master: false,
-      },
-    ];
+  }> = [];
+  const buatAkunWarga = (
+    nomor_induk: string,
+    nama_lengkap: string
+  ): (typeof initialAccounts)[number] => ({
+    nomor_induk,
+    nama_lengkap,
+    kelas_atau_jabatan: "Kelas 12 SIJA",
+    peran: ["warga"],
+    is_admin_master: false,
+  });
+  const akbarAccount = {
+    nomor_induk: "2425010",
+    nama_lengkap: "Muhammad Choerul Akbar",
+    kelas_atau_jabatan: "XII-SIJA",
+    peran: ["warga", "admin", "admin_master"] as KodePeran[],
+    is_admin_master: true,
+  };
+  initialAccounts.push(
+    buatAkunWarga("2425001", "Abidzar Al-Gifarri"),
+    buatAkunWarga("2425002", "Breza Artha Medico"),
+    buatAkunWarga("2425003", "Faray Saleh Abdad"),
+    buatAkunWarga("2425004", "Gusti Prayoga"),
+    buatAkunWarga("2425005", "Halipah Mubarok"),
+    buatAkunWarga("2425006", "Khalik Syahir"),
+    buatAkunWarga("2425007", "Maajid Pratama"),
+    buatAkunWarga("2425008", "Muhamad Nashiruddin Al Husaini"),
+    buatAkunWarga("2425009", "Muhammad Azan Ohorella"),
+    akbarAccount,
+    buatAkunWarga("2425011", "Muhammad Dzurunnafis Khairudin"),
+    buatAkunWarga("2425012", "Muhammad Faadhil Ziyad Daniyal"),
+    buatAkunWarga("2425013", "Muhammad Farhan"),
+    buatAkunWarga("2425014", "Muhammad Fatihah Rizqi"),
+    buatAkunWarga("2425015", "Muhammad Ihsan"),
+    buatAkunWarga("2425016", "Muhammad Inzi Alfarizi"),
+    buatAkunWarga("2425017", "Muhammad Syauqi Azka"),
+    buatAkunWarga("2425018", "Najieb El Bawafi"),
+    buatAkunWarga("2425019", "Naufal Aziz Nabigh Siagian"),
+    buatAkunWarga("2425020", "Rafarel Haidar Yastaqi"),
+    buatAkunWarga("2425021", "Rafka Aditiya Ramadhan"),
+    buatAkunWarga("2425022", "Sutan Landung Ayunan")
+  );
 
-  for (const acc of initialAccounts) {
+  const existingAkbar = await prisma.pengguna.findFirst({
+    where: { nama_lengkap: akbarAccount.nama_lengkap },
+  });
+
+  if (existingAkbar) {
+    await prisma.pengguna.update({
+      where: { id: existingAkbar.id },
+      data: { nomor_induk: akbarAccount.nomor_induk },
+    });
+  } else {
+    await prisma.pengguna.create({
+      data: {
+        ...akbarAccount,
+        email: null,
+        password_hash: passwordHash,
+        wajib_ganti_password: true,
+        status_blokir: "normal",
+      },
+    });
+  }
+
+  for (const acc of initialAccounts.filter(
+    (account) => account.nama_lengkap !== akbarAccount.nama_lengkap
+  )) {
     await prisma.pengguna.upsert({
       where: { nomor_induk: acc.nomor_induk },
       update: {
