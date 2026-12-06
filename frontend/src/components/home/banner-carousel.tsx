@@ -13,38 +13,50 @@ interface BannerSlide {
   alt: string;
 }
 
+// TODO: Ganti tautan "#" setelah tujuan kampanye dikonfirmasi.
 const slides: BannerSlide[] = [
   {
-    id: "slide-aldebaran",
-    image: "/images/banners/default-banner1.webp",
+    id: "slide-spmb",
+    image: "/images/banners/default-banner/1.webp",
     link: "#",
-    alt: "Buku Baru Rilis: Aldebaran 2",
+    alt: "Informasi SPMB SMK TI BAZMA tahun ajaran 2027/2028. Pendaftaran sebelum 31 Desember 2026.",
   },
   {
     id: "slide-hari-buku",
-    image: "/images/banners/default-banner6.webp",
+    image: "/images/banners/default-banner/2.webp",
     link: "#",
-    alt: "Selamat Hari Buku Sedunia",
+    alt: "Selamat Hari Buku Dunia 2026. Jadikan membaca buku sebagai budaya.",
   },
   {
-    id: "slide-bacaan-pilihan",
-    image: "/images/banners/default-banner7.webp",
+    id: "slide-aldebaran",
+    image: "/images/banners/default-banner/3.webp",
     link: "#",
-    alt: "Temukan bacaan yang membuka wawasan perpustakaan SMK TI BAZMA",
+    alt: "Buku baru Aldebaran 2 karya Tere Liye, diskon 75 persen.",
   },
   {
-    id: "slide-seminar",
-    image: "/images/banners/default-banner8.webp",
+    id: "slide-kompetisi-puisi",
+    image: "/images/banners/default-banner/4.webp",
     link: "#",
-    alt: "Seminar Nasional Borcelle",
+    alt: "Kompetisi puisi SMK TI BAZMA.",
   },
 ];
 
 export function BannerCarousel() {
   const [activeSlide, setActiveSlide] = React.useState(0);
   const [isPaused, setIsPaused] = React.useState(false);
+  const [bannerMessage, setBannerMessage] = React.useState("");
   const mobileTrackRef = React.useRef<HTMLDivElement>(null);
   const totalSlides = slides.length;
+
+  const handleBannerClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    link: string
+  ) => {
+    if (link === "#") {
+      event.preventDefault();
+      setBannerMessage("Tautan banner ini belum tersedia.");
+    }
+  };
 
   React.useEffect(() => {
     if (isPaused) return;
@@ -109,8 +121,9 @@ export function BannerCarousel() {
                 aria-roledescription="slide"
                 aria-label={`${index + 1} dari ${totalSlides}: ${slide.alt}`}
                 className="relative block h-full w-full shrink-0 snap-center"
+                onClick={(event) => handleBannerClick(event, slide.link)}
               >
-                <Image src={slide.image} alt={slide.alt} fill sizes="100vw" className="object-contain object-center" priority={index === 0} />
+                <Image src={slide.image} alt={slide.alt} fill sizes="100vw" className="object-contain object-center" priority={index === 0} fetchPriority={index === 0 ? "high" : "low"} />
               </Link>
             ))}
           </div>
@@ -143,6 +156,7 @@ export function BannerCarousel() {
               tabIndex={activeSlide === index ? 0 : -1}
               aria-label={`Buka banner ${index + 1}: ${slide.alt}`}
               aria-hidden={activeSlide !== index}
+              onClick={(event) => handleBannerClick(event, slide.link)}
               className={cn(
                 "absolute inset-0 block transition-opacity duration-700 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
                 activeSlide === index
@@ -157,6 +171,7 @@ export function BannerCarousel() {
                 sizes="(max-width: 1024px) 100vw, 75vw"
                 className="object-contain object-center"
                 priority={index === 0}
+                fetchPriority={index === 0 ? "high" : "low"}
               />
             </Link>
           ))}
@@ -230,19 +245,20 @@ export function BannerCarousel() {
 
         {/* SECONDARY PROMOTIONAL BANNERS (KOLOM KANAN: 3/12) */}
         <div className="col-span-2 grid grid-cols-2 gap-3.5 lg:col-span-3 lg:h-full lg:grid-cols-1 lg:grid-rows-2">
-          {/* Banner 1: Pekan Literasi / Koleksi Teknologi (Full Graphic Banner) */}
+          {/* Mini-banner Pekan Literasi */}
           <Link
-            href="/pencarian?kategori=Teknologi"
+            href="#"
             className="group relative aspect-[4/3] min-w-0 overflow-hidden rounded-[14px] border border-border bg-muted shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:aspect-auto lg:h-full"
-            aria-label="Pekan Literasi - Jelajahi Koleksi Teknologi"
+            aria-label="Pekan Literasi"
+            onClick={(event) => handleBannerClick(event, "#")}
           >
             <Image
-              src="/images/banners/cs-e-book.webp"
-              alt="Pekan Literasi - Membaca adalah Jembatan Ilmu"
+              src="/images/banners/mini-banner/1.png"
+              alt="Pekan Literasi"
               fill
               sizes="(max-width: 1023px) 50vw, 320px"
               className="object-contain object-center"
-              priority
+              fetchPriority="low"
             />
 
             {/* Tombol Panah Lingkaran Seragam dengan Banner Bawah */}
@@ -251,19 +267,20 @@ export function BannerCarousel() {
             </div>
           </Link>
 
-          {/* Banner 2: Pilihan Literasi (Background Gambar Penuh Tanpa Blur & Tanpa Sampul Buku) */}
+          {/* Mini-banner SPMB */}
           <Link
-            href="/pencarian?kategori=Sastra"
+            href="#"
             className="group relative aspect-[4/3] min-w-0 overflow-hidden rounded-[14px] border border-border bg-muted shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:aspect-auto lg:h-full"
-            aria-label="Pilihan Literasi - Buku Inspiratif untuk Masa Depan"
+            aria-label="Informasi pendaftaran SPMB SMK TI BAZMA"
+            onClick={(event) => handleBannerClick(event, "#")}
           >
-            {/* Background Gambar Seperti Pekan Literasi (100% Opasitas Penuh Tanpa Blur) */}
             <Image
-              src="/images/banners/pekan-literasi1.webp"
-              alt="Pekan Literasi"
+              src="/images/banners/mini-banner/2.png"
+              alt="Pendaftaran SPMB SMK TI BAZMA akan ditutup"
               fill
               sizes="(max-width: 1023px) 50vw, 320px"
               className="object-contain object-center"
+              fetchPriority="low"
             />
 
             {/* Tombol Panah Lingkaran dengan State Layer M3 */}
@@ -273,6 +290,9 @@ export function BannerCarousel() {
           </Link>
         </div>
       </div>
+      <p role="status" className="mt-2 min-h-5 text-center text-xs text-muted-foreground">
+        {bannerMessage}
+      </p>
     </section>
   );
 }

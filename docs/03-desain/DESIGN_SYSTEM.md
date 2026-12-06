@@ -831,7 +831,7 @@ Spesifikasi:
 | Direktori | Isi |
 |---|---|
 | `avatars/` | user-1,2,3.webp, user-admin.webp, user-pustakawan.webp, user-default.webp |
-| `banners/` | default-banner1,3,5,6,7.webp, banner-ebook2.webp, pekan-literasi.webp |
+| `banners/` | `default-banner/1-4.webp`, `mini-banner/1-2.png` |
 | `covers/` | cover-*.jpg / .webp untuk buku mock |
 | `defaults/` | avatar.webp, cover-umum.webp, cover-default.webp, cover-[kategori].webp |
 | `ilustrasi/` | ilustrasi-404.svg, ilustrasi-error.svg, ilustrasi-kosong.svg, Homepage.webp |
