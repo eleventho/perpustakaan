@@ -49,6 +49,7 @@ import {
   Check,
   ChevronLeft,
   Heart,
+  LoaderCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -331,6 +332,12 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
           : `Berhasil masuk antrean buku "${book.judul}". Anda akan otomatis dipromosikan saat buku siap diambil.`
       );
       setActionType(null);
+    } catch (error) {
+      console.error("Pengajuan/antre buku error:", error);
+      toast({
+        message: "Hasil permintaan belum dapat dipastikan. Periksa status peminjaman atau antrean sebelum mencoba lagi.",
+        variant: "error",
+      });
     } finally {
       setIsSubmittingAction(false);
     }
@@ -1260,9 +1267,25 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             <Button
               type="button"
               onClick={handleConfirmAction}
+              disabled={isSubmittingAction}
+              aria-busy={isSubmittingAction}
               className="min-h-11 font-semibold"
             >
-              {actionType === "booking" ? "Ya, Ajukan Peminjaman" : "Ya, Masuk Antrean"}
+              {isSubmittingAction && (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="h-4 w-4 motion-safe:animate-spin"
+                />
+              )}
+              <span aria-live="polite" aria-atomic="true">
+                {isSubmittingAction
+                  ? actionType === "booking"
+                    ? "Mengirim pengajuan..."
+                    : "Memproses antrean..."
+                  : actionType === "booking"
+                    ? "Ya, Ajukan Peminjaman"
+                    : "Ya, Masuk Antrean"}
+              </span>
             </Button>
           </DialogFooter>
         </DialogContent>

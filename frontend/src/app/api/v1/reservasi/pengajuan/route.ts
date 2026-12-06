@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
       });
 
       return { data: reservasi };
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", timeout: 15_000 });
 
     if (hasilTransaksi.error) {
       return problemResponse(

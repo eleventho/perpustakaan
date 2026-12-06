@@ -161,7 +161,7 @@ Aturan penggunaan logo:
 | `--primary-soft-foreground` | `#132B6D` | `text-primary-soft-foreground` | Teks di atas primary-soft |
 | `--ring` | `#132B6D` | — | Focus ring color |
 
-> **Migrasi**: Token-token ini menggantikan `#0068C2` sebagai primary. Status: `[PENDING MIGRATION]` — nilai CSS belum diperbarui. Lihat [Section 25 — Migration Plan](#25-migration-plan).
+> **Status implementasi warna (6 Desember 2026)**: nilai token primary di tabel ini sudah diterapkan pada `frontend/src/app/globals.css`. Riwayat migrasi tetap tercatat di Section 25.
 
 ### 4.2 Neutral Color System — Target
 
@@ -182,7 +182,7 @@ Aturan penggunaan logo:
 | `--accent` | `#F5F5F5` | `bg-accent` | Highlight subtil |
 | `--accent-foreground` | `#132B6D` | `text-accent-foreground` | Teks di atas accent |
 
-> **Migrasi**: Background berubah dari `#F8F9FB` ke `#FFFFFF`. Status: `[PENDING MIGRATION]`. Lihat [Section 25](#25-migration-plan).
+> **Status implementasi warna (6 Desember 2026)**: nilai neutral pada tabel ini sudah diterapkan pada `frontend/src/app/globals.css`. Riwayat migrasi tetap tercatat di Section 25.
 
 ### 4.3 Semantic Status Colors
 
@@ -213,18 +213,18 @@ Semantic colors hanya boleh digunakan berdasarkan **makna semantik**:
 |---|---|---|---|
 | `--color-navy` | `#093A71` | RETAINED sebagai utility bar | Tetap digunakan untuk `bg-navy` utility bar |
 | `--color-deep-blue` | `#074685` | DEPRECATED sebagai brand accent | Dihapus dari penggunaan aktif, pertahankan token |
-| `--primary` | `#0068C2` | REPLACED oleh `#132B6D` | `[PENDING MIGRATION]` |
-| `--color-heading` | `#092142` | REVIEW | Dapat digantikan `#0A0A0A` atau `#132B6D` |
-| `--foreground` | `#17365C` | REPLACED oleh `#0A0A0A` | `[PENDING MIGRATION]` |
-| `--color-secondary-text` | `#46617D` | REVIEW | Dapat digantikan `#737373` |
-| `--background` | `#F8F9FB` | REPLACED oleh `#FFFFFF` | `[PENDING MIGRATION]` |
-| `--border` | `#EBEDF2` | REPLACED oleh `#E5E5E5` | `[PENDING MIGRATION]` |
-| `--muted-foreground` | `#748399` | REPLACED oleh `#737373` | `[PENDING MIGRATION]` |
+| `--primary` | `#0068C2` | REPLACED oleh `#132B6D` | APPLIED di `globals.css` |
+| `--color-heading` | `#092142` | REPLACED oleh `#0A0A0A` | APPLIED di `globals.css` |
+| `--foreground` | `#17365C` | REPLACED oleh `#0A0A0A` | APPLIED di `globals.css` |
+| `--color-secondary-text` | `#46617D` | REPLACED oleh `#737373` | APPLIED di `globals.css` |
+| `--background` | `#F8F9FB` | REPLACED oleh `#FFFFFF` | APPLIED di `globals.css` |
+| `--border` | `#EBEDF2` | REPLACED oleh `#E5E5E5` | APPLIED di `globals.css` |
+| `--muted-foreground` | `#748399` | REPLACED oleh `#737373` | APPLIED di `globals.css` |
 | `--color-pale-blue` | `#DFE9F3` | REVIEW | Jika masih diperlukan, jadikan named token |
-| `--color-ice-blue` | `#EBF2F9` | REPLACED oleh `#EBF0FB` untuk primary-soft | `[PENDING MIGRATION]` |
+| `--color-ice-blue` | `#EBF2F9` | REPLACED oleh `#EBF0FB` untuk primary-soft | APPLIED di `globals.css` |
 | `--color-sky-blue` | `#D7E9F9` | DEPRECATED | Hapus setelah cek penggunaan |
 | `--accent-lime` | `#B7D731` | RETAINED | Aksen Pertamina — pertahankan |
-| `--destructive` | `#DA1E28` | REPLACED oleh `#E40014` | `[PENDING MIGRATION]` |
+| `--destructive` | `#DA1E28` | REPLACED oleh `#E40014` | APPLIED di `globals.css` |
 
 **Aturan Migrasi Warna:**
 1. `#0068C2` tidak boleh lagi menjadi primary kedua
@@ -1425,4 +1425,4 @@ Gunakan checklist ini sebelum menyelesaikan task UI apapun:
 
 ---
 
-> **Catatan Implementasi**: Seluruh perubahan dalam dokumen ini yang berstatus `[PENDING MIGRATION]` belum diterapkan ke `globals.css` atau komponen. Ini adalah dokumentasi target, bukan pernyataan bahwa implementasi sudah diperbarui. Setiap migrasi memerlukan konfirmasi dan testing terpisah sebelum diterapkan.
+> **Catatan Implementasi**: Status `[PENDING MIGRATION]` pada tabel rencana adalah catatan historis dan tidak otomatis mencerminkan kondisi checkout terkini. Verifikasi nilai warna terhadap `frontend/src/app/globals.css`; checker `scripts/check-contrast.ts` membaca token `:root` dari file tersebut. Keputusan visual baru tetap perlu diperiksa pada UI sebelum migrasi nilai token.

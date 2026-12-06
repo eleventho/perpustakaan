@@ -1,27 +1,58 @@
-/**
- * scripts/check-contrast.ts
- *
- * Menghitung rasio kontras WCAG 2.1 untuk pasangan token warna di mode terang dan gelap.
- * Ambang batas:
- * - Teks normal / semantik: minimal 4.5:1 (WCAG AA)
- * - Komponen UI / batas input / fokus ring: minimal 3.0:1 (WCAG AA Non-text)
- */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
+/**
+ * Menguji pasangan warna dari token :root di globals.css, agar checker selalu
+ * memeriksa palet yang benar-benar menjadi sumber warna aplikasi.
+ */
 interface ColorPair {
   name: string;
-  theme: "light" | "dark";
-  color1: string; // hex
-  color2: string; // hex
+  color1: string;
+  color2: string;
   minRatio: number;
   category: "text" | "ui";
 }
 
+function readColorTokens(): Record<string, string> {
+  const candidates = [
+    resolve(process.cwd(), "src/app/globals.css"),
+    resolve(process.cwd(), "frontend/src/app/globals.css"),
+  ];
+  const cssPath = candidates.find((path) => {
+    try {
+      readFileSync(path, "utf8");
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  if (!cssPath) {
+    throw new Error("Tidak dapat menemukan frontend/src/app/globals.css.");
+  }
+
+  const css = readFileSync(cssPath, "utf8");
+  const rootBlock = css.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1];
+  if (!rootBlock) {
+    throw new Error(`Blok :root tidak ditemukan di ${cssPath}.`);
+  }
+
+  const tokens: Record<string, string> = {};
+  for (const match of rootBlock.matchAll(/--([\w-]+)\s*:\s*(#[\da-fA-F]{6})\s*;/g)) {
+    tokens[match[1]] = match[2].toUpperCase();
+  }
+  return tokens;
+}
+
+function getToken(tokens: Record<string, string>, name: string): string {
+  const value = tokens[name];
+  if (!value) throw new Error(`Token --${name} tidak ditemukan atau bukan hex 6 digit.`);
+  return value;
+}
+
 function hexToRgb(hex: string): [number, number, number] {
   const cleanHex = hex.replace("#", "").trim();
-  const r = parseInt(cleanHex.substring(0, 2), 16);
-  const g = parseInt(cleanHex.substring(2, 4), 16);
-  const b = parseInt(cleanHex.substring(4, 6), 16);
-  return [r, g, b];
+  return [0, 2, 4].map((offset) => parseInt(cleanHex.substring(offset, offset + 2), 16)) as [number, number, number];
 }
 
 function getLuminance(rgb: [number, number, number]): number {
@@ -42,218 +73,64 @@ function getContrastRatio(hex1: string, hex2: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-// Token warna resmi dari PROMPT INDUK
-const COLOR_PAIRS: ColorPair[] = [
-  // --- MODE TERANG ---
-  {
-    name: "Foreground pada Background",
-    theme: "light",
-    color1: "#1A1F27",
-    color2: "#F7F8FA",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Card Foreground pada Card",
-    theme: "light",
-    color1: "#1A1F27",
-    color2: "#FFFFFF",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Muted Foreground pada Muted Background",
-    theme: "light",
-    color1: "#596273",
-    color2: "#EEF1F5",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Primary Foreground pada Primary",
-    theme: "light",
-    color1: "#FFFFFF",
-    color2: "#0072C6",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Primary Soft Foreground pada Primary Soft",
-    theme: "light",
-    color1: "#004B85",
-    color2: "#EAF4FC",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Accent Lime Foreground pada Accent Lime",
-    theme: "light",
-    color1: "#1A1F27",
-    color2: "#B7D731",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Success FG pada Success BG",
-    theme: "light",
-    color1: "#1B6B3A",
-    color2: "#E6F4EA",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Warning FG pada Warning BG",
-    theme: "light",
-    color1: "#8A4B00",
-    color2: "#FFF1DB",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Danger FG pada Danger BG",
-    theme: "light",
-    color1: "#B3141B",
-    color2: "#FDEBEC",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Destructive FG pada Destructive",
-    theme: "light",
-    color1: "#FFFFFF",
-    color2: "#C8161D",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Input Border pada Card/Background",
-    theme: "light",
-    color1: "#858E9F", // Penyesuaian halus dari #8A93A3 agar mencapai >= 3.0:1 baik di atas #FFFFFF (3.30:1) maupun #F7F8FA (3.10:1)
-    color2: "#F7F8FA",
-    minRatio: 3.0,
-    category: "ui",
-  },
-  {
-    name: "Focus Ring pada Background",
-    theme: "light",
-    color1: "#0072C6",
-    color2: "#F7F8FA",
-    minRatio: 3.0,
-    category: "ui",
-  },
+function getColorPairs(tokens: Record<string, string>): ColorPair[] {
+  const tokenPair = (
+    name: string,
+    foreground: string,
+    background: string,
+    minRatio = 4.5,
+    category: ColorPair["category"] = "text"
+  ): ColorPair => ({
+    name,
+    color1: getToken(tokens, foreground),
+    color2: getToken(tokens, background),
+    minRatio,
+    category,
+  });
 
-  // --- MODE GELAP ---
-  {
-    name: "Foreground pada Background (Dark)",
-    theme: "dark",
-    color1: "#E8ECF2",
-    color2: "#0F141B",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Card Foreground pada Card (Dark)",
-    theme: "dark",
-    color1: "#E8ECF2",
-    color2: "#171E27",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Muted Foreground pada Card (Dark)",
-    theme: "dark",
-    color1: "#9AA4B5",
-    color2: "#171E27",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Primary Foreground pada Primary (Dark)",
-    theme: "dark",
-    color1: "#0F141B",
-    color2: "#5AB0F0",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Primary Soft Foreground pada Primary Soft (Dark)",
-    theme: "dark",
-    color1: "#BFE0FA",
-    color2: "#12304A",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Success FG pada Success BG (Dark)",
-    theme: "dark",
-    color1: "#6FD08C",
-    color2: "#12301D",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Warning FG pada Warning BG (Dark)",
-    theme: "dark",
-    color1: "#F2B35A",
-    color2: "#3A2A0E",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Danger FG pada Danger BG (Dark)",
-    theme: "dark",
-    color1: "#FF8A8F",
-    color2: "#3A1316",
-    minRatio: 4.5,
-    category: "text",
-  },
-  {
-    name: "Input Border pada Background (Dark)",
-    theme: "dark",
-    color1: "#6B7686",
-    color2: "#0F141B",
-    minRatio: 3.0,
-    category: "ui",
-  },
-  {
-    name: "Focus Ring pada Background (Dark)",
-    theme: "dark",
-    color1: "#5AB0F0",
-    color2: "#0F141B",
-    minRatio: 3.0,
-    category: "ui",
-  },
-];
+  return [
+    tokenPair("Foreground pada Background", "foreground", "background"),
+    tokenPair("Card Foreground pada Card", "card-foreground", "card"),
+    tokenPair("Muted Foreground pada Muted", "muted-foreground", "muted"),
+    tokenPair("Primary Foreground pada Primary", "primary-foreground", "primary"),
+    tokenPair("Primary Soft Foreground pada Primary Soft", "primary-soft-foreground", "primary-soft"),
+    tokenPair("Success Foreground pada Success Background", "success-fg", "success-bg"),
+    tokenPair("Warning Foreground pada Warning Background", "warning-fg", "warning-bg"),
+    tokenPair("Danger Foreground pada Danger Background", "danger-fg", "danger-bg"),
+    tokenPair("Destructive Foreground pada Destructive", "destructive-foreground", "destructive"),
+    tokenPair("Input Border pada Background", "input", "background", 3.0, "ui"),
+    tokenPair("Border pada Background", "border", "background", 3.0, "ui"),
+    tokenPair("Focus Ring pada Background", "ring", "background", 3.0, "ui"),
+  ];
+}
 
 function main() {
+  const colorPairs = getColorPairs(readColorTokens());
   console.log("=================================================");
-  console.log("   UJI KONTRAS WARNA TOKEN WCAG 2.1 (AA)");
-  console.log("   Perpustakaan Digital SMK TI Bazma");
+  console.log("   UJI KONTRAS TOKEN AKTUAL WCAG 2.1 (AA)");
+  console.log("   Sumber: frontend/src/app/globals.css (:root)");
   console.log("=================================================\n");
 
   let failures = 0;
 
-  for (const pair of COLOR_PAIRS) {
+  for (const pair of colorPairs) {
     const ratio = getContrastRatio(pair.color1, pair.color2);
     const passed = ratio >= pair.minRatio;
-
     const formattedRatio = ratio.toFixed(2) + ":1";
     const status = passed ? "[LULUS]" : "[GAGAL]";
 
     console.log(
-      `${status} [${pair.theme.toUpperCase()}] ${pair.name}\n` +
+      `${status} [${pair.category.toUpperCase()}] ${pair.name}\n` +
         `        Warna: ${pair.color1} vs ${pair.color2}\n` +
         `        Hasil: ${formattedRatio} (Ambang batas min: ${pair.minRatio}:1)\n`
     );
 
-    if (!passed) {
-      failures++;
-    }
+    if (!passed) failures++;
   }
 
   console.log("-------------------------------------------------");
   if (failures === 0) {
-    console.log("SEMUA TOKEN WARNA LULUS UJI KONTRAS WCAG 2.1 AA!");
+    console.log("SEMUA PASANGAN TOKEN YANG DIPERIKSA LULUS WCAG 2.1 AA!");
     console.log("-------------------------------------------------");
     process.exit(0);
   } else {

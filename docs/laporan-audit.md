@@ -1,8 +1,8 @@
 # Laporan Audit Teknis BILIK
 
-Tanggal audit: 5 Desember 2026  
+Tanggal audit: 6 Desember 2026
 Jenis audit: statis, read-only; tidak ada perubahan source, migrasi, atau penghapusan.  
-Cakupan utama: frontend/src, frontend/prisma, docs, skrip, kontrak API, dan konfigurasi frontend.
+Cakupan utama: frontend/src, frontend/prisma, docs, skrip, kontrak API, konfigurasi frontend, serta pemeriksaan advisori dependensi dan praktik keamanan repository.
 
 ## A. Ringkasan Eksekutif
 
@@ -17,8 +17,13 @@ Kesiapan belum merata. Temuan utama:
 5. **High - katalog memuat seluruh katalog serta relasi untuk menghitung agregat di Node.** Pagination di hasil tidak mencegah full-catalog fetch pada cache miss.
 6. **High - indeks schema tidak mencakup sejumlah pola query transaksi utama.** Reservasi dan denda tidak memiliki indeks eksplisit; indeks pinjaman tidak mencakup pencarian pemilik-status.
 7. **Medium - checker kontras memakai palet lain, bukan token CSS aktual.** Hasil lulus tidak memverifikasi warna yang dipakai UI.
+8. **High - npm audit --omit=dev tetap menemukan 4 advisori High pada lockfile.** Perlu tinjau jalur pemakaian toolchain dan upgrade terencana.
+9. **High - sesi lain tetap aktif setelah kata sandi diganti.** Route mengubah hash tetapi tidak mencabut token sesi yang sudah diterbitkan.
+10. **Medium - token sesi mentah disimpan di database.** Kebocoran database dapat langsung mengungkap bearer token yang masih berlaku.
+11. **Medium - endpoint broadcast tidak memeriksa respons HTTP Supabase.** Kegagalan 4xx/5xx tidak masuk fallback/error log yang dapat diamati.
+12. **Medium - header keamanan HTTP tidak dikonfigurasi dalam Next.js.** CSP dan kebijakan framing/transport tidak tampak pada konfigurasi yang diperiksa.
 
-Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi query plan produksi. Database runtime, environment secrets, beban concurrency, serta tampilan browser tidak diuji.
+Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi query plan produksi. Database runtime, environment secrets, beban concurrency, pengaturan Supabase/Cloudflare/GitHub, serta tampilan browser tidak diuji.
 
 ## B. Cakupan Audit
 
@@ -29,6 +34,10 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - Seluruh Prisma schema dan file SQL setup di frontend/prisma.
 - Jalur autentikasi/sesi, pinjam, antre, pengembalian, event realtime, profil, katalog, serta sejumlah operasi admin.
 - Pencarian statis guard, transaksi, query, istilah/status lama, warna, elemen gambar, dan pola API/React.
+- Seluruh 39 route API untuk guard/pola validasi; audit rinci pada alur auth, transaksi, relasi kepemilikan, dan realtime.
+- Package lock melalui `npm audit --omit=dev` dan jejak dependensi yang dilaporkan.
+- Konfigurasi header Next.js, contoh environment, ignore rules, dan keberadaan workflow/repository controls yang terlacak.
+- Panduan Cloudflare security audit, Google Open Source security, WAF, Turnstile, dan ALTCHA sebagai acuan rekomendasi, bukan bukti konfigurasi production.
 - Perintah typecheck, lint, test, dan check:contrast.
 
 ### Belum dapat dipastikan
@@ -37,6 +46,7 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - Statistik row, indeks manual, constraint remote, RLS, migrasi remote, dan data produksi tidak diperiksa.
 - File .env, kredensial, konfigurasi deployment, dan respons layanan tidak dibaca.
 - Browser/device/axe e2e, load test, fuzzing, dan penetration test tidak dijalankan.
+- Konfigurasi Cloudflare zone/WAF/rate limit, kunci dan authorization Supabase, setting Realtime channel, GitHub branch protection, Dependabot, secret scanning, dan konfigurasi deployment memerlukan akses platform yang tidak tersedia. Tidak adanya file workflow di checkout tidak membuktikan kontrol remote tidak diaktifkan.
 - Working tree sudah berisi modifikasi UI/dokumen serta aset yang berubah sebelum audit. Keadaan itu dipertahankan; laporan ini file baru untuk tugas audit.
 
 ## C. Daftar Temuan Audit
@@ -201,6 +211,86 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - **Rekomendasi:** pisahkan metrik db_work_ms dan db_wall_ms, serta hitung auth dari timestamp yang tepat atau hilangkan argumen.
 - **Kompleksitas:** S.
 
+### A-17 - Ganti kata sandi tidak mencabut sesi lain
+
+- **Kategori / prioritas:** Security, session management / High
+- **Lokasi:** frontend/src/app/api/v1/auth/ganti-password/route.ts:48-77; frontend/src/server/auth.ts:8-30,52-56; frontend/prisma/schema.prisma model Sesi
+- **Bukti:** route memperbarui `password_hash` dan audit log dalam transaksi. Tidak ada penghapusan sesi lain, rotasi token, atau versi sesi; cookie/session lama tetap valid hingga kedaluwarsa tujuh hari. `hapusSesiAktif` hanya menghapus token yang sedang dipakai saat logout.
+- **Akar penyebab:** sesi tidak terikat pada versi kredensial dan alur perubahan password hanya mengubah hash.
+- **Dampak:** setelah password diganti karena akun dicurigai diambil alih, sesi yang sudah dicuri tetap dapat dipakai.
+- **Rekomendasi:** cabut seluruh sesi pengguna setelah perubahan password atau tambahkan `session_version`/mekanisme rotasi yang diperiksa setiap request. Putuskan secara eksplisit apakah sesi saat ini ikut dicabut dan minta login kembali.
+- **Kompleksitas:** S-M.
+
+### A-18 - Token bearer sesi disimpan mentah
+
+- **Kategori / prioritas:** Security, credential storage / Medium
+- **Lokasi:** frontend/src/server/auth.ts:8-18,33-45; frontend/prisma/schema.prisma model Sesi
+- **Bukti:** token acak 32 byte ditaruh langsung pada cookie dan kolom `Sesi.token`; lookup membandingkan token cookie dengan nilai database.
+- **Akar penyebab:** token tidak di-hash sebelum disimpan.
+- **Dampak:** dump database atau akses baca yang tidak semestinya dapat dipakai untuk mengambil alih sesi aktif tanpa memecahkan password.
+- **Rekomendasi:** simpan hash kriptografis token dan lookup berdasarkan hash; raw token hanya diberikan sekali pada cookie. Pertimbangkan rotasi/revokasi dan expiry cleanup.
+- **Kompleksitas:** M.
+
+### A-19 - Advisori dependency lockfile berprioritas High
+
+- **Kategori / prioritas:** Supply chain / High
+- **Lokasi:** frontend/package.json dan frontend/package-lock.json; `npm audit --omit=dev` tanggal 6 Desember 2026
+- **Bukti:** `npm audit --omit=dev` melaporkan 4 advisori High, 0 Critical: `prisma` 6.19.3 dan rantai `@prisma/config` 6.19.3, `deepmerge-ts` 7.1.5, serta `effect` 3.21.0. `prisma` berada di devDependencies, sehingga hasil ini terutama menandai toolchain/build dependency, bukan bukti paket rentan dipanggil oleh request produksi. Audit npm mengusulkan jalur perbaikan Prisma 7.10.1, yang merupakan major upgrade dari Prisma 6 dan tidak boleh dilakukan tanpa meninjau compatibility.
+- **Akar penyebab:** lockfile memuat versi yang masuk rentang advisori; Prisma CLI/config tetap ikut dianalisis walau diminta mengabaikan dependency development.
+- **Dampak:** permukaan risiko supply-chain dan konfigurasi/build meningkat; audit ini belum membuktikan jalur rentan dapat dicapai oleh request runtime aplikasi.
+- **Rekomendasi:** cocokkan tiap GHSA dengan paket dan fungsi terdampak, uji upgrade Prisma pada branch/staging, perbarui lockfile, lalu jalankan typecheck, test, build dan audit ulang. Jangan menganggap hasil audit sebagai bukti eksploitasi runtime.
+- **Kompleksitas:** M-L.
+
+### A-20 - Broadcast Supabase mengabaikan status kegagalan HTTP
+
+- **Kategori / prioritas:** Reliability, realtime / Medium
+- **Lokasi:** frontend/src/server/realtime.ts:43-90,103-108
+- **Bukti:** `fetch` ke Broadcast API ditunggu, tetapi hasil `Response` tidak diperiksa. Hanya exception jaringan yang ditangkap. HTTP 401/403/429/5xx tidak memicu log atau metrik; pemanggil juga menjalankan broadcast fire-and-forget.
+- **Akar penyebab:** pengiriman dianggap berhasil selama fetch tidak melempar exception.
+- **Dampak:** lintas-instance invalidation dapat diam-diam hilang, sedangkan operator melihat tidak ada sinyal kegagalan.
+- **Rekomendasi:** periksa `response.ok`, catat status dan request correlation ID tanpa secret/PII, ukur kegagalan, dan pastikan polling/SSE fallback benar-benar aktif jika Broadcast tidak tersedia.
+- **Kompleksitas:** S.
+
+### A-21 - Header keamanan HTTP tidak tampak pada konfigurasi frontend
+
+- **Kategori / prioritas:** Security, defense in depth / Medium
+- **Lokasi:** frontend/next.config.ts:1-31
+- **Bukti:** konfigurasi menetapkan strict mode dan remote image hosts, tetapi tidak menetapkan CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, atau `frame-ancestors`/frame protection. Tidak ditemukan konfigurasi headers lain pada file frontend yang diperiksa.
+- **Akar penyebab:** hardening header belum didefinisikan di konfigurasi aplikasi yang terlacak.
+- **Dampak:** browser memiliki lapisan mitigasi lebih sedikit untuk XSS, clickjacking, MIME sniffing, dan kebocoran referrer. Proxy/CDN dapat menambahkan header di luar repo; itu belum diverifikasi.
+- **Rekomendasi:** inventaris header yang sudah dipasang di edge dahulu; tetapkan kebijakan kompatibel melalui Next.js atau platform, mulai CSP dalam Report-Only dan uji font, gambar, Supabase, analytics, serta koneksi API sebelum enforcement.
+- **Kompleksitas:** M.
+
+### A-22 - Kanal Realtime Supabase memerlukan verifikasi authorization project
+
+- **Kategori / prioritas:** Security, realtime confidentiality / Needs validation
+- **Lokasi:** frontend/src/server/realtime.ts:48-75; frontend/src/lib/use-realtime-sync.ts:76-95; frontend/prisma/supabase-setup.sql:1-70
+- **Bukti:** browser subscribe ke nama kanal `bilik:signals:admin`, `bilik:signals:warga:<id>`, dan `bilik:signals:public` dengan publishable key dan tidak mengirim custom Supabase Auth JWT. Server broadcast memakai service role. Payload sinyal tidak mengandung data baris/PII; route SSE memeriksa sesi. File SQL mengaktifkan RLS pada tabel private tetapi RLS tabel tidak dengan sendirinya membuktikan authorization Broadcast channel.
+- **Akar penyebab:** aplikasi memakai cookie auth sendiri, sementara authorization channel dikelola terpisah oleh Supabase Realtime.
+- **Dampak:** jika channel berjalan sebagai public dan dapat ditebak, pihak tanpa sesi aplikasi mungkin dapat mendengar metadata waktu/jenis event warga/admin, tetapi data transaksi tetap diminta melalui API yang terautentikasi. Eksposur aktual bergantung konfigurasi project.
+- **Rekomendasi:** verifikasi private-channel authorization di Supabase, uji subscribe anonim ke kanal warga/admin, dan jangan menganggap RLS tabel melindungi Broadcast. Jika memakai private channel, rancang pemberian token/JWT yang tervalidasi atau gunakan SSE terautentikasi; pertahankan payload minim.
+- **Kompleksitas:** M.
+
+### A-23 - Ketiadaan migration ter-versioning membuat perubahan schema sulit ditinjau
+
+- **Kategori / prioritas:** Database governance / Medium
+- **Lokasi:** frontend/prisma/schema.prisma; frontend/package.json script db:up; frontend/prisma; infra/db/README.md
+- **Bukti:** script database memakai `prisma db push`; inventaris checkout tidak menunjukkan folder migrasi Prisma atau rangkaian migration SQL aktif, sementara dokumen infra menyebut dbmate. `db push` menyamakan schema tanpa menghasilkan catatan migrasi yang menjadi sumber audit/rollback.
+- **Akar penyebab:** ada dua workflow schema yang didokumentasikan tetapi tidak ada satu alur migrasi versioned yang jelas pada repo.
+- **Dampak:** perubahan schema production lebih sulit direview, direproduksi, dan dipulihkan; kemungkinan drift antara staging dan production meningkat.
+- **Rekomendasi:** tetapkan Prisma Migrate atau dbmate sebagai workflow tunggal; buat migration dari schema dan tinjau SQL sebelum deploy. Jangan menjalankan migrasi remote pada tahap audit ini.
+- **Kompleksitas:** M.
+
+### A-24 - Polling fallback realtime tidak pulih saat koneksi jatuh setelah tersambung
+
+- **Kategori / prioritas:** Reliability, realtime / Medium
+- **Lokasi:** frontend/src/lib/use-realtime-sync.ts:43-51,76-110,125-129
+- **Bukti:** satu boolean `isConnected` dipakai untuk Supabase Broadcast dan SSE. Callback Broadcast hanya mengaturnya menjadi true saat `SUBSCRIBED`; status unsubscribe/error tidak mengembalikannya ke false. Saat SSE error, ia hanya mengatur false bila tidak ada channel. Interval fallback hanya melakukan sync ketika boolean false.
+- **Akar penyebab:** kesehatan dua transport digabung dan callback disconnect tidak ditangani simetris.
+- **Dampak:** setelah koneksi berhasil lalu transport terputus atau event lintas-instance hilang, polling dapat tetap mati dan klien tidak mendapat invalidasi sampai tab aktif kembali atau transport tersambung ulang.
+- **Rekomendasi:** lacak status tiap transport terpisah; jadwalkan fallback bila tidak ada transport sehat, dan lakukan resync ketika status pulih. Pertahankan polling berjeda sebagai cadangan saat visible.
+- **Kompleksitas:** S-M.
+
 ## D. Analisis Performa
 
 ### Frontend
@@ -213,6 +303,8 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 ### Backend
 - Mutasi sensitif umumnya menggunakan Serializable dan validasi server; konflik tidak dicoba ulang (A-09).
 - Realtime HTTP broadcast best effort. server/realtime.ts memanggil fetch tanpa memeriksa response.ok dan emitter memanggilnya fire-and-forget; kegagalan non-2xx dapat tidak terlihat.
+- Pengembalian masih mengirim event tanpa pengguna_id (A-01), sementara kanal realtime warga bergantung pada identitas itu. Database write selesai tidak otomatis menjamin semua klien memperoleh invalidasi.
+- Polling fallback menggabungkan status dua transport dan dapat tetap mati setelah koneksi terputus (A-24).
 - Cache katalog 60 detik mengurangi frekuensi load, bukan biaya full-fetch saat cache miss.
 
 ### Database
@@ -220,6 +312,8 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - Katalog menghitung agregat dari relasi yang diambil ke Node.
 - Query plan, statistik tabel, dan remote indexes tidak diperiksa.
 - Prisma schema tidak membuktikan keadaan DB remote sama persis.
+- RLS di SQL setup menutup akses langsung tabel private yang disebutkan, tetapi SQL menambahkan beberapa tabel private ke publication juga. Aplikasi saat ini menggunakan sinyal Broadcast minim dan SSE terautentikasi; konfigurasi authorization channel Supabase tetap harus diperiksa di project.
+- Tidak ditemukan migration ter-versioning aktif pada checkout; penggunaan `db push` dan penyebutan dbmate perlu disatukan (A-23).
 
 ### Strategi fetching
 1. Dashboard memakai summary ringkas; tab lain mengambil data masing-masing saat aktif.
@@ -244,6 +338,7 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - Profil dapat menampilkan state kosong pada error fetch (A-14); total antrean statis (A-15).
 - Belum dilakukan pemeriksaan axe/browser semua halaman, keyboard navigation, tap target, dan focus restoration.
 - Audit ini tidak menyimpulkan semua halaman konsisten hanya dari token global; pemeriksaan visual lintas breakpoint perlu dilengkapi pada browser.
+- Tidak ada pengukuran visual menyeluruh, axe, atau Web Vitals dalam audit ini. Temuan yang terverifikasi berfokus pada checker kontras yang tidak membaca token aktual serta UX profil/error dan pagination di atas; inkonsistensi visual per halaman perlu verifikasi browser.
 
 ## G. Audit Arsitektur dan Kualitas Kode
 
@@ -251,8 +346,17 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 - Suite test mengikuti domain lama, bukan API aktif (A-03/A-04).
 - Profil dan katalog menggabungkan transformasi data dengan kebutuhan beberapa tampilan; read model terpisah akan lebih mudah dites.
 - Error server dicatat via console pada banyak route; tidak ditemukan bukti kredensial sengaja dikirim ke log. Konfigurasi log provider belum diperiksa.
-- Audit kerentanan dependensi tidak dilakukan; versi manifest dibaca tanpa klaim aman/terbaru.
+- `npm audit --omit=dev` tetap melaporkan advisori High pada lockfile Prisma toolchain (A-19); keberhasilan eksploitasi dari jalur runtime aplikasi belum dianalisis.
 - Inventory Prisma berisi schema, seed, katalog data, dan SQL setup; migrasi remote tidak diketahui.
+
+### Keamanan dan reliability
+- Guard admin memeriksa peran dari pengguna di database pada setiap lookup sesi. Banyak endpoint warga mengikat query ke ID pengguna sesi; tidak ditemukan bukti IDOR yang terkonfirmasi dalam sampling route sensitif, tetapi seluruh kombinasi peran dan objek belum diuji dinamis.
+- Cookie sesi memakai `httpOnly`, `sameSite: lax`, `secure` saat production, dan masa berlaku tujuh hari. Risiko yang terbukti adalah token tersimpan mentah dan sesi lain tidak dicabut setelah ganti password (A-17/A-18).
+- Login memakai respons kredensial generik dan bcrypt cost 10, tetapi tidak ada rate limit aplikasi atau CAPTCHA. Timing enumeration untuk akun yang ada/tidak ada belum diukur.
+- Tidak ada header hardening di konfigurasi repo (A-21); edge/CDN mungkin memasangnya tetapi tidak dapat diverifikasi.
+- **CAPTCHA:** prioritas pertama adalah rate limiting terdistribusi per IP dan identifier akun, monitoring, serta backoff. CAPTCHA/turnstile sebaiknya menjadi step-up setelah perilaku mencurigakan, bukan pengganti rate limit atau autentikasi. Turnstile wajib diverifikasi server-side melalui Siteverify; token berlaku 300 detik dan single-use dengan catatan deteksi replay bersifat eventually consistent. [ALTCHA](https://github.com/altcha-org/altcha) layak dievaluasi bila self-hosting dan kontrol data lebih penting; klaim privasi/aksesibilitas pada repository perlu dinilai terhadap implementasi yang dipilih, dan validasi PoW, expiry, replay, serta ketahanan bypass tetap harus diuji di server. Demo Workers bukan integrasi Next.js siap pakai.
+- Kumpulan aturan di GitHub topic Cloudflare WAF adalah referensi komunitas, bukan baseline production. Mulai dengan managed rules dan rate limits yang diuji di mode logging/telemetry; pastikan origin tidak dapat dilewati bila Cloudflare dipakai.
+- Checkout tidak mencakup `.github` workflow/security policy. Status proteksi branch, review wajib, Dependabot/security alerts, secret scanning, dan disclosure policy remote tidak dapat disimpulkan dari source.
 
 ## H. Rekomendasi Perbaikan Bertahap
 
@@ -263,10 +367,13 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 4. Uji concurrency pengajuan vs antre, pengembalian vs cancel/expiry, dan FIFO promotion.
 
 ### 2. Keamanan dan reliability
-1. Pilih field minimum pada lookup sesi. (A-12)
-2. Terapkan rate limiting login terdistribusi. (A-13)
-3. Pantau response broadcast non-2xx dan tetap pertahankan fallback.
-4. Tambahkan error state/retry profil. (A-14)
+1. Cabut sesi lama setelah perubahan password dan simpan hash token sesi, bukan bearer token mentah. (A-17/A-18)
+2. Cocokkan advisori dependency tree, rencanakan upgrade Prisma yang kompatibel, lalu scan ulang. (A-19)
+3. Terapkan rate limiting terdistribusi untuk login sebelum menambahkan CAPTCHA; gunakan Turnstile atau ALTCHA sebagai step-up setelah validasi server dan uji abuse. (A-13)
+4. Periksa `response.ok` pada broadcast, ukur kegagalan, dan perbaiki polling fallback tiap transport. (A-20/A-24)
+5. Verifikasi authorization kanal Supabase serta header/security controls edge. (A-21/A-22)
+6. Pilih field minimum pada lookup sesi. (A-12)
+7. Tambahkan error state/retry profil. (A-14)
 
 ### 3. Backend dan algoritma
 1. Pisahkan summary profil dari tab riwayat dan paginasi. (A-05)
@@ -292,20 +399,28 @@ Audit statis ini tidak membuktikan data produksi rusak dan tidak mengevaluasi qu
 2. Rencanakan migrasi istilah lama pada tipe, UI, OpenAPI, preference secara kompatibel. (A-11)
 3. Alihkan tes ke endpoint aktif sebelum penghapusan kode legacy. (A-04)
 4. Bersihkan tiga warning ESLint unused import.
+5. Tetapkan satu workflow migration versioned dan periksa SQL deployment sebelum perubahan schema. (A-23)
 
 ## I. Kesimpulan
 
-BILIK memiliki fondasi teknis yang menjanjikan, tetapi belum cukup bukti untuk menyebutnya optimal atau siap skala. Prioritas tertinggi adalah memperbaiki invalidasi realtime pemilik sesudah pengembalian, membuktikan ulang eligibility lewat integration test endpoint aktif, memisahkan data profil, mengurangi query antrean per row, dan mengukur biaya query katalog/indeks melalui staging. Sesudah itu, selaraskan kode legacy dan terminology, serta bangun accessibility checks terhadap UI nyata.
+BILIK memiliki fondasi teknis yang menjanjikan, tetapi belum cukup bukti untuk menyebutnya optimal atau siap skala. Prioritas tertinggi adalah menutup sesi lama dan mengamankan token sesi, menangani advisori dependency, memperbaiki invalidasi realtime pemilik sesudah pengembalian, membuktikan eligibility lewat integration test endpoint aktif, memisahkan data profil, mengurangi query antrean per row, serta mengukur biaya query katalog/indeks melalui staging. Untuk login, pasang rate limiting dahulu lalu pertimbangkan challenge adaptif. Sebelum rilis, verifikasi konfigurasi Realtime, header, WAF, dan kontrol GitHub yang hanya terlihat dari platform.
 
 Audit ini tidak menemukan bukti bahwa data produksi sudah rusak atau bahwa seluruh transaksi bersamaan menghasilkan duplikasi. Keduanya memerlukan tes/runtime evidence.
+
+### Metodologi dan referensi keamanan
+
+Audit mengikuti pola source-first: petakan permukaan, tautkan temuan ke bukti implementasi, pisahkan temuan terkonfirmasi dari yang butuh verifikasi platform, dan jangan mengklaim cakupan runtime yang tidak diuji. Ini adaptasi satu auditor; bukan eksekusi lengkap workflow multi-agent Cloudflare. [Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill) mensyaratkan coverage ledger, validasi kandidat terpisah, dan status temuan terstruktur untuk workflow penuh.
+
+Kontrol operasional repository yang disarankan meliputi branch protection, PR review, Dependabot, dan security policy menurut [Google Open Source Security Recommendations](https://opensource.google/documentation/reference/github/security). Untuk mitigasi login, lihat [Cloudflare rate limiting](https://developers.cloudflare.com/waf/rate-limiting-rules/) dan [Turnstile server-side validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/). Daftar [Cloudflare WAF rules di GitHub Topics](https://github.com/topics/cloudflare-waf-rules) dan [Turnstile demo Workers](https://github.com/cloudflare/turnstile-demo-workers) diperlakukan hanya sebagai contoh/penemuan, bukan aturan siap produksi.
 
 ## Lampiran: verifikasi lokal
 
 | Perintah | Hasil |
 |---|---|
-| npm run typecheck | Lulus, tsc --noEmit tanpa error |
+| npm run typecheck | Lulus pada 6 Desember 2026, tsc --noEmit tanpa error |
 | npm run lint | 0 error, 3 warning unused imports: AlertTriangle pada halaman sirkulasi admin, cn pada admin topbar, Settings pada user nav |
 | npm run test | 2 file, 9 test lulus; ada warning konfigurasi Vite configLoader native |
 | npm run check:contrast | Lulus untuk pasangan warna hardcoded; bukan token CSS aktual (A-10) |
+| npm audit --omit=dev | 4 High, 0 Critical; advisori pada prisma dan dependency turunannya (A-19). Perintah exit 1 karena advisori. |
 | EXPLAIN ANALYZE | Tidak dilakukan; tidak ada database staging read-only yang dikonfirmasi |
 
