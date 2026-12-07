@@ -502,7 +502,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               {/* KOLOM KIRI: SAMPUL BUKU & THUMBNAILS DI BAWAHNYA */}
               <div className="min-w-0 space-y-4 lg:col-span-5 xl:col-span-4">
                 <div className="relative mx-auto w-full max-w-none overflow-hidden bg-muted/20 lg:max-w-[280px] lg:rounded-xl lg:border lg:border-border/80 lg:shadow-md xl:max-w-[310px]">
-                  <Link href="/" aria-label="Kembali ke beranda" className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full border border-border/80 bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <Link href="/" aria-label="Kembali ke beranda" className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full border border-border/80 bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:hidden">
                     <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                   </Link>
                   <BookCover
