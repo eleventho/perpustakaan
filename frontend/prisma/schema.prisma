@@ -84,6 +84,7 @@ model Pengguna {
   nomor_induk             String       @unique
   nama_lengkap            String
   email                   String?      @unique
+  foto_url                String?
   kelas_atau_jabatan      String
   password_hash           String
   wajib_ganti_password    Boolean      @default(false)

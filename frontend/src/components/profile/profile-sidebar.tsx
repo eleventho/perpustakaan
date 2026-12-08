@@ -113,6 +113,16 @@ export function ProfileSidebar({
             </button>
           );
         })}
+        {onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors shrink-0 bg-card text-destructive border border-destructive/30 hover:bg-danger-bg"
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span>Keluar Sesi</span>
+          </button>
+        )}
       </nav>
 
       {/* Desktop Vertical Sidebar */}

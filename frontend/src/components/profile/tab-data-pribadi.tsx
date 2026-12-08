@@ -4,11 +4,11 @@ import * as React from "react";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
   Upload,
   Trash2,
-  CheckCircle2,
   Crop,
   X,
   ZoomIn,
@@ -31,14 +31,21 @@ export function TabDataPribadi({
   onUpdateAvatar,
 }: TabDataPribadiProps) {
   const { user, refreshSession } = useAuth();
+  const { toast } = useToast();
   const [activeSubTab, setActiveSubTab] = React.useState<"pribadi" | "kontak">("pribadi");
 
   // State Avatar Foto Profil
   const [currentFoto, setCurrentFoto] = React.useState<string | null>(
     initialFotoUrl || "/images/defaults/avatar.webp"
   );
+  const [prevInitialFoto, setPrevInitialFoto] = React.useState(initialFotoUrl);
+  if (initialFotoUrl !== prevInitialFoto) {
+    setPrevInitialFoto(initialFotoUrl);
+    setCurrentFoto(initialFotoUrl || "/images/defaults/avatar.webp");
+  }
   const [tempImageSrc, setTempImageSrc] = React.useState<string | null>(null);
   const [zoomLevel, setZoomLevel] = React.useState(100);
+  const [isSavingFoto, setIsSavingFoto] = React.useState(false);
 
   // Native Dialog Ref & File Input Ref
   const cropDialogRef = React.useRef<HTMLDialogElement | null>(null);
@@ -55,28 +62,12 @@ export function TabDataPribadi({
   const [telepon, setTelepon] = React.useState("");
   const [alamat, setAlamat] = React.useState("");
 
-  // Toast feedback state with proper cleanup
-  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
-  const toastTimerRef = React.useRef<NodeJS.Timeout | null>(null);
-
-  const showToast = React.useCallback((msg: string) => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-    }
-    setToastMessage(msg);
-    toastTimerRef.current = setTimeout(() => {
-      setToastMessage(null);
-      toastTimerRef.current = null;
-    }, 3500);
-  }, []);
-
-  React.useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) {
-        clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
+  const showToast = React.useCallback(
+    (msg: string, variant: "success" | "error" | "info" = "success") => {
+      toast({ message: msg, variant });
+    },
+    [toast]
+  );
 
   // Handler Pilih File Foto
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,13 +77,13 @@ export function TabDataPribadi({
     // Validasi format
     const validFormats = ["image/jpeg", "image/png", "image/webp"];
     if (!validFormats.includes(file.type)) {
-      alert("Format berkas harus JPG, PNG, atau WEBP.");
+      showToast("Format berkas harus JPG, PNG, atau WEBP.", "error");
       return;
     }
 
     // Validasi ukuran (maks 2MB)
     if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran gambar maksimal adalah 2 MB.");
+      showToast("Ukuran gambar maksimal adalah 2 MB.", "error");
       return;
     }
 
@@ -108,15 +99,60 @@ export function TabDataPribadi({
     e.target.value = "";
   };
 
-  // Simpan hasil crop modal
-  const handleApplyCrop = () => {
-    if (tempImageSrc) {
-      setCurrentFoto(tempImageSrc);
-      onUpdateAvatar?.(tempImageSrc);
+  // Simpan hasil crop modal ke Supabase Storage & database
+  const handleApplyCrop = async () => {
+    if (!tempImageSrc || isSavingFoto) return;
+    setIsSavingFoto(true);
+    try {
+      const img = new window.Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Gagal memuat gambar."));
+        img.src = tempImageSrc;
+      });
+
+      const canvas = document.createElement("canvas");
+      const size = 400;
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas tidak tersedia.");
+
+      const scale = zoomLevel / 100;
+      const baseScale = Math.max(size / img.width, size / img.height);
+      const drawW = img.width * baseScale * scale;
+      const drawH = img.height * baseScale * scale;
+      ctx.drawImage(img, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/webp", 0.9)
+      );
+      if (!blob) throw new Error("Gagal memproses gambar.");
+
+      const formData = new FormData();
+      formData.append("file", new File([blob], "avatar.webp", { type: "image/webp" }));
+
+      const res = await fetch("/api/v1/profil/foto", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.foto_url) {
+        showToast(json?.detail || "Gagal menyimpan foto profil.", "error");
+        return;
+      }
+
+      setCurrentFoto(json.foto_url);
+      onUpdateAvatar?.(json.foto_url);
+      await refreshSession();
       cropDialogRef.current?.close();
       setTempImageSrc(null);
-      showToast("Foto profil berhasil diperbarui.");
+      showToast("Foto profil berhasil disimpan.");
       uploadButtonRef.current?.focus();
+    } catch {
+      showToast("Gagal menyimpan foto profil.", "error");
+    } finally {
+      setIsSavingFoto(false);
     }
   };
 
@@ -143,12 +179,24 @@ export function TabDataPribadi({
     }
   };
 
-  // Hapus foto profil
-  const handleRemoveFoto = () => {
-    const defaultAvatar = "/images/defaults/avatar.webp";
-    setCurrentFoto(defaultAvatar);
-    onUpdateAvatar?.(defaultAvatar);
-    showToast("Foto profil dikembalikan ke avatar bawaan.");
+  // Hapus foto profil dari Supabase Storage & database
+  const handleRemoveFoto = async () => {
+    if (isSavingFoto) return;
+    setIsSavingFoto(true);
+    try {
+      const res = await fetch("/api/v1/profil/foto", { method: "DELETE" });
+      if (!res.ok) {
+        showToast("Gagal menghapus foto profil.", "error");
+        return;
+      }
+      const defaultAvatar = "/images/defaults/avatar.webp";
+      setCurrentFoto(defaultAvatar);
+      onUpdateAvatar?.(defaultAvatar);
+      await refreshSession();
+      showToast("Foto profil dikembalikan ke avatar bawaan.");
+    } finally {
+      setIsSavingFoto(false);
+    }
   };
 
   // Simpan perubahan kontak ke database
@@ -170,18 +218,6 @@ export function TabDataPribadi({
 
   return (
     <div className="space-y-6">
-      {/* Toast Feedback (Accessible Live Region) */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl bg-heading px-4 py-3 text-card shadow-lg border border-border/20 text-xs sm:text-sm animate-in fade-in duration-200"
-        >
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
       {/* Header Halaman (Clean tanpa filler subtitle) */}
       <div>
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
@@ -258,12 +294,13 @@ export function TabDataPribadi({
                     className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5 rounded-lg px-3.5 min-h-[38px]"
                   >
                     <Upload className="h-3.5 w-3.5" />
-                    <span>Ganti Foto</span>
+                    <span>{isSavingFoto ? "Menyimpan..." : "Ganti Foto"}</span>
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={isSavingFoto}
                     onClick={handleRemoveFoto}
                     className="border-border text-muted-foreground hover:text-destructive hover:bg-danger-bg text-xs font-semibold gap-1.5 rounded-lg px-3.5 min-h-[38px]"
                   >

@@ -55,6 +55,7 @@ export async function GET() {
         nomor_induk: u.nomor_induk,
         nama_lengkap: u.nama_lengkap,
         email: u.email,
+        foto_url: (u as { foto_url?: string | null }).foto_url ?? null,
         kelas_atau_jabatan: u.kelas_atau_jabatan,
         peran: u.peran,
         is_admin_master: u.is_admin_master,

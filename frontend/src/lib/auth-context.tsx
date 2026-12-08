@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
 export interface AuthReservasiAktif {
   id: string;
@@ -90,7 +91,7 @@ function mapApiUser(raw: Record<string, unknown>): AuthUser {
     is_blocked: String(raw.status_blokir || "normal") !== "normal",
     wajib_ganti_password: Boolean(raw.wajib_ganti_password),
     denda_aktif: Number(raw.denda_aktif || 0),
-    foto_url: null,
+    foto_url: raw.foto_url ? String(raw.foto_url) : null,
     reservasi_aktif: (raw.reservasi_aktif as AuthReservasiAktif | null) ?? null,
     pinjaman_aktif: (raw.pinjaman_aktif as AuthPinjamanAktif | null) ?? null,
   };
@@ -143,6 +144,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, []);
+
+  // Sinkronisasi sesi warga secara realtime saat status pinjaman/reservasi/denda berubah
+  useRealtimeSync({
+    enabled: Boolean(user?.id),
+    konteks: "warga",
+    userId: user?.id ?? null,
+    topics: ["pinjaman", "reservasi", "denda", "pengguna", "notifikasi"],
+    onSync: () => {
+      void refreshSession();
+    },
+  });
 
   // Wajib ganti password awal ketika pertama kali login
   React.useEffect(() => {

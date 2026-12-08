@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth, type AuthUser } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/toast";
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import type { BookDetailItem, BookItem } from "@/types/library";
 
 interface LocalReview {
@@ -152,6 +153,16 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       })
       .catch(() => {});
   }, [fetchBookDetail, id]);
+
+  useRealtimeSync({
+    enabled: Boolean(user?.id),
+    konteks: "warga",
+    userId: user?.id ?? null,
+    topics: ["pinjaman", "reservasi", "eksemplar"],
+    onSync: () => {
+      void fetchBookDetail();
+    },
+  });
 
   if (isNotFound) {
     notFound();
