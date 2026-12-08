@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BookCover } from "@/components/media/book-cover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import {
   Clock,
   CheckCircle2,
@@ -22,6 +23,7 @@ interface TabAntreanBukuProps {
 }
 
 export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps) {
+  const { toast } = useToast();
   // Hanya tampilkan daftar buku yang sedang diantrekan oleh pengguna
   const [queues, setQueues] = React.useState<UserQueueItem[]>(() =>
     initialQueues.filter((q) => q.jenis === "antrean" && ["menunggu", "siap_diambil"].includes(q.status))
@@ -35,6 +37,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
   }
   const [copiedCode, setCopiedCode] = React.useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<UserQueueItem | null>(null);
+  const [isCancelling, setIsCancelling] = React.useState(false);
   const cancelDialogRef = React.useRef<HTMLDialogElement | null>(null);
 
   const handleCopyCode = (code: string) => {
@@ -54,15 +57,36 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
   };
 
   const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
-    const res = await fetch(`/api/v1/reservasi/${cancelTarget.id}/batal`, {
-      method: "POST",
-    });
-    if (res.ok) {
+    if (!cancelTarget || isCancelling) return;
+    setIsCancelling(true);
+    try {
+      const res = await fetch(`/api/v1/reservasi/${cancelTarget.id}/batal`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast({ message: data?.detail || "Gagal membatalkan antrean.", variant: "error" });
+        return;
+      }
+
       setQueues((prev) => prev.filter((q) => q.id !== cancelTarget.id));
-      await onRefresh?.();
+      closeCancelDialog();
+      toast({ message: "Antrean berhasil dibatalkan.", variant: "success" });
+      try {
+        await onRefresh?.();
+      } catch (error) {
+        console.error("Penyegaran antrean setelah pembatalan gagal:", error);
+        toast({
+          message: "Antrean berhasil dibatalkan, tetapi daftar belum diperbarui.",
+          variant: "warning",
+        });
+      }
+    } catch (error) {
+      console.error("Pembatalan antrean gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat membatalkan antrean.", variant: "error" });
+    } finally {
+      setIsCancelling(false);
     }
-    closeCancelDialog();
   };
 
   return (
@@ -218,6 +242,9 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
       <dialog
         ref={cancelDialogRef}
         onClose={closeCancelDialog}
+        onCancel={(event) => {
+          if (isCancelling) event.preventDefault();
+        }}
         aria-labelledby="cancel-queue-title"
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-sm w-[calc(100%-2rem)]"
       >
@@ -232,6 +259,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
             <button
               type="button"
               onClick={closeCancelDialog}
+              disabled={isCancelling}
               className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
               aria-label="Tutup dialog"
             >
@@ -244,7 +272,13 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
             <strong>{cancelTarget?.judul_buku}</strong>?
           </p>
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-            <Button type="button" variant="outline" size="sm" onClick={closeCancelDialog}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={closeCancelDialog}
+              disabled={isCancelling}
+            >
               Kembali
             </Button>
             <Button
@@ -252,6 +286,8 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
               variant="destructive"
               size="sm"
               onClick={handleConfirmCancel}
+              loading={isCancelling}
+              loadingText="Membatalkan..."
             >
               Ya, Batalkan
             </Button>

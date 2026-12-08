@@ -22,7 +22,7 @@ import {
   BarChart2,
   LogOut,
   ShieldCheck,
-  Settings,
+  LoaderCircle,
 } from "lucide-react";
 
 interface UserNavProps {
@@ -31,6 +31,19 @@ interface UserNavProps {
 
 export function UserNav({ user }: UserNavProps) {
   const { logout } = useAuth();
+  const [isLoggingOut, setIsLoggingOut] = React.useState(false);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } catch (error) {
+      console.error("Keluar dari akun gagal:", error);
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   return (
     <DropdownMenu>
@@ -132,11 +145,17 @@ export function UserNav({ user }: UserNavProps) {
 
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onClick={logout}
-          className="flex items-center gap-2 w-full text-destructive focus:text-destructive cursor-pointer"
+          onSelect={(event) => event.preventDefault()}
+          onClick={handleLogout}
+          disabled={isLoggingOut}
+          className="flex items-center gap-2 w-full text-destructive focus:text-destructive cursor-pointer disabled:cursor-wait"
         >
-          <LogOut className="h-4 w-4" />
-          <span>Keluar dari Akun</span>
+          {isLoggingOut ? (
+            <LoaderCircle aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
+          ) : (
+            <LogOut aria-hidden="true" className="h-4 w-4" />
+          )}
+          <span>{isLoggingOut ? "Keluar..." : "Keluar dari Akun"}</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
           target_peran: "warga",
           judul: "Pengajuan Peminjaman Berhasil",
           pesan: `Buku "${buku.judul}" (${eksemplarTersedia.kode_barcode}) disisihkan untuk Anda dengan kode ${kodeReservasi}. Ambil dalam ${batasJam} jam.`,
-          tautan: "/profil?tab=antrean",
+          tautan: "/profil?tab=peminjaman&subtab=pengajuan",
         },
       });
 

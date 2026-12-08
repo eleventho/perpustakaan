@@ -26,6 +26,7 @@ export default function GantiPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg(null);
     setSuccessMsg(null);
 
@@ -161,8 +162,13 @@ export default function GantiPasswordPage() {
             />
           </div>
 
-          <Button type="submit" disabled={isSubmitting} className="w-full h-11 font-semibold text-sm">
-            {isSubmitting ? "Menyimpan..." : "Simpan Kata Sandi Baru"}
+          <Button
+            type="submit"
+            loading={isSubmitting}
+            loadingText="Menyimpan..."
+            className="w-full h-11 font-semibold text-sm"
+          >
+            Simpan Kata Sandi Baru
           </Button>
         </form>
       </div>

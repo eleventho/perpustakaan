@@ -42,6 +42,9 @@ export default function ManajemenPenggunaPage() {
 
   const [resetTarget, setResetTarget] = React.useState<AdminUserRow | null>(null);
   const [resetPasswordVal, setResetPasswordVal] = React.useState("");
+  const [pendingBlockUserId, setPendingBlockUserId] = React.useState<string | null>(null);
+  const [isSubmittingReset, setIsSubmittingReset] = React.useState(false);
+  const [isSubmittingAdd, setIsSubmittingAdd] = React.useState(false);
 
   const loadUsers = React.useCallback(async () => {
     setIsLoading(true);
@@ -72,63 +75,89 @@ export default function ManajemenPenggunaPage() {
   }, []);
 
   const handleToggleBlock = async (u: AdminUserRow) => {
-    const res = await fetch(`/api/v1/admin/pengguna/${u.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "toggle_blokir" }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setNotification(data?.detail || "Gagal mengubah status blokir.");
-      return;
+    if (pendingBlockUserId) return;
+    setPendingBlockUserId(u.id);
+    try {
+      const res = await fetch(`/api/v1/admin/pengguna/${u.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "toggle_blokir" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotification(data?.detail || "Gagal mengubah status blokir.");
+        return;
+      }
+      setNotification(`Status blokir ${u.nama_lengkap} diperbarui.`);
+      await loadUsers();
+    } catch (error) {
+      console.error("Perubahan blokir pengguna gagal:", error);
+      setNotification("Gagal terhubung ke server saat mengubah status blokir.");
+    } finally {
+      setPendingBlockUserId(null);
     }
-    setNotification(`Status blokir ${u.nama_lengkap} diperbarui.`);
-    await loadUsers();
   };
 
   const handleResetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resetTarget) return;
-    const res = await fetch(`/api/v1/admin/pengguna/${resetTarget.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "reset_password", password_baru: resetPasswordVal }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setNotification(data?.detail || "Gagal mereset kata sandi.");
-      return;
+    if (!resetTarget || isSubmittingReset) return;
+    setIsSubmittingReset(true);
+    try {
+      const res = await fetch(`/api/v1/admin/pengguna/${resetTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset_password", password_baru: resetPasswordVal }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotification(data?.detail || "Gagal mereset kata sandi.");
+        return;
+      }
+      setNotification(`Kata sandi ${resetTarget.nama_lengkap} berhasil direset.`);
+      setResetTarget(null);
+      setResetPasswordVal("");
+    } catch (error) {
+      console.error("Reset kata sandi pengguna gagal:", error);
+      setNotification("Gagal terhubung ke server saat mereset kata sandi.");
+    } finally {
+      setIsSubmittingReset(false);
     }
-    setNotification(`Kata sandi ${resetTarget.nama_lengkap} berhasil direset.`);
-    setResetTarget(null);
-    setResetPasswordVal("");
   };
 
   const handleAddUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/v1/admin/pengguna", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        nomor_induk: newIdentitas.trim(),
-        nama_lengkap: newNama.trim(),
-        kelas_atau_jabatan: newKelas.trim(),
-        password: newPassword,
-        peran: newPeran,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setNotification(data?.detail || "Gagal mendaftarkan pengguna.");
-      return;
+    if (isSubmittingAdd) return;
+    setIsSubmittingAdd(true);
+    try {
+      const res = await fetch("/api/v1/admin/pengguna", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nomor_induk: newIdentitas.trim(),
+          nama_lengkap: newNama.trim(),
+          kelas_atau_jabatan: newKelas.trim(),
+          password: newPassword,
+          peran: newPeran,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotification(data?.detail || "Gagal mendaftarkan pengguna.");
+        return;
+      }
+      setIsAddOpen(false);
+      setNewNama("");
+      setNewIdentitas("");
+      setNewKelas("");
+      setNewPassword("");
+      setNotification(`Akun ${data.data?.nama_lengkap} berhasil didaftarkan.`);
+      await loadUsers();
+    } catch (error) {
+      console.error("Pendaftaran pengguna gagal:", error);
+      setNotification("Gagal terhubung ke server saat mendaftarkan pengguna.");
+    } finally {
+      setIsSubmittingAdd(false);
     }
-    setIsAddOpen(false);
-    setNewNama("");
-    setNewIdentitas("");
-    setNewKelas("");
-    setNewPassword("");
-    setNotification(`Akun ${data.data?.nama_lengkap} berhasil didaftarkan.`);
-    await loadUsers();
   };
 
   const filteredUsers = users.filter((u) => {
@@ -268,6 +297,9 @@ export default function ManajemenPenggunaPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => handleToggleBlock(item)}
+                          disabled={pendingBlockUserId !== null}
+                          loading={pendingBlockUserId === item.id}
+                          loadingText="Memproses..."
                           className="h-7 text-[11px] gap-1 px-2"
                         >
                           {item.status_blokir !== "normal" ? (
@@ -293,7 +325,12 @@ export default function ManajemenPenggunaPage() {
       </div>
 
       {/* Dialog Tambah Pengguna */}
-      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+      <Dialog
+        open={isAddOpen}
+        onOpenChange={(open) => {
+          if (open || !isSubmittingAdd) setIsAddOpen(open);
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Tambah Pengguna</DialogTitle>
@@ -340,10 +377,21 @@ export default function ManajemenPenggunaPage() {
               className="w-full rounded-md border border-border px-3 py-2 text-xs"
             />
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={() => setIsAddOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAddOpen(false)}
+                disabled={isSubmittingAdd}
+              >
                 Batal
               </Button>
-              <Button type="submit" size="sm">
+              <Button
+                type="submit"
+                size="sm"
+                loading={isSubmittingAdd}
+                loadingText="Mendaftarkan..."
+              >
                 Simpan
               </Button>
             </DialogFooter>
@@ -352,7 +400,12 @@ export default function ManajemenPenggunaPage() {
       </Dialog>
 
       {/* Dialog Reset Sandi */}
-      <Dialog open={Boolean(resetTarget)} onOpenChange={(o) => !o && setResetTarget(null)}>
+      <Dialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (open || !isSubmittingReset) setResetTarget(open ? resetTarget : null);
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Reset Kata Sandi: {resetTarget?.nama_lengkap}</DialogTitle>
@@ -367,10 +420,21 @@ export default function ManajemenPenggunaPage() {
               className="w-full rounded-md border border-border px-3 py-2 text-xs"
             />
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={() => setResetTarget(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setResetTarget(null)}
+                disabled={isSubmittingReset}
+              >
                 Batal
               </Button>
-              <Button type="submit" size="sm">
+              <Button
+                type="submit"
+                size="sm"
+                loading={isSubmittingReset}
+                loadingText="Mereset..."
+              >
                 Simpan Kata Sandi
               </Button>
             </DialogFooter>

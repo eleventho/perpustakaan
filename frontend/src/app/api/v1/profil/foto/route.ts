@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { KesalahanFotoProfil, olah_foto_profil } from "@/server/olah-foto-profil";
 import {
   ALLOWED_IMAGE_TYPES,
   BUCKET_FOTO_PROFIL,
@@ -11,12 +12,6 @@ import {
   extractStoragePathFromUrl,
   uploadImageToBucket,
 } from "@/server/storage";
-
-const EXT_BY_MIME: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,7 +26,7 @@ export async function POST(request: NextRequest) {
       return problemResponse(422, "VALIDATION_ERROR", "Berkas Tidak Ditemukan", "Pilih gambar foto profil terlebih dahulu.");
     }
 
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type as (typeof ALLOWED_IMAGE_TYPES)[number])) {
+    if (!ALLOWED_IMAGE_TYPES.some((mime) => mime === file.type)) {
       return problemResponse(422, "INVALID_FILE_TYPE", "Format Tidak Didukung", "Format gambar harus JPG, PNG, atau WEBP.");
     }
 
@@ -39,24 +34,42 @@ export async function POST(request: NextRequest) {
       return problemResponse(422, "FILE_TOO_LARGE", "Ukuran Terlalu Besar", "Ukuran foto profil maksimal 2 MB.");
     }
 
-    const ext = EXT_BY_MIME[file.type] || "webp";
-    const objectPath = `${sesi.pengguna.id}/${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`;
     const arrayBuffer = await file.arrayBuffer();
+    let fileBuffer: Buffer;
+    try {
+      fileBuffer = await olah_foto_profil(Buffer.from(arrayBuffer), file.type);
+    } catch (err) {
+      if (err instanceof KesalahanFotoProfil) {
+        const detail =
+          err.alasan === "dimensi_terlalu_besar"
+            ? "Dimensi gambar terlalu besar."
+            : err.alasan === "gambar_rusak"
+              ? "Berkas gambar rusak atau tidak dapat diproses."
+              : "Isi berkas tidak sesuai dengan format gambar yang dipilih.";
+        const kode =
+          err.alasan === "dimensi_terlalu_besar"
+            ? "DIMENSI_GAMBAR_TERLALU_BESAR"
+            : err.alasan === "gambar_rusak"
+              ? "BERKAS_GAMBAR_RUSAK"
+              : "FORMAT_GAMBAR_TIDAK_SESUAI";
+        return problemResponse(422, kode, "Foto Tidak Valid", detail);
+      }
+      throw err;
+    }
+
+    const objectPath = `${sesi.pengguna.id}/${Date.now()}-${randomUUID().slice(0, 8)}.webp`;
     const publicUrl = await uploadImageToBucket({
       bucket: BUCKET_FOTO_PROFIL,
       objectPath,
-      fileBuffer: Buffer.from(arrayBuffer),
-      contentType: file.type,
+      fileBuffer,
+      contentType: "image/webp",
     });
 
-    const previousPath = extractStoragePathFromUrl(
-      (sesi.pengguna as { foto_url?: string | null }).foto_url,
-      BUCKET_FOTO_PROFIL
-    );
+    const previousPath = extractStoragePathFromUrl(sesi.pengguna.foto_url, BUCKET_FOTO_PROFIL);
 
     await prisma.pengguna.update({
       where: { id: sesi.pengguna.id },
-      data: { foto_url: publicUrl } as Record<string, unknown>,
+      data: { foto_url: publicUrl },
     });
 
     if (previousPath && previousPath !== objectPath) {
@@ -77,14 +90,11 @@ export async function DELETE() {
       return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
     }
 
-    const previousPath = extractStoragePathFromUrl(
-      (sesi.pengguna as { foto_url?: string | null }).foto_url,
-      BUCKET_FOTO_PROFIL
-    );
+    const previousPath = extractStoragePathFromUrl(sesi.pengguna.foto_url, BUCKET_FOTO_PROFIL);
 
     await prisma.pengguna.update({
       where: { id: sesi.pengguna.id },
-      data: { foto_url: null } as Record<string, unknown>,
+      data: { foto_url: null },
     });
 
     await deleteImageFromBucket(BUCKET_FOTO_PROFIL, previousPath);

@@ -28,6 +28,7 @@ import {
   MoreVertical,
   Check,
   AlertCircle,
+  LoaderCircle,
 } from "lucide-react";
 
 const CATEGORY_LABELS: Record<NotificationCategory, string> = {
@@ -51,12 +52,30 @@ export default function NotifikasiPage() {
   } = useNotifications();
 
   const confirmDeleteAllDialogRef = React.useRef<HTMLDialogElement | null>(null);
+  const [pendingBulkAction, setPendingBulkAction] = React.useState<"read" | "delete" | null>(null);
+  const [pendingOpenId, setPendingOpenId] = React.useState<string | null>(null);
 
   const handleOpenItem = async (item: AppNotification) => {
+    if (pendingOpenId) return;
     if (!item.sudahDibaca) {
-      await markAsRead(item.id);
+      setPendingOpenId(item.id);
+      try {
+        await markAsRead(item.id);
+      } finally {
+        setPendingOpenId(null);
+      }
     }
     router.push(item.href);
+  };
+
+  const handleMarkAllAsRead = async () => {
+    if (pendingBulkAction) return;
+    setPendingBulkAction("read");
+    try {
+      await markAllAsRead();
+    } finally {
+      setPendingBulkAction(null);
+    }
   };
 
   const openDeleteAllDialog = () => {
@@ -64,15 +83,23 @@ export default function NotifikasiPage() {
   };
 
   const closeDeleteAllDialog = () => {
+    if (pendingBulkAction === "delete") return;
     confirmDeleteAllDialogRef.current?.close();
   };
 
   const handleConfirmDeleteAll = async () => {
-    await deleteAllNotifications();
-    closeDeleteAllDialog();
+    if (pendingBulkAction) return;
+    setPendingBulkAction("delete");
+    try {
+      await deleteAllNotifications();
+    } finally {
+      setPendingBulkAction(null);
+      confirmDeleteAllDialogRef.current?.close();
+    }
   };
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
+    if (pendingBulkAction === "delete") return;
     const dialog = confirmDeleteAllDialogRef.current;
     if (!dialog) return;
     const rect = dialog.getBoundingClientRect();
@@ -124,8 +151,10 @@ export default function NotifikasiPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={unreadCount === 0}
-                  onClick={markAllAsRead}
+                  disabled={unreadCount === 0 || pendingBulkAction !== null}
+                  loading={pendingBulkAction === "read"}
+                  loadingText="Menandai..."
+                  onClick={handleMarkAllAsRead}
                   className="gap-1.5 text-xs"
                 >
                   <CheckCheck className="h-3.5 w-3.5" />
@@ -136,6 +165,7 @@ export default function NotifikasiPage() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={pendingBulkAction !== null}
                   onClick={openDeleteAllDialog}
                   className="gap-1.5 text-xs text-destructive border-destructive/30 hover:bg-danger-bg"
                 >
@@ -181,12 +211,21 @@ export default function NotifikasiPage() {
                   <button
                     type="button"
                     onClick={() => handleOpenItem(item)}
-                    className="flex-1 min-w-0 text-left space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md cursor-pointer group"
+                    disabled={pendingOpenId !== null}
+                    aria-busy={pendingOpenId === item.id}
+                    className="flex-1 min-w-0 text-left space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md cursor-pointer group disabled:cursor-wait disabled:opacity-70"
                   >
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                      <span className="font-semibold text-primary">
-                        {CATEGORY_LABELS[item.kategori]}
-                      </span>
+                      {pendingOpenId === item.id ? (
+                        <span role="status" className="inline-flex items-center gap-1 font-semibold text-primary">
+                          <LoaderCircle aria-hidden="true" className="h-3 w-3 motion-safe:animate-spin" />
+                          Membuka...
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-primary">
+                          {CATEGORY_LABELS[item.kategori]}
+                        </span>
+                      )}
                       <span>·</span>
                       <span>{item.waktuTeks}</span>
                       {!item.sudahDibaca && (
@@ -263,6 +302,9 @@ export default function NotifikasiPage() {
         ref={confirmDeleteAllDialogRef}
         onClick={handleBackdropClick}
         onClose={closeDeleteAllDialog}
+        onCancel={(event) => {
+          if (pendingBulkAction === "delete") event.preventDefault();
+        }}
         aria-labelledby="delete-all-notif-title"
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-sm w-[calc(100%-2rem)]"
         {...({ closedby: "any" } as Record<string, string>)}
@@ -283,6 +325,7 @@ export default function NotifikasiPage() {
               variant="outline"
               size="sm"
               autoFocus
+              disabled={pendingBulkAction === "delete"}
               onClick={closeDeleteAllDialog}
             >
               Batal
@@ -291,6 +334,8 @@ export default function NotifikasiPage() {
               type="button"
               variant="destructive"
               size="sm"
+              loading={pendingBulkAction === "delete"}
+              loadingText="Menghapus..."
               onClick={handleConfirmDeleteAll}
             >
               Ya, Hapus Semua

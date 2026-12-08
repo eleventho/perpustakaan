@@ -55,6 +55,7 @@ export default function EksemplarPage() {
   });
 
   const handleStatusChange = async (id: string, nextStatus: "tersedia" | "rusak" | "hilang") => {
+    if (updatingId !== null) return;
     setUpdatingId(id);
     setFeedback(null);
     try {
@@ -196,22 +197,30 @@ export default function EksemplarPage() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         {canEditCondition ? (
-                          <select
-                            aria-label={`Ubah kondisi ${item.kode_barcode}`}
-                            value={item.status}
-                            disabled={updatingId === item.id}
-                            onChange={(e) =>
-                              handleStatusChange(
-                                item.id,
-                                e.target.value as "tersedia" | "rusak" | "hilang"
-                              )
-                            }
-                            className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground disabled:opacity-50"
-                          >
-                            <option value="tersedia">Normal / Tersedia</option>
-                            <option value="rusak">Rusak</option>
-                            <option value="hilang">Hilang</option>
-                          </select>
+                          <div className="flex items-center justify-end gap-2">
+                            <select
+                              aria-label={`Ubah kondisi ${item.kode_barcode}`}
+                              aria-busy={updatingId === item.id}
+                              value={item.status}
+                              disabled={updatingId !== null}
+                              onChange={(e) =>
+                                handleStatusChange(
+                                  item.id,
+                                  e.target.value as "tersedia" | "rusak" | "hilang"
+                                )
+                              }
+                              className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground disabled:opacity-50"
+                            >
+                              <option value="tersedia">Normal / Tersedia</option>
+                              <option value="rusak">Rusak</option>
+                              <option value="hilang">Hilang</option>
+                            </select>
+                            {updatingId === item.id && (
+                              <span role="status" className="text-[11px] text-muted-foreground">
+                                Menyimpan...
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-[11px] text-muted-foreground">
                             Dalam sirkulasi

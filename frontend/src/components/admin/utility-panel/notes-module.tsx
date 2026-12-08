@@ -2,13 +2,18 @@
 
 import * as React from "react";
 import { Plus, Trash2, FileText } from "lucide-react";
+import { useToast } from "@/components/ui/toast";
 import { type NoteItem } from "./types";
 
 export function NotesModule() {
+  const { toast } = useToast();
   const [notes, setNotes] = React.useState<NoteItem[]>([]);
   const [activeNoteId, setActiveNoteId] = React.useState<string>("");
   const [isLoading, setIsLoading] = React.useState(true);
-  const [savedStatus, setSavedStatus] = React.useState<"saved" | "saving">("saved");
+  const [savedStatus, setSavedStatus] = React.useState<"saved" | "saving" | "error">("saved");
+  const [pendingAction, setPendingAction] = React.useState<
+    { type: "create" } | { type: "delete"; id: string } | null
+  >(null);
   const saveTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
 
   const loadNotes = React.useCallback(async () => {
@@ -80,47 +85,70 @@ export function NotesModule() {
             isi: updatedContent,
           }),
         });
-        if (res.ok) {
-          setSavedStatus("saved");
+        if (!res.ok) {
+          throw new Error(`Permintaan simpan catatan gagal (${res.status})`);
         }
-      } catch {
-        // tetap tampilkan status tanpa crash
+        setSavedStatus("saved");
+      } catch (error) {
+        console.error("Penyimpanan catatan gagal:", error);
+        setSavedStatus("error");
+        toast({ message: "Perubahan catatan gagal disimpan.", variant: "error" });
       }
     }, 500);
   };
 
   const handleCreateNote = async () => {
-    const res = await fetch("/api/v1/admin/catatan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        judul: `Catatan Baru #${notes.length + 1}`,
-        isi: "",
-      }),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      if (json?.data) {
-        setNotes((prev) => [json.data, ...prev]);
-        setActiveNoteId(json.data.id);
+    if (pendingAction || isLoading) return;
+    setPendingAction({ type: "create" });
+    try {
+      const res = await fetch("/api/v1/admin/catatan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          judul: `Catatan Baru #${notes.length + 1}`,
+          isi: "",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.data) {
+        toast({ message: json?.detail || "Gagal membuat catatan.", variant: "error" });
+        return;
       }
+      setNotes((prev) => [json.data, ...prev]);
+      setActiveNoteId(json.data.id);
+    } catch (error) {
+      console.error("Pembuatan catatan gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat membuat catatan.", variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
   };
 
   const handleDeleteNote = async (id: string) => {
-    if (!id) return;
+    if (!id || pendingAction || isLoading) return;
     if (notes.length <= 1) {
       handleUpdateContent("title", "Catatan Baru");
       handleUpdateContent("content", "");
       return;
     }
-    const res = await fetch(`/api/v1/admin/catatan?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+    setPendingAction({ type: "delete", id });
+    try {
+      const res = await fetch(`/api/v1/admin/catatan?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal menghapus catatan.", variant: "error" });
+        return;
+      }
       const remaining = notes.filter((n) => n.id !== id);
       setNotes(remaining);
       setActiveNoteId(remaining[0]?.id || "");
+    } catch (error) {
+      console.error("Penghapusan catatan gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat menghapus catatan.", variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -141,12 +169,18 @@ export function NotesModule() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium mr-2">
-            {savedStatus === "saved" ? (
+          <div role="status" className="flex items-center gap-1.5 text-[11px] font-medium mr-2">
+            {pendingAction?.type === "create" ? (
+              <span className="text-muted-foreground">Membuat catatan...</span>
+            ) : pendingAction?.type === "delete" ? (
+              <span className="text-muted-foreground">Menghapus catatan...</span>
+            ) : savedStatus === "saved" ? (
               <>
                 <span className="h-2 w-2 rounded-full bg-success-fg" />
                 <span className="text-primary font-semibold">Tersimpan</span>
               </>
+            ) : savedStatus === "error" ? (
+              <span className="text-destructive">Gagal menyimpan</span>
             ) : (
               <span className="text-muted-foreground">Menyimpan...</span>
             )}
@@ -155,21 +189,33 @@ export function NotesModule() {
           <button
             type="button"
             onClick={handleCreateNote}
-            className="h-7 w-7 rounded-lg hover:bg-primary-soft text-[var(--color-navy)] hover:text-primary flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            disabled={Boolean(pendingAction) || isLoading}
+            aria-busy={pendingAction?.type === "create"}
+            className="h-11 w-11 rounded-lg hover:bg-primary-soft text-[var(--color-navy)] hover:text-primary flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-50"
             title="Tambah Catatan Baru"
-            aria-label="Tambah Catatan Baru"
+            aria-label={pendingAction?.type === "create" ? "Membuat catatan" : "Tambah Catatan Baru"}
           >
-            <Plus className="h-4 w-4" />
+            {pendingAction?.type === "create" ? (
+              <span className="h-4 w-4 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => handleDeleteNote(activeNote?.id || "")}
-            className="h-7 w-7 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
+            disabled={Boolean(pendingAction) || isLoading}
+            aria-busy={pendingAction?.type === "delete"}
+            className="h-11 w-11 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive disabled:cursor-wait disabled:opacity-50"
             title="Hapus Catatan Ini"
-            aria-label="Hapus Catatan Ini"
+            aria-label={pendingAction?.type === "delete" ? "Menghapus catatan" : "Hapus Catatan Ini"}
           >
-            <Trash2 className="h-4 w-4" />
+            {pendingAction?.type === "delete" ? (
+              <span className="h-4 w-4 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
           </button>
         </div>
       </div>

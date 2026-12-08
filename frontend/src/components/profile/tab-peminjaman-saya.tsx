@@ -51,11 +51,13 @@ export function TabPeminjamanSaya({
   // Perpanjangan Modal State & Native Dialog Ref
   const [extendTarget, setExtendTarget] = React.useState<UserLoanItem | null>(null);
   const [extendReason, setExtendReason] = React.useState("");
+  const [isSubmittingExtend, setIsSubmittingExtend] = React.useState(false);
   const extendDialogRef = React.useRef<HTMLDialogElement | null>(null);
   const lastExtendTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
   // Pembatalan Ajuan Peminjaman State & Native Dialog Ref
   const [cancelAjuanTarget, setCancelAjuanTarget] = React.useState<UserQueueItem | null>(null);
+  const [isCancellingAjuan, setIsCancellingAjuan] = React.useState(false);
   const cancelAjuanDialogRef = React.useRef<HTMLDialogElement | null>(null);
   const lastCancelTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
@@ -103,39 +105,52 @@ export function TabPeminjamanSaya({
   // Submit perpanjangan
   const handleConfirmExtend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!extendTarget) return;
+    if (!extendTarget || isSubmittingExtend) return;
+    setIsSubmittingExtend(true);
 
-    const res = await fetch(`/api/v1/pinjaman/${extendTarget.id}/perpanjangan`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        durasi_hari_diminta: 7,
-        alasan: extendReason.trim(),
-      }),
-    });
+    try {
+      const res = await fetch(`/api/v1/pinjaman/${extendTarget.id}/perpanjangan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          durasi_hari_diminta: 7,
+          alasan: extendReason.trim(),
+        }),
+      });
 
-    const data = await res.json();
-    if (!res.ok) {
-      showToast(data?.detail || "Gagal mengajukan perpanjangan.");
-      return;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.detail || "Gagal mengajukan perpanjangan.");
+        return;
+      }
+
+      setLoans((prev) =>
+        prev.map((l) =>
+          l.id === extendTarget.id
+            ? {
+                ...l,
+                status: "perpanjangan_diajukan",
+                bisa_diperpanjang: false,
+                alasan_perpanjangan: extendReason,
+              }
+            : l
+        )
+      );
+
+      try {
+        await onRefresh?.();
+      } catch (error) {
+        console.error("Penyegaran peminjaman setelah perpanjangan gagal:", error);
+        showToast("Perpanjangan berhasil diajukan, tetapi daftar belum diperbarui.");
+      }
+      closeExtendDialog();
+      showToast("Permohonan perpanjangan 7 hari berhasil diajukan.");
+    } catch (error) {
+      console.error("Pengajuan perpanjangan gagal:", error);
+      showToast("Gagal terhubung ke server saat mengajukan perpanjangan.");
+    } finally {
+      setIsSubmittingExtend(false);
     }
-
-    setLoans((prev) =>
-      prev.map((l) =>
-        l.id === extendTarget.id
-          ? {
-            ...l,
-            status: "perpanjangan_diajukan",
-            bisa_diperpanjang: false,
-            alasan_perpanjangan: extendReason,
-          }
-          : l
-      )
-    );
-
-    closeExtendDialog();
-    showToast("Permohonan perpanjangan 7 hari berhasil diajukan.");
-    await onRefresh?.();
   };
 
   // Buka dialog pembatalan ajuan peminjaman
@@ -153,17 +168,33 @@ export function TabPeminjamanSaya({
 
   // Submit batal ajuan peminjaman
   const handleConfirmCancelAjuan = async () => {
-    if (!cancelAjuanTarget) return;
+    if (!cancelAjuanTarget || isCancellingAjuan) return;
+    setIsCancellingAjuan(true);
+    try {
+      const res = await fetch(`/api/v1/reservasi/${cancelAjuanTarget.id}/batal`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.detail || "Gagal membatalkan pengajuan peminjaman.");
+        return;
+      }
 
-    const res = await fetch(`/api/v1/reservasi/${cancelAjuanTarget.id}/batal`, {
-      method: "POST",
-    });
-    if (res.ok) {
       setAjuanList((prev) => prev.filter((q) => q.id !== cancelAjuanTarget.id));
+      try {
+        await onRefresh?.();
+      } catch (error) {
+        console.error("Penyegaran pengajuan setelah pembatalan gagal:", error);
+        showToast("Pengajuan berhasil dibatalkan, tetapi daftar belum diperbarui.");
+      }
+      closeCancelAjuanDialog();
       showToast("Pengajuan peminjaman berhasil dibatalkan.");
-      await onRefresh?.();
+    } catch (error) {
+      console.error("Pembatalan pengajuan peminjaman gagal:", error);
+      showToast("Gagal terhubung ke server saat membatalkan pengajuan.");
+    } finally {
+      setIsCancellingAjuan(false);
     }
-    closeCancelAjuanDialog();
   };
 
   // Dismiss saat klik backdrop dialog
@@ -478,7 +509,14 @@ export function TabPeminjamanSaya({
       {/* Native HTML Dialog: Ajukan Perpanjangan */}
       <dialog
         ref={extendDialogRef}
-        onClick={(e) => handleDialogBackdropClick(e, extendDialogRef.current, closeExtendDialog)}
+        onClick={(e) => {
+          if (!isSubmittingExtend) {
+            handleDialogBackdropClick(e, extendDialogRef.current, closeExtendDialog);
+          }
+        }}
+        onCancel={(event) => {
+          if (isSubmittingExtend) event.preventDefault();
+        }}
         onClose={closeExtendDialog}
         aria-labelledby="extend-modal-title"
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-md w-[calc(100%-2rem)]"
@@ -494,6 +532,7 @@ export function TabPeminjamanSaya({
             <button
               type="button"
               onClick={closeExtendDialog}
+              disabled={isSubmittingExtend}
               className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
               aria-label="Tutup modal perpanjangan"
             >
@@ -527,6 +566,7 @@ export function TabPeminjamanSaya({
                 variant="outline"
                 size="sm"
                 onClick={closeExtendDialog}
+                disabled={isSubmittingExtend}
                 className="text-xs text-muted-foreground border-border min-h-[38px]"
               >
                 Batal
@@ -534,6 +574,8 @@ export function TabPeminjamanSaya({
               <Button
                 type="submit"
                 size="sm"
+                loading={isSubmittingExtend}
+                loadingText="Mengirim permohonan..."
                 className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold min-h-[38px]"
               >
                 Kirim Permohonan
@@ -546,7 +588,14 @@ export function TabPeminjamanSaya({
       {/* Native HTML Dialog: Konfirmasi Batal Ajuan Peminjaman */}
       <dialog
         ref={cancelAjuanDialogRef}
-        onClick={(e) => handleDialogBackdropClick(e, cancelAjuanDialogRef.current, closeCancelAjuanDialog)}
+        onClick={(e) => {
+          if (!isCancellingAjuan) {
+            handleDialogBackdropClick(e, cancelAjuanDialogRef.current, closeCancelAjuanDialog);
+          }
+        }}
+        onCancel={(event) => {
+          if (isCancellingAjuan) event.preventDefault();
+        }}
         onClose={closeCancelAjuanDialog}
         aria-labelledby="cancel-modal-title"
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-sm w-[calc(100%-2rem)]"
@@ -567,6 +616,7 @@ export function TabPeminjamanSaya({
               variant="outline"
               size="sm"
               onClick={closeCancelAjuanDialog}
+              disabled={isCancellingAjuan}
               className="text-xs text-muted-foreground border-border min-h-[38px]"
             >
               Kembali
@@ -575,6 +625,8 @@ export function TabPeminjamanSaya({
               type="button"
               size="sm"
               onClick={handleConfirmCancelAjuan}
+              loading={isCancellingAjuan}
+              loadingText="Membatalkan..."
               className="bg-destructive hover:bg-destructive/90 text-destructive-foreground text-xs font-semibold min-h-[38px]"
             >
               Ya, Batalkan

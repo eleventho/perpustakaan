@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 
 interface DendaRow {
@@ -19,8 +20,13 @@ interface DendaRow {
 }
 
 export default function DendaAdminPage() {
+  const { toast } = useToast();
   const [items, setItems] = React.useState<DendaRow[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [pendingAction, setPendingAction] = React.useState<{
+    id: string;
+    status: "lunas" | "dibebaskan";
+  } | null>(null);
 
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
@@ -51,13 +57,26 @@ export default function DendaAdminPage() {
   }, []);
 
   const handleSettle = async (id: string, status: "lunas" | "dibebaskan") => {
-    const res = await fetch(`/api/v1/admin/denda/${id}/lunas`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
+    if (pendingAction) return;
+    setPendingAction({ id, status });
+    try {
+      const res = await fetch(`/api/v1/admin/denda/${id}/lunas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal memperbarui status denda.", variant: "error" });
+        return;
+      }
       await loadData();
+      toast({ message: status === "lunas" ? "Denda berhasil dilunasi." : "Denda berhasil dibebaskan.", variant: "success" });
+    } catch (error) {
+      console.error("Pembaruan denda gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat memperbarui denda.", variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -136,6 +155,9 @@ export default function DendaAdminPage() {
                           <Button
                             size="sm"
                             onClick={() => handleSettle(d.id, "lunas")}
+                            disabled={pendingAction !== null}
+                            loading={pendingAction?.id === d.id && pendingAction.status === "lunas"}
+                            loadingText="Melunasi..."
                             className="h-7 text-[11px] gap-1"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -145,6 +167,9 @@ export default function DendaAdminPage() {
                             size="sm"
                             variant="outline"
                             onClick={() => handleSettle(d.id, "dibebaskan")}
+                            disabled={pendingAction !== null}
+                            loading={pendingAction?.id === d.id && pendingAction.status === "dibebaskan"}
+                            loadingText="Memproses..."
                             className="h-7 text-[11px]"
                           >
                             Bebaskan

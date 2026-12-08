@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookCover } from "@/components/media/book-cover";
-import { Star, Heart } from "lucide-react";
+import { Star, Heart, LoaderCircle } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import type { BookItem } from "@/types/library";
@@ -128,15 +128,24 @@ export function BookCard({
           type="button"
           onClick={handleFavoriteClick}
           disabled={isTogglingFav}
+          aria-busy={isTogglingFav}
           className="absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 backdrop-blur-xs shadow-sm transition-all duration-200 hover:bg-white hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-          aria-label={isFavorited ? "Hapus dari favorit" : "Tambah ke favorit"}
+          aria-label={isTogglingFav
+            ? "Memperbarui favorit"
+            : isFavorited
+              ? "Hapus dari favorit"
+              : "Tambah ke favorit"}
         >
-          <Heart
-            className={`h-4 w-4 transition-colors duration-200 ${isFavorited
-                ? "fill-pink-500 text-pink-500"
-                : "fill-none text-muted-foreground"
-              }`}
-          />
+          {isTogglingFav ? (
+            <LoaderCircle aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
+          ) : (
+            <Heart
+              className={`h-4 w-4 transition-colors duration-200 ${isFavorited
+                  ? "fill-pink-500 text-pink-500"
+                  : "fill-none text-muted-foreground"
+                }`}
+            />
+          )}
         </button>
       </div>
 

@@ -42,7 +42,6 @@ import {
   Star,
   Clock,
   Users,
-  CheckCircle2,
   ArrowRight,
   MoreVertical,
   ThumbsUp,
@@ -76,7 +75,6 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   const [isFavorited, setIsFavorited] = React.useState(false);
 
   const [actionType, setActionType] = React.useState<"booking" | "antre" | null>(null);
-  const [actionSuccess, setActionSuccess] = React.useState<string | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = React.useState(false);
 
   const [reviews, setReviews] = React.useState<LocalReview[]>([]);
@@ -86,6 +84,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   const [isWriteReviewOpen, setIsWriteReviewOpen] = React.useState(false);
   const [newReviewText, setNewReviewText] = React.useState("");
   const [newReviewRating, setNewReviewRating] = React.useState(5);
+  const [isSubmittingReview, setIsSubmittingReview] = React.useState(false);
   const [visibleReviewCount, setVisibleReviewCount] = React.useState(3);
   const [carouselIndex, setCarouselIndex] = React.useState(0);
   const [showCompactMobileHeader, setShowCompactMobileHeader] = React.useState(false);
@@ -337,11 +336,13 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
         return;
       }
 
-      setActionSuccess(
-        confirmedAction === "booking"
-          ? `Pengajuan peminjaman "${book.judul}" berhasil diajukan. Ambil buku di meja sirkulasi dalam 24 jam.`
-          : `Berhasil masuk antrean buku "${book.judul}". Anda akan otomatis dipromosikan saat buku siap diambil.`
-      );
+      toast({
+        message:
+          confirmedAction === "booking"
+            ? `Pengajuan peminjaman "${book.judul}" berhasil diajukan. Ambil buku di meja sirkulasi dalam 24 jam.`
+            : `Berhasil masuk antrean buku "${book.judul}". Anda akan otomatis dipromosikan saat buku siap diambil.`,
+        variant: "success",
+      });
       setActionType(null);
       void Promise.all([refreshSession(), fetchBookDetail()]).catch((error: unknown) => {
         console.error("Penyegaran data setelah reservasi gagal:", error);
@@ -364,32 +365,49 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   // Handler Submit Tulis Ulasan
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingReview) return;
     if (!newReviewText.trim()) return;
     if (!user) {
       router.push(`/masuk?next=/buku/${book.id}`);
       return;
     }
 
-    const res = await fetch("/api/v1/ulasan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        buku_id: book.id,
-        rating: newReviewRating,
-        komentar: newReviewText.trim(),
-      }),
-    });
+    setIsSubmittingReview(true);
+    try {
+      const res = await fetch("/api/v1/ulasan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buku_id: book.id,
+          rating: newReviewRating,
+          komentar: newReviewText.trim(),
+        }),
+      });
 
-    if (!res.ok) {
-      toast({ message: "Gagal menyimpan ulasan.", variant: "error" });
-      return;
+      if (!res.ok) {
+        toast({ message: "Gagal menyimpan ulasan.", variant: "error" });
+        return;
+      }
+
+      setIsWriteReviewOpen(false);
+      setNewReviewText("");
+      setInteractiveRating(newReviewRating);
+      try {
+        await fetchBookDetail();
+      } catch (error) {
+        console.error("Penyegaran ulasan setelah pengiriman gagal:", error);
+        toast({
+          message: "Ulasan berhasil dikirim, tetapi daftar ulasan belum diperbarui.",
+          variant: "warning",
+        });
+      }
+      toast({ message: "Ulasan Anda telah disimpan.", variant: "success" });
+    } catch (error) {
+      console.error("Pengiriman ulasan gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat menyimpan ulasan.", variant: "error" });
+    } finally {
+      setIsSubmittingReview(false);
     }
-
-    await fetchBookDetail();
-    setIsWriteReviewOpen(false);
-    setNewReviewText("");
-    setInteractiveRating(newReviewRating);
-    toast({ message: "Ulasan Anda telah disimpan.", variant: "success" });
   };
 
   // Handler Vote Kegunaan Ulasan (Ya / Tidak)
@@ -480,23 +498,6 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               {book.judul}
             </span>
           </nav>
-
-          {/* Notifikasi Aksi Sukses (Jika Ada) */}
-          {actionSuccess && (
-            <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs font-medium text-emerald-900 shadow-xs">
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>{actionSuccess}</span>
-              </div>
-              <button
-                onClick={() => setActionSuccess(null)}
-                className="text-xs hover:opacity-70 focus:outline-none"
-                aria-label="Tutup"
-              >
-                ✕
-              </button>
-            </div>
-          )}
 
           {/* =========================================================================
               2. CONTAINER 1 : INFORMASI UTAMA BUKU & PEMINJAMAN (Modular 2 Kolom)
@@ -1191,7 +1192,12 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       </main>
 
       {/* DIALOG FORMULIR TULIS / UBAH ULASAN */}
-      <Dialog open={isWriteReviewOpen} onOpenChange={setIsWriteReviewOpen}>
+      <Dialog
+        open={isWriteReviewOpen}
+        onOpenChange={(open) => {
+          if (open || !isSubmittingReview) setIsWriteReviewOpen(open);
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Tulis Ulasan Buku</DialogTitle>
@@ -1209,6 +1215,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                     key={s}
                     type="button"
                     onClick={() => setNewReviewRating(s)}
+                    disabled={isSubmittingReview}
                     className="p-1 focus:outline-none"
                   >
                     <Star
@@ -1225,6 +1232,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               <textarea
                 rows={4}
                 required
+                disabled={isSubmittingReview}
                 value={newReviewText}
                 onChange={(e) => setNewReviewText(e.target.value)}
                 placeholder="Tuliskan ulasan mengenai alur cerita, gaya penulisan, atau wawasan yang Anda dapatkan..."
@@ -1233,10 +1241,22 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             </div>
 
             <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setIsWriteReviewOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsWriteReviewOpen(false)}
+                disabled={isSubmittingReview}
+              >
                 Batal
               </Button>
-              <Button type="submit" size="sm" className="font-semibold gap-1.5">
+              <Button
+                type="submit"
+                size="sm"
+                loading={isSubmittingReview}
+                loadingText="Mengirim ulasan..."
+                className="font-semibold gap-1.5"
+              >
                 <Check className="h-4 w-4" />
                 <span>Kirim Ulasan</span>
               </Button>

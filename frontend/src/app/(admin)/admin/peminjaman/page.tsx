@@ -47,6 +47,10 @@ function DaftarPeminjamanContent() {
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [pendingAction, setPendingAction] = React.useState<{
+    id: string;
+    keputusan: "disetujui" | "ditolak";
+  } | null>(null);
   const requestControllerRef = React.useRef<AbortController | null>(null);
 
   const loadData = React.useCallback(async () => {
@@ -110,17 +114,22 @@ function DaftarPeminjamanContent() {
   });
 
   const handleProsesAjuan = async (id: string, keputusan: "disetujui" | "ditolak") => {
+    if (pendingAction) return;
     setFeedback(null);
-    const prevAjuan = ajuan;
-    // Optimistic UI: langsung keluarkan dari daftar menunggu
-    setAjuan((curr) => curr.map((item) => (item.id === id ? { ...item, status: keputusan } : item)));
+    setPendingAction({ id, keputusan });
+    try {
+      const res = await fetch(`/api/v1/admin/perpanjangan/${id}/proses`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keputusan }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setFeedback({ type: "error", message: err?.detail || "Gagal memproses ajuan perpanjangan." });
+        return;
+      }
 
-    const res = await fetch(`/api/v1/admin/perpanjangan/${id}/proses`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keputusan }),
-    });
-    if (res.ok) {
+      setAjuan((curr) => curr.map((item) => (item.id === id ? { ...item, status: keputusan } : item)));
       setFeedback({
         type: "success",
         message:
@@ -129,10 +138,11 @@ function DaftarPeminjamanContent() {
             : "Ajuan perpanjangan ditolak.",
       });
       await loadData();
-    } else {
-      setAjuan(prevAjuan);
-      const err = await res.json().catch(() => ({}));
-      setFeedback({ type: "error", message: err?.detail || "Gagal memproses ajuan perpanjangan." });
+    } catch (error) {
+      console.error("Pemrosesan ajuan perpanjangan gagal:", error);
+      setFeedback({ type: "error", message: "Gagal terhubung ke server saat memproses ajuan perpanjangan." });
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -186,6 +196,9 @@ function DaftarPeminjamanContent() {
                   <Button
                     size="sm"
                     onClick={() => handleProsesAjuan(a.id, "disetujui")}
+                    disabled={pendingAction !== null}
+                    loading={pendingAction?.id === a.id && pendingAction.keputusan === "disetujui"}
+                    loadingText="Menyetujui..."
                     className="h-8 text-xs gap-1"
                   >
                     <Check className="h-3.5 w-3.5" />
@@ -195,6 +208,9 @@ function DaftarPeminjamanContent() {
                     size="sm"
                     variant="outline"
                     onClick={() => handleProsesAjuan(a.id, "ditolak")}
+                    disabled={pendingAction !== null}
+                    loading={pendingAction?.id === a.id && pendingAction.keputusan === "ditolak"}
+                    loadingText="Menolak..."
                     className="h-8 text-xs text-destructive gap-1"
                   >
                     <X className="h-3.5 w-3.5" />

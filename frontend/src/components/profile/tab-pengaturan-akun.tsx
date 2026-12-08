@@ -12,6 +12,7 @@ export function TabPengaturanAkun() {
   const [oldPassword, setOldPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [isSubmittingPassword, setIsSubmittingPassword] = React.useState(false);
   const [showOld, setShowOld] = React.useState(false);
   const [showNew, setShowNew] = React.useState(false);
   const [showConfirm, setShowConfirm] = React.useState(false);
@@ -51,29 +52,38 @@ export function TabPengaturanAkun() {
   // Handler ubah password
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingPassword) return;
     if (newPassword !== confirmPassword) {
       showToast("Kata sandi baru dan konfirmasi tidak cocok.");
       return;
     }
 
-    const res = await fetch("/api/v1/auth/ganti-password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        password_lama: oldPassword,
-        password_baru: newPassword,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast(data?.detail || "Gagal memperbarui kata sandi.");
-      return;
-    }
+    setIsSubmittingPassword(true);
+    try {
+      const res = await fetch("/api/v1/auth/ganti-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          password_lama: oldPassword,
+          password_baru: newPassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.detail || "Gagal memperbarui kata sandi.");
+        return;
+      }
 
-    setOldPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    showToast("Kata sandi berhasil diperbarui.");
+      setOldPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      showToast("Kata sandi berhasil diperbarui.");
+    } catch (error) {
+      console.error("Perubahan kata sandi gagal:", error);
+      showToast("Gagal terhubung ke server saat memperbarui kata sandi.");
+    } finally {
+      setIsSubmittingPassword(false);
+    }
   };
 
   // Handler simpan notifikasi
@@ -234,6 +244,8 @@ export function TabPengaturanAkun() {
             <div className="pt-4 border-t border-border flex justify-end">
               <Button
                 type="submit"
+                loading={isSubmittingPassword}
+                loadingText="Menyimpan..."
                 className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs sm:text-sm font-semibold rounded-lg px-6 min-h-[42px]"
               >
                 Perbarui Kata Sandi

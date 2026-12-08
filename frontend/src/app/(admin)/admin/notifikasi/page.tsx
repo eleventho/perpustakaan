@@ -15,6 +15,7 @@ import {
   Check,
   AlertCircle,
   ExternalLink,
+  LoaderCircle,
 } from "lucide-react";
 
 export default function AdminNotifikasiPage() {
@@ -30,12 +31,30 @@ export default function AdminNotifikasiPage() {
   } = useNotifications();
 
   const confirmDeleteAllDialogRef = React.useRef<HTMLDialogElement | null>(null);
+  const [pendingBulkAction, setPendingBulkAction] = React.useState<"read" | "delete" | null>(null);
+  const [pendingOpenId, setPendingOpenId] = React.useState<string | null>(null);
 
   const handleOpenItem = async (item: AppNotification) => {
+    if (pendingOpenId) return;
     if (!item.sudahDibaca) {
-      await markAsRead(item.id);
+      setPendingOpenId(item.id);
+      try {
+        await markAsRead(item.id);
+      } finally {
+        setPendingOpenId(null);
+      }
     }
     router.push(item.href);
+  };
+
+  const handleMarkAllAsRead = async () => {
+    if (pendingBulkAction) return;
+    setPendingBulkAction("read");
+    try {
+      await markAllAsRead();
+    } finally {
+      setPendingBulkAction(null);
+    }
   };
 
   const openDeleteAllDialog = () => {
@@ -43,15 +62,23 @@ export default function AdminNotifikasiPage() {
   };
 
   const closeDeleteAllDialog = () => {
+    if (pendingBulkAction === "delete") return;
     confirmDeleteAllDialogRef.current?.close();
   };
 
   const handleConfirmDeleteAll = async () => {
-    await deleteAllNotifications();
-    closeDeleteAllDialog();
+    if (pendingBulkAction) return;
+    setPendingBulkAction("delete");
+    try {
+      await deleteAllNotifications();
+    } finally {
+      setPendingBulkAction(null);
+      confirmDeleteAllDialogRef.current?.close();
+    }
   };
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
+    if (pendingBulkAction === "delete") return;
     const dialog = confirmDeleteAllDialogRef.current;
     if (!dialog) return;
     const rect = dialog.getBoundingClientRect();
@@ -84,8 +111,10 @@ export default function AdminNotifikasiPage() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={markAllAsRead}
-            disabled={unreadCount === 0 || isLoading}
+            onClick={handleMarkAllAsRead}
+            loading={pendingBulkAction === "read"}
+            loadingText="Menandai..."
+            disabled={unreadCount === 0 || isLoading || pendingBulkAction !== null}
           >
             <CheckCheck className="h-4 w-4 mr-1.5" />
             Tandai Semua Dibaca
@@ -95,7 +124,7 @@ export default function AdminNotifikasiPage() {
             variant="outline"
             size="sm"
             onClick={openDeleteAllDialog}
-            disabled={notifications.length === 0 || isLoading}
+            disabled={notifications.length === 0 || isLoading || pendingBulkAction !== null}
             className="text-destructive border-destructive/30 hover:bg-destructive/10"
           >
             <Trash2 className="h-4 w-4 mr-1.5" />
@@ -131,7 +160,9 @@ export default function AdminNotifikasiPage() {
               <button
                 type="button"
                 onClick={() => handleOpenItem(item)}
-                className="flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1 -m-1"
+                disabled={pendingOpenId !== null}
+                aria-busy={pendingOpenId === item.id}
+                className="flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1 -m-1 disabled:cursor-wait disabled:opacity-70"
               >
                 <div className="flex items-center gap-2 flex-wrap">
                   {!item.sudahDibaca && (
@@ -140,9 +171,16 @@ export default function AdminNotifikasiPage() {
                       aria-label="Belum dibaca"
                     />
                   )}
-                  <span className="text-xs font-semibold uppercase tracking-wide text-primary">
-                    {item.targetPeran === "admin_master" ? "Sistem" : "Sirkulasi"}
-                  </span>
+                  {pendingOpenId === item.id ? (
+                    <span role="status" className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                      <LoaderCircle aria-hidden="true" className="h-3 w-3 motion-safe:animate-spin" />
+                      Membuka...
+                    </span>
+                  ) : (
+                    <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                      {item.targetPeran === "admin_master" ? "Sistem" : "Sirkulasi"}
+                    </span>
+                  )}
                   <span className="text-xs text-muted-foreground">
                     {item.waktuTeks}
                   </span>
@@ -187,6 +225,9 @@ export default function AdminNotifikasiPage() {
       <dialog
         ref={confirmDeleteAllDialogRef}
         onClick={handleBackdropClick}
+        onCancel={(event) => {
+          if (pendingBulkAction === "delete") event.preventDefault();
+        }}
         className="m-auto w-[min(calc(100%-32px),420px)] rounded-xl border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-foreground/40"
       >
         <div className="flex items-start gap-3">
@@ -203,10 +244,21 @@ export default function AdminNotifikasiPage() {
           </div>
         </div>
         <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={closeDeleteAllDialog}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pendingBulkAction === "delete"}
+            onClick={closeDeleteAllDialog}
+          >
             Batal
           </Button>
-          <Button type="button" variant="destructive" onClick={handleConfirmDeleteAll}>
+          <Button
+            type="button"
+            variant="destructive"
+            loading={pendingBulkAction === "delete"}
+            loadingText="Menghapus..."
+            onClick={handleConfirmDeleteAll}
+          >
             Ya, Hapus Semua
           </Button>
         </div>

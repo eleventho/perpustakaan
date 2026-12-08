@@ -22,6 +22,7 @@ function LoginForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg(null);
     setIsSubmitting(true);
 
@@ -129,7 +130,8 @@ function LoginForm() {
 
             <Button
               type="submit"
-              disabled={isSubmitting}
+              loading={isSubmitting}
+              loadingText="Memverifikasi..."
               className="w-full h-11 font-semibold text-sm gap-2"
             >
               <LogIn className="h-4 w-4" />

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { Clock, XCircle } from "lucide-react";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
@@ -20,8 +21,10 @@ interface ReservasiRow {
 }
 
 export default function ReservasiAdminPage() {
+  const { toast } = useToast();
   const [items, setItems] = React.useState<ReservasiRow[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [pendingId, setPendingId] = React.useState<string | null>(null);
 
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
@@ -61,13 +64,25 @@ export default function ReservasiAdminPage() {
   });
 
   const handleTolak = async (id: string) => {
-    const res = await fetch(`/api/v1/admin/reservasi/${id}/batal-atau-tolak`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "ditolak", alasan: "Ditolak oleh admin di meja sirkulasi" }),
-    });
-    if (res.ok) {
+    if (pendingId) return;
+    setPendingId(id);
+    try {
+      const res = await fetch(`/api/v1/admin/reservasi/${id}/batal-atau-tolak`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "ditolak", alasan: "Ditolak oleh admin di meja sirkulasi" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal menolak pengajuan.", variant: "error" });
+        return;
+      }
       await loadData();
+    } catch (error) {
+      console.error("Penolakan reservasi gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat menolak pengajuan.", variant: "error" });
+    } finally {
+      setPendingId(null);
     }
   };
 
@@ -132,6 +147,9 @@ export default function ReservasiAdminPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => handleTolak(r.id)}
+                          disabled={pendingId !== null}
+                          loading={pendingId === r.id}
+                          loadingText="Memproses..."
                           className="h-7 text-[11px] text-destructive gap-1"
                         >
                           <XCircle className="h-3.5 w-3.5" />

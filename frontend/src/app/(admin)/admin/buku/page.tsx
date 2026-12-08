@@ -4,6 +4,7 @@ import * as React from "react";
 import { BookCover } from "@/components/media/book-cover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import {
   Dialog,
   DialogContent,
@@ -35,11 +36,13 @@ interface KategoriOption {
 }
 
 export default function AdminBukuPage() {
+  const { toast } = useToast();
   const [books, setBooks] = React.useState<AdminBookRow[]>([]);
   const [categories, setCategories] = React.useState<KategoriOption[]>([]);
   const [search, setSearch] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(true);
   const [isAddOpen, setIsAddOpen] = React.useState(false);
+  const [isSubmittingAdd, setIsSubmittingAdd] = React.useState(false);
 
   const [judul, setJudul] = React.useState("");
   const [penulis, setPenulis] = React.useState("");
@@ -90,22 +93,30 @@ export default function AdminBukuPage() {
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/v1/admin/buku", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        judul,
-        penulis,
-        penerbit,
-        tahun_terbit: tahun,
-        isbn,
-        sinopsis,
-        cover_url: coverUrl,
-        kategori_id: kategoriId,
-        jumlah_eksemplar_awal: jumlahEksemplar,
-      }),
-    });
-    if (res.ok) {
+    if (isSubmittingAdd) return;
+    setIsSubmittingAdd(true);
+    try {
+      const res = await fetch("/api/v1/admin/buku", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          judul,
+          penulis,
+          penerbit,
+          tahun_terbit: tahun,
+          isbn,
+          sinopsis,
+          cover_url: coverUrl,
+          kategori_id: kategoriId,
+          jumlah_eksemplar_awal: jumlahEksemplar,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal menyimpan buku.", variant: "error" });
+        return;
+      }
+
       setIsAddOpen(false);
       setJudul("");
       setPenulis("");
@@ -113,6 +124,12 @@ export default function AdminBukuPage() {
       setIsbn("");
       setSinopsis("");
       await loadBooks();
+      toast({ message: "Buku berhasil ditambahkan.", variant: "success" });
+    } catch (error) {
+      console.error("Penambahan buku gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat menyimpan buku.", variant: "error" });
+    } finally {
+      setIsSubmittingAdd(false);
     }
   };
 
@@ -202,7 +219,12 @@ export default function AdminBukuPage() {
         </div>
       </div>
 
-      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+      <Dialog
+        open={isAddOpen}
+        onOpenChange={(open) => {
+          if (open || !isSubmittingAdd) setIsAddOpen(open);
+        }}
+      >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Tambah Judul Buku</DialogTitle>
@@ -289,10 +311,21 @@ export default function AdminBukuPage() {
               className="w-full rounded-md border border-border px-3 py-2 text-xs"
             />
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={() => setIsAddOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAddOpen(false)}
+                disabled={isSubmittingAdd}
+              >
                 Batal
               </Button>
-              <Button type="submit" size="sm">
+              <Button
+                type="submit"
+                size="sm"
+                loading={isSubmittingAdd}
+                loadingText="Menyimpan buku..."
+              >
                 Simpan Buku
               </Button>
             </DialogFooter>

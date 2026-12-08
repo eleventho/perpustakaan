@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { ClipboardCheck, CheckCircle2, AlertCircle, Plus } from "lucide-react";
 
 interface OpnameDetailRow {
@@ -26,11 +27,14 @@ interface OpnameSesiRow {
 }
 
 export default function StockOpnamePage() {
+  const { toast } = useToast();
   const [sesiList, setSesiList] = React.useState<OpnameSesiRow[]>([]);
   const [judulBaru, setJudulBaru] = React.useState("");
   const [barcodeScan, setBarcodeScan] = React.useState("");
   const [commitMsg, setCommitMsg] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(true);
+  const [pendingAction, setPendingAction] = React.useState<"buat_sesi" | "pindai" | "commit" | null>(null);
+  const [pendingBarcode, setPendingBarcode] = React.useState<string | null>(null);
 
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
@@ -64,51 +68,87 @@ export default function StockOpnamePage() {
 
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!judulBaru.trim()) return;
-    const res = await fetch("/api/v1/admin/opname", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "buat_sesi", judul: judulBaru.trim() }),
-    });
-    if (res.ok) {
+    if (!judulBaru.trim() || pendingAction) return;
+    setPendingAction("buat_sesi");
+    try {
+      const res = await fetch("/api/v1/admin/opname", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "buat_sesi", judul: judulBaru.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal membuat sesi stock opname.", variant: "error" });
+        return;
+      }
       setJudulBaru("");
       await loadData();
+    } catch (error) {
+      console.error("Pembuatan sesi stock opname gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat membuat sesi.", variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
   };
 
   const handleScan = async (kodeBarcode: string) => {
-    if (!activeSession || activeSession.status !== "berjalan") return;
-    const res = await fetch("/api/v1/admin/opname", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "pindai",
-        sesi_id: activeSession.id,
-        kode_barcode: kodeBarcode,
-        temuan: "cocok",
-      }),
-    });
-    if (res.ok) {
+    if (!activeSession || activeSession.status !== "berjalan" || pendingAction) return;
+    setPendingAction("pindai");
+    setPendingBarcode(kodeBarcode);
+    try {
+      const res = await fetch("/api/v1/admin/opname", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "pindai",
+          sesi_id: activeSession.id,
+          kode_barcode: kodeBarcode,
+          temuan: "cocok",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal memproses pemindaian.", variant: "error" });
+        return;
+      }
       setBarcodeScan("");
       await loadData();
+    } catch (error) {
+      console.error("Pemindaian stock opname gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat memindai eksemplar.", variant: "error" });
+    } finally {
+      setPendingAction(null);
+      setPendingBarcode(null);
     }
   };
 
   const handleCommit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSession || !commitMsg.trim()) return;
-    const res = await fetch("/api/v1/admin/opname", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "commit",
-        sesi_id: activeSession.id,
-        pesan_commit: commitMsg.trim(),
-      }),
-    });
-    if (res.ok) {
+    if (!activeSession || !commitMsg.trim() || pendingAction) return;
+    setPendingAction("commit");
+    try {
+      const res = await fetch("/api/v1/admin/opname", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "commit",
+          sesi_id: activeSession.id,
+          pesan_commit: commitMsg.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal mengesahkan stock opname.", variant: "error" });
+        return;
+      }
       setCommitMsg("");
       await loadData();
+      toast({ message: "Stock opname berhasil disahkan.", variant: "success" });
+    } catch (error) {
+      console.error("Pengesahan stock opname gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat mengesahkan opname.", variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -132,7 +172,14 @@ export default function StockOpnamePage() {
             placeholder="Judul sesi opname baru..."
             className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
           />
-          <Button type="submit" size="sm" className="text-xs gap-1">
+          <Button
+            type="submit"
+            size="sm"
+            disabled={pendingAction !== null}
+            loading={pendingAction === "buat_sesi"}
+            loadingText="Membuat sesi..."
+            className="text-xs gap-1"
+          >
             <Plus className="h-3.5 w-3.5" />
             <span>Buat Sesi</span>
           </Button>
@@ -184,10 +231,19 @@ export default function StockOpnamePage() {
                     type="text"
                     value={barcodeScan}
                     onChange={(e) => setBarcodeScan(e.target.value)}
+                    disabled={pendingAction !== null}
                     placeholder="Fast-scan barcode eksemplar..."
                     className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono"
                   />
-                  <Button type="submit" size="sm" variant="outline" className="text-xs">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="outline"
+                    disabled={!barcodeScan.trim() || pendingAction !== null}
+                    loading={pendingAction === "pindai" && pendingBarcode === barcodeScan.trim()}
+                    loadingText="Memproses..."
+                    className="text-xs"
+                  >
                     Pindai
                   </Button>
                 </form>
@@ -198,10 +254,18 @@ export default function StockOpnamePage() {
                     required
                     value={commitMsg}
                     onChange={(e) => setCommitMsg(e.target.value)}
+                    disabled={pendingAction !== null}
                     placeholder="Pesan commit pengesahan opname..."
                     className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs"
                   />
-                  <Button type="submit" size="sm" className="text-xs">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={pendingAction !== null}
+                    loading={pendingAction === "commit"}
+                    loadingText="Mengesahkan..."
+                    className="text-xs"
+                  >
                     Sahkan Opname
                   </Button>
                 </form>
@@ -240,6 +304,9 @@ export default function StockOpnamePage() {
                             type="button"
                             size="sm"
                             onClick={() => handleScan(item.kode_barcode)}
+                            disabled={pendingAction !== null}
+                            loading={pendingAction === "pindai" && pendingBarcode === item.kode_barcode}
+                            loadingText="Memproses..."
                             className="h-7 text-[11px]"
                           >
                             Tandai Cocok

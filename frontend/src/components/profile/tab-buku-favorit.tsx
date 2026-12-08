@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { BookCover } from "@/components/media/book-cover";
-import { Heart, ExternalLink, Trash2 } from "lucide-react";
+import { Heart, ExternalLink, Trash2, LoaderCircle } from "lucide-react";
 import type { BookItem } from "@/types/library";
 
 interface TabBukuFavoritProps {
@@ -19,6 +19,7 @@ export function TabBukuFavorit({ initialBooks, onRefresh }: TabBukuFavoritProps)
     setFavorites(initialBooks);
   }
   const [toastMsg, setToastMsg] = React.useState<string | null>(null);
+  const [removingBookId, setRemovingBookId] = React.useState<string | null>(null);
   const toastTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
   const showToast = React.useCallback((msg: string) => {
@@ -41,15 +42,32 @@ export function TabBukuFavorit({ initialBooks, onRefresh }: TabBukuFavoritProps)
   }, []);
 
   const handleRemove = async (bookId: string, judul: string) => {
-    const res = await fetch("/api/v1/favorit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ buku_id: bookId }),
-    });
-    if (res.ok) {
+    if (removingBookId) return;
+    setRemovingBookId(bookId);
+    try {
+      const res = await fetch("/api/v1/favorit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ buku_id: bookId }),
+      });
+      if (!res.ok) {
+        showToast("Gagal menghapus buku dari favorit.");
+        return;
+      }
+
       setFavorites((prev) => prev.filter((b) => b.id !== bookId));
       showToast(`"${judul}" dihapus dari Buku Favorit.`);
-      await onRefresh?.();
+      try {
+        await onRefresh?.();
+      } catch (error) {
+        console.error("Penyegaran buku favorit gagal:", error);
+        showToast("Buku berhasil dihapus, tetapi daftar belum diperbarui.");
+      }
+    } catch (error) {
+      console.error("Penghapusan buku favorit gagal:", error);
+      showToast("Gagal terhubung ke server saat menghapus buku.");
+    } finally {
+      setRemovingBookId(null);
     }
   };
 
@@ -130,10 +148,21 @@ export function TabBukuFavorit({ initialBooks, onRefresh }: TabBukuFavoritProps)
                   <button
                     type="button"
                     onClick={() => handleRemove(book.id, book.judul)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg border border-border text-muted-foreground text-xs font-semibold hover:text-destructive hover:border-destructive/30 hover:bg-danger-bg transition-colors"
+                    disabled={removingBookId !== null}
+                    aria-busy={removingBookId === book.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg border border-border text-muted-foreground text-xs font-semibold hover:text-destructive hover:border-destructive/30 hover:bg-danger-bg transition-colors disabled:cursor-wait disabled:opacity-50"
                   >
-                    <Trash2 className="h-3 w-3" />
-                    <span>Hapus</span>
+                    {removingBookId === book.id ? (
+                      <>
+                        <LoaderCircle aria-hidden="true" className="h-3 w-3 motion-safe:animate-spin" />
+                        <span>Menghapus...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 className="h-3 w-3" />
+                        <span>Hapus</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>

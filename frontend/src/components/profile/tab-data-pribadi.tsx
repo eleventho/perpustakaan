@@ -46,6 +46,8 @@ export function TabDataPribadi({
   const [tempImageSrc, setTempImageSrc] = React.useState<string | null>(null);
   const [zoomLevel, setZoomLevel] = React.useState(100);
   const [isSavingFoto, setIsSavingFoto] = React.useState(false);
+  const [fotoAction, setFotoAction] = React.useState<"upload" | "delete" | null>(null);
+  const [isSavingContact, setIsSavingContact] = React.useState(false);
 
   // Native Dialog Ref & File Input Ref
   const cropDialogRef = React.useRef<HTMLDialogElement | null>(null);
@@ -103,6 +105,7 @@ export function TabDataPribadi({
   const handleApplyCrop = async () => {
     if (!tempImageSrc || isSavingFoto) return;
     setIsSavingFoto(true);
+    setFotoAction("upload");
     try {
       const img = new window.Image();
       await new Promise<void>((resolve, reject) => {
@@ -153,6 +156,7 @@ export function TabDataPribadi({
       showToast("Gagal menyimpan foto profil.", "error");
     } finally {
       setIsSavingFoto(false);
+      setFotoAction(null);
     }
   };
 
@@ -174,7 +178,7 @@ export function TabDataPribadi({
       e.clientY >= rect.top &&
       e.clientY <= rect.bottom
     );
-    if (!isInDialog) {
+    if (!isSavingFoto && !isInDialog) {
       handleCloseCrop();
     }
   };
@@ -183,10 +187,12 @@ export function TabDataPribadi({
   const handleRemoveFoto = async () => {
     if (isSavingFoto) return;
     setIsSavingFoto(true);
+    setFotoAction("delete");
     try {
       const res = await fetch("/api/v1/profil/foto", { method: "DELETE" });
       if (!res.ok) {
-        showToast("Gagal menghapus foto profil.", "error");
+        const data = await res.json().catch(() => ({}));
+        showToast(data?.detail || "Gagal menghapus foto profil.", "error");
         return;
       }
       const defaultAvatar = "/images/defaults/avatar.webp";
@@ -194,26 +200,39 @@ export function TabDataPribadi({
       onUpdateAvatar?.(defaultAvatar);
       await refreshSession();
       showToast("Foto profil dikembalikan ke avatar bawaan.");
+    } catch (error) {
+      console.error("Penghapusan foto profil gagal:", error);
+      showToast("Gagal terhubung ke server saat menghapus foto profil.", "error");
     } finally {
       setIsSavingFoto(false);
+      setFotoAction(null);
     }
   };
 
   // Simpan perubahan kontak ke database
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/v1/profil", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email.trim() || null }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast(data?.detail || "Gagal menyimpan email.");
-      return;
+    if (isSavingContact) return;
+    setIsSavingContact(true);
+    try {
+      const res = await fetch("/api/v1/profil", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.detail || "Gagal menyimpan email.", "error");
+        return;
+      }
+      await refreshSession();
+      showToast("Informasi kontak berhasil disimpan.");
+    } catch (error) {
+      console.error("Penyimpanan kontak gagal:", error);
+      showToast("Gagal terhubung ke server saat menyimpan email.", "error");
+    } finally {
+      setIsSavingContact(false);
     }
-    await refreshSession();
-    showToast("Informasi kontak berhasil disimpan.");
   };
 
   return (
@@ -291,16 +310,21 @@ export function TabDataPribadi({
                     type="button"
                     size="sm"
                     onClick={() => fileInputRef.current?.click()}
+                    disabled={isSavingFoto}
+                    loading={fotoAction === "upload"}
+                    loadingText="Mengunggah..."
                     className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5 rounded-lg px-3.5 min-h-[38px]"
                   >
                     <Upload className="h-3.5 w-3.5" />
-                    <span>{isSavingFoto ? "Menyimpan..." : "Ganti Foto"}</span>
+                    <span>Ganti Foto</span>
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     disabled={isSavingFoto}
+                    loading={fotoAction === "delete"}
+                    loadingText="Menghapus..."
                     onClick={handleRemoveFoto}
                     className="border-border text-muted-foreground hover:text-destructive hover:bg-danger-bg text-xs font-semibold gap-1.5 rounded-lg px-3.5 min-h-[38px]"
                   >
@@ -416,6 +440,8 @@ export function TabDataPribadi({
             <div className="pt-4 border-t border-border flex justify-end">
               <Button
                 type="submit"
+                loading={isSavingContact}
+                loadingText="Menyimpan..."
                 className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs sm:text-sm font-semibold rounded-lg px-6 min-h-[42px]"
               >
                 Simpan Perubahan
@@ -429,6 +455,9 @@ export function TabDataPribadi({
       <dialog
         ref={cropDialogRef}
         onClick={handleDialogClick}
+        onCancel={(event) => {
+          if (isSavingFoto) event.preventDefault();
+        }}
         onClose={handleCloseCrop}
         aria-labelledby="crop-modal-title"
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-md w-[calc(100%-2rem)]"
@@ -444,6 +473,7 @@ export function TabDataPribadi({
             <button
               type="button"
               onClick={handleCloseCrop}
+              disabled={isSavingFoto}
               className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-heading"
               aria-label="Tutup dialog penyesuaian foto"
             >
@@ -496,6 +526,7 @@ export function TabDataPribadi({
               variant="outline"
               size="sm"
               onClick={handleCloseCrop}
+              disabled={isSavingFoto}
               className="text-xs text-muted-foreground border-border min-h-[38px]"
             >
               Batal
@@ -504,6 +535,8 @@ export function TabDataPribadi({
               type="button"
               size="sm"
               onClick={handleApplyCrop}
+              loading={isSavingFoto && fotoAction === "upload"}
+              loadingText="Menyimpan..."
               className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold min-h-[38px]"
             >
               Terapkan Foto

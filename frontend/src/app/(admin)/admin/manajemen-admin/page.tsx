@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import { ShieldCheck, ShieldOff, Search } from "lucide-react";
 
@@ -19,10 +20,12 @@ interface AdminUserRow {
 
 export default function ManajemenAdminPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const router = useRouter();
   const [users, setUsers] = React.useState<AdminUserRow[]>([]);
   const [search, setSearch] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(true);
+  const [pendingUserId, setPendingUserId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (user && !user.is_admin_master) {
@@ -61,13 +64,26 @@ export default function ManajemenAdminPage() {
   }, [isMaster]);
 
   const handleToggleAdmin = async (target: AdminUserRow, makeAdmin: boolean) => {
-    const res = await fetch(`/api/v1/admin/pengguna/${target.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "ubah_peran", peran: makeAdmin ? "admin" : "warga" }),
-    });
-    if (res.ok) {
+    if (pendingUserId) return;
+    setPendingUserId(target.id);
+    try {
+      const res = await fetch(`/api/v1/admin/pengguna/${target.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ubah_peran", peran: makeAdmin ? "admin" : "warga" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal memperbarui peran admin.", variant: "error" });
+        return;
+      }
       await loadData();
+      toast({ message: makeAdmin ? "Peran admin berhasil diberikan." : "Peran admin berhasil dicabut.", variant: "success" });
+    } catch (error) {
+      console.error("Perubahan peran admin gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat memperbarui peran admin.", variant: "error" });
+    } finally {
+      setPendingUserId(null);
     }
   };
 
@@ -145,6 +161,9 @@ export default function ManajemenAdminPage() {
                             size="sm"
                             variant={isAdm ? "outline" : "default"}
                             onClick={() => handleToggleAdmin(item, !isAdm)}
+                            disabled={pendingUserId !== null}
+                            loading={pendingUserId === item.id}
+                            loadingText={isAdm ? "Memperbarui..." : "Menambahkan..."}
                             className="h-7 text-[11px] gap-1"
                           >
                             {isAdm ? (

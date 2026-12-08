@@ -2,14 +2,17 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { Settings, Save, CheckCircle2 } from "lucide-react";
 
 export default function PengaturanAdminPage() {
+  const { toast } = useToast();
   const [durasi, setDurasi] = React.useState(7);
   const [denda, setDenda] = React.useState(500);
   const [batasJam, setBatasJam] = React.useState(24);
   const [kuotaMaks, setKuotaMaks] = React.useState(1);
   const [saved, setSaved] = React.useState(false);
+  const [isSaving, setIsSaving] = React.useState(false);
 
   React.useEffect(() => {
     fetch("/api/v1/admin/pengaturan", { cache: "no-store" })
@@ -26,19 +29,31 @@ export default function PengaturanAdminPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     setSaved(false);
-    const res = await fetch("/api/v1/admin/pengaturan", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        durasi_pinjam_hari: durasi,
-        denda_per_hari: denda,
-        batas_pengambilan_jam: batasJam,
-        kuota_aktif_maks: kuotaMaks,
-      }),
-    });
-    if (res.ok) {
+    setIsSaving(true);
+    try {
+      const res = await fetch("/api/v1/admin/pengaturan", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          durasi_pinjam_hari: durasi,
+          denda_per_hari: denda,
+          batas_pengambilan_jam: batasJam,
+          kuota_aktif_maks: kuotaMaks,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ message: data?.detail || "Gagal menyimpan kebijakan.", variant: "error" });
+        return;
+      }
       setSaved(true);
+    } catch (error) {
+      console.error("Penyimpanan kebijakan gagal:", error);
+      toast({ message: "Gagal terhubung ke server saat menyimpan kebijakan.", variant: "error" });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -123,7 +138,12 @@ export default function PengaturanAdminPage() {
           ) : (
             <span />
           )}
-          <Button type="submit" className="text-xs font-semibold gap-1.5">
+          <Button
+            type="submit"
+            loading={isSaving}
+            loadingText="Menyimpan..."
+            className="text-xs font-semibold gap-1.5"
+          >
             <Save className="h-3.5 w-3.5" />
             <span>Simpan Kebijakan</span>
           </Button>
