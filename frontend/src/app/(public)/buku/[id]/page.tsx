@@ -12,11 +12,13 @@ import { UserAvatar } from "@/components/media/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { useAuth, type AuthUser } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/toast";
@@ -50,6 +52,7 @@ import {
   ChevronLeft,
   Heart,
   LoaderCircle,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -69,6 +72,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   const [isNotFound, setIsNotFound] = React.useState(false);
 
   const [activeImageIndex, setActiveImageIndex] = React.useState(0);
+  const [isCoverFullscreenOpen, setIsCoverFullscreenOpen] = React.useState(false);
   const [selectedDuration, setSelectedDuration] = React.useState<number>(7);
   const [durationType, setDurationType] = React.useState<"7" | "custom">("7");
   const [customDays, setCustomDays] = React.useState("14");
@@ -465,11 +469,40 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
         <header className="fixed inset-x-0 top-0 z-[75] border-b border-border bg-card/95 pt-[env(safe-area-inset-top)] shadow-xs backdrop-blur-sm md:hidden">
           <div className="mx-auto flex h-14 w-full items-center gap-4 px-4">
             <Link href="/" aria-label="Kembali ke beranda" className="flex h-11 w-9 shrink-0 items-center justify-center text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-              <ArrowLeft className="h-6 w-6" aria-hidden="true" />
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </Link>
             <h1 className="min-w-0 truncate text-base font-bold text-heading">{book?.judul}</h1>
           </div>
         </header>
+      )}
+
+      {!showCompactMobileHeader && (
+        <>
+          <Link
+            href="/"
+            aria-label="Kembali ke halaman publik"
+            className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm lg:hidden"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+          <button
+            type="button"
+            onClick={handleFavoriteClick}
+            className="fixed right-3 top-3 z-50 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
+            aria-label={isFavorited ? "Hapus dari favorit" : "Tambah ke favorit"}
+            aria-pressed={isFavorited}
+          >
+            <Heart
+              className={cn(
+                "h-5 w-5 transition-colors duration-200",
+                isFavorited
+                  ? "fill-pink-500 text-pink-500"
+                  : "fill-none text-muted-foreground"
+              )}
+              aria-hidden="true"
+            />
+          </button>
+        </>
       )}
 
       <main className="relative min-w-0 w-full flex-1 pb-24 md:py-8">
@@ -513,34 +546,72 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             <div className="grid min-w-0 grid-cols-1 items-start gap-0 lg:grid-cols-12 lg:gap-8">
               {/* KOLOM KIRI: SAMPUL BUKU & THUMBNAILS DI BAWAHNYA */}
               <div className="min-w-0 space-y-4 lg:col-span-5 xl:col-span-4">
-                <div className="relative mx-auto w-full max-w-none overflow-hidden bg-muted/20 lg:max-w-[280px] lg:rounded-xl lg:border lg:border-border/80 lg:shadow-md xl:max-w-[310px]">
-                  <Link href="/" aria-label="Kembali ke beranda" className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full border border-border/80 bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:hidden">
-                    <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                  </Link>
-                  <BookCover
-                    src={galleryImages[activeImageIndex]}
-                    judul={book.judul}
-                    kategoriSlug={book.kategori_id.replace("cat-", "")}
-                    priority
-                    fit="cover"
-                    borderless
-                    className="w-full aspect-[2/3]"
-                  />
-                </div>
+                <Dialog open={isCoverFullscreenOpen} onOpenChange={setIsCoverFullscreenOpen}>
+                  <div className="relative left-1/2 w-[calc(100%+24px)] max-w-[440px] -translate-x-1/2 bg-muted/20 md:left-auto md:mx-auto md:w-full md:max-w-[360px] md:translate-x-0 lg:max-w-[280px] lg:overflow-hidden lg:rounded-xl lg:border lg:border-border/80 lg:shadow-md xl:max-w-[310px]">
+                    <div className="relative mx-auto aspect-[5/5] w-[calc(100%-24px)] max-w-[400px] overflow-hidden md:aspect-[2/3] md:w-full md:max-w-none">
+                      <BookCover
+                        src={galleryImages[activeImageIndex]}
+                        judul={book.judul}
+                        kategoriSlug={book.kategori_id.replace("cat-", "")}
+                        priority
+                        fit="cover"
+                        borderless
+                        className="absolute inset-0 h-full w-full [&>img]:object-contain md:[&>img]:object-cover"
+                      />
+                      <DialogTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Perbesar sampul buku ${book.judul}`}
+                          className="absolute inset-0 z-10 cursor-zoom-in rounded-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                        />
+                      </DialogTrigger>
+                    </div>
+                  </div>
+
+                  <DialogContent
+                    showCloseButton={false}
+                    overlayClassName="!bg-black/90 !backdrop-blur-none !overflow-hidden !overscroll-contain"
+                    className="!left-0 !top-0 !z-[80] !h-[100dvh] !max-h-none !w-full !max-w-none !translate-x-0 !translate-y-0 !gap-0 !overflow-hidden !overscroll-contain !rounded-none !border-0 !bg-cover-viewer-background !p-0 !shadow-none"
+                  >
+                    <DialogTitle className="sr-only">Sampul buku {book.judul}</DialogTitle>
+                    <DialogClose asChild>
+                      <button
+                        type="button"
+                        aria-label="Tutup tampilan sampul"
+                        className="absolute left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:left-auto md:right-6 md:top-6"
+                      >
+                        <ArrowLeft className="h-5 w-5 md:hidden" aria-hidden="true" />
+                        <X className="hidden h-5 w-5 md:block" aria-hidden="true" />
+                      </button>
+                    </DialogClose>
+                    <div className="absolute left-1/2 top-1/2 w-[min(calc(100vw_-_1.5rem),45dvh)] -translate-x-1/2 -translate-y-1/2 md:w-[min(calc(100vw_-_3rem),55dvh)] lg:w-[min(calc(100vw_-_4rem),60dvh)]">
+                      <BookCover
+                        src={galleryImages[activeImageIndex]}
+                        judul={book.judul}
+                        kategoriSlug={book.kategori_id.replace("cat-", "")}
+                        priority
+                        fit="contain"
+                        borderless
+                        sizes="(max-width: 767px) 95vw, (max-width: 1023px) 75vw, 60vh"
+                        className="w-full [&>img]:object-contain"
+                      />
+                    </div>
+                  </DialogContent>
+                </Dialog>
 
                 {/* Thumbnail Gambar Buku di Bawah Cover */}
                 {galleryImages.length > 1 && (
-                  <div className="flex items-center justify-center gap-2.5 py-2 px-1 overflow-x-auto overflow-y-hidden no-scrollbar">
+                  <div className="flex items-center justify-center gap-2.5 overflow-x-auto overflow-y-hidden px-1 py-2 no-scrollbar">
                     {galleryImages.map((img, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => setActiveImageIndex(idx)}
                         className={cn(
-                          "relative w-12 sm:w-14 aspect-[2/3] rounded-lg overflow-hidden border-2 transition-all shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                          "relative w-12 shrink-0 cursor-pointer aspect-[2/3] overflow-hidden rounded-lg border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-14",
                           activeImageIndex === idx
                             ? "border-primary ring-2 ring-primary/25 shadow-xs"
-                            : "border-border/80 opacity-70 hover:opacity-100 hover:border-primary/50"
+                            : "border-border/80 opacity-70 hover:border-primary/50 hover:opacity-100"
                         )}
                         aria-label={`Lihat gambar sampul ${idx + 1}`}
                       >
@@ -569,8 +640,9 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                     <button
                       type="button"
                       onClick={handleFavoriteClick}
-                      className="shrink-0 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-background hover:bg-muted/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                      className="hidden shrink-0 h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-background transition-colors hover:bg-muted/60 active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:flex"
                       aria-label={isFavorited ? "Hapus dari favorit" : "Tambah ke favorit"}
+                      aria-pressed={isFavorited}
                     >
                       <Heart
                         className={cn(
@@ -579,16 +651,13 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                             ? "fill-pink-500 text-pink-500"
                             : "fill-none text-muted-foreground"
                         )}
+                        aria-hidden="true"
                       />
                     </button>
                   </div>
                   <p className="text-sm font-medium text-muted-foreground">
                     {book.penulis} · {book.penerbit}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {book.tahun}
-                  </p>
-
                   {/* Rating & Ulasan */}
                   <div className="flex items-center gap-2 pt-1 text-xs font-semibold">
                     <div className="flex items-center gap-1 text-amber-500">
@@ -609,10 +678,10 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                   </div>
                 </div>
 
-                <div className="border-t border-border" />
+                <div className="hidden border-t border-border lg:block" />
 
                 {/* 2. SINOPSIS */}
-                <div className="space-y-1.5">
+                <div className="hidden space-y-1.5 lg:block">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
                     SINOPSIS
                   </span>
@@ -723,7 +792,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
           <section
             id="sinopsis-lengkap"
             aria-labelledby="full-desc-heading"
-            className="min-w-0 space-y-4 border-0 border-b border-border/70 bg-background px-4 py-6 shadow-none scroll-mt-24 lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
+            className="min-w-0 space-y-4 border-0 border-b border-t border-border/70 bg-background px-1 pt-5 pb-6 shadow-none scroll-mt-24 sm:pt-6 lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
           >
             <h2 id="full-desc-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
               SINOPSIS
@@ -739,7 +808,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="book-detail-heading"
-            className="min-w-0 space-y-6 border-0 border-b border-border/70 bg-background px-4 py-6 shadow-none lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
+            className="min-w-0 space-y-6 border-0 border-b border-border/70 bg-background px-1 pt-5 pb-6 shadow-none sm:pt-6 lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
           >
             <h2 id="book-detail-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
               DETAIL BUKU
@@ -799,32 +868,28 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Informasi Koleksi
               </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-                <div className="bg-muted/40 p-3 rounded-lg border border-border/70">
-                  <span className="text-muted-foreground block text-[11px]">Total Eksemplar</span>
-                  <span className="text-base font-bold text-foreground mt-0.5 block">{book.total_eksemplar}</span>
+              <div className="grid grid-cols-1 gap-x-8 gap-y-2.5 text-xs sm:grid-cols-2">
+                <div className="flex justify-between border-b border-border/50 py-1">
+                  <span className="text-muted-foreground">Total Eksemplar</span>
+                  <span className="text-right font-semibold text-foreground">{book.total_eksemplar}</span>
                 </div>
-                <div className="bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/20">
-                  <span className="text-emerald-700 block text-[11px]">Tersedia</span>
-                  <span className="text-base font-bold text-emerald-600 mt-0.5 block">
-                    {book.eksemplar_tersedia}
-                  </span>
+                <div className="flex justify-between border-b border-border/50 py-1">
+                  <span className="text-muted-foreground">Tersedia</span>
+                  <span className="text-right font-semibold text-foreground">{book.eksemplar_tersedia}</span>
                 </div>
-                <div className="bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
-                  <span className="text-amber-700 block text-[11px]">Direservasi</span>
-                  <span className="text-base font-bold text-amber-600 mt-0.5 block">
-                    {book.eksemplar_direservasi ?? 0}
-                  </span>
+                <div className="flex justify-between border-b border-border/50 py-1">
+                  <span className="text-muted-foreground">Direservasi</span>
+                  <span className="text-right font-semibold text-foreground">{book.eksemplar_direservasi ?? 0}</span>
                 </div>
-                <div className="bg-blue-500/10 p-3 rounded-lg border border-blue-500/20">
-                  <span className="text-blue-700 block text-[11px]">Dipinjam</span>
-                  <span className="text-base font-bold text-blue-600 mt-0.5 block">
+                <div className="flex justify-between border-b border-border/50 py-1">
+                  <span className="text-muted-foreground">Dipinjam</span>
+                  <span className="text-right font-semibold text-foreground">
                     {(book.eksemplar || []).filter((e) => e.status === "dipinjam").length}
                   </span>
                 </div>
-                <div className="bg-purple-500/10 p-3 rounded-lg border border-purple-500/20">
-                  <span className="text-purple-700 block text-[11px]">Rusak / Hilang</span>
-                  <span className="text-base font-bold text-purple-600 mt-0.5 block">
+                <div className="flex justify-between border-b border-border/50 py-1">
+                  <span className="text-muted-foreground">Rusak / Hilang</span>
+                  <span className="text-right font-semibold text-foreground">
                     {(book.eksemplar || []).filter((e) => e.status === "rusak" || e.status === "hilang").length}
                   </span>
                 </div>
@@ -837,7 +902,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="reviews-heading"
-            className="min-w-0 space-y-6 border-0 border-b border-border/70 bg-background px-4 py-6 shadow-none lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
+            className="min-w-0 space-y-6 border-0 border-b border-border/70 bg-background px-1 pt-5 pb-6 shadow-none sm:pt-6 lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <h2 id="reviews-heading" className="text-base sm:text-lg font-bold text-foreground tracking-tight">
@@ -1117,7 +1182,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
              ========================================================================= */}
           <section
             aria-labelledby="related-heading"
-            className="min-w-0 space-y-4 bg-background px-4 py-6 shadow-none lg:space-y-5 lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
+            className="min-w-0 space-y-4 bg-background px-1 pt-5 pb-6 shadow-none sm:pt-6 lg:space-y-5 lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-7 lg:shadow-xs"
           >
             <div className="flex flex-col gap-2 border-b border-border pb-3 md:flex-row md:items-center md:justify-between md:pb-4">
               <div>
