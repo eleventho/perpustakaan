@@ -12,6 +12,45 @@ const ulasanSchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
+    const saya = request.nextUrl.searchParams.get("saya");
+    if (saya === "1") {
+      const sesi = await ambilSesiAktif();
+      if (!sesi) {
+        return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
+      }
+
+      const myReviews = await prisma.ulasan.findMany({
+        where: { pengguna_id: sesi.pengguna.id },
+        include: {
+          buku: {
+            select: {
+              id: true,
+              judul: true,
+              penulis: true,
+              cover_url: true,
+              kategori: { select: { nama: true, slug: true } },
+            },
+          },
+        },
+        orderBy: { created_at: "desc" },
+      });
+
+      return NextResponse.json({
+        data: myReviews.map((u) => ({
+          id: u.id,
+          buku_id: u.buku_id,
+          judul_buku: u.buku.judul,
+          penulis_buku: u.buku.penulis,
+          cover_url: u.buku.cover_url,
+          kategori_nama: u.buku.kategori.nama,
+          kategori_slug: u.buku.kategori.slug,
+          rating: u.rating,
+          komentar: u.komentar,
+          tanggal: u.created_at.toISOString(),
+        })),
+      });
+    }
+
     const bukuId = request.nextUrl.searchParams.get("buku_id");
     if (!bukuId) {
       return problemResponse(400, "MISSING_PARAM", "Parameter Kurang", "Parameter buku_id wajib diisi.");
@@ -104,5 +143,31 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("Ulasan POST error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menyimpan ulasan.");
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const sesi = await ambilSesiAktif();
+    if (!sesi) {
+      return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
+    }
+
+    const bukuId = request.nextUrl.searchParams.get("buku_id");
+    if (!bukuId) {
+      return problemResponse(400, "MISSING_PARAM", "Parameter Kurang", "Parameter buku_id wajib diisi.");
+    }
+
+    await prisma.ulasan.deleteMany({
+      where: {
+        pengguna_id: sesi.pengguna.id,
+        buku_id: bukuId,
+      },
+    });
+
+    return NextResponse.json({ deleted: true });
+  } catch (err) {
+    console.error("Ulasan DELETE error:", err);
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menghapus ulasan.");
   }
 }

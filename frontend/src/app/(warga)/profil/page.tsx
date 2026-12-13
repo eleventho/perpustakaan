@@ -13,6 +13,7 @@ import {
   Heart,
   LogOut,
   ShieldCheck,
+  Star,
   User,
 } from "lucide-react";
 import { UtilityBar } from "@/components/layout/utility-bar";
@@ -43,6 +44,7 @@ import {
   TabPeminjamanSaya,
   TabAntreanBuku,
   TabBukuFavorit,
+  TabUlasanAnda,
   TabPengaturanAkun,
   TabDaftarBlokir,
 } from "@/components/profile";
@@ -53,6 +55,7 @@ const VALID_TABS: ProfileTab[] = [
   "peminjaman",
   "antrean",
   "riwayat",
+  "ulasan",
   "favorit",
   "data-pribadi",
   "pengaturan",
@@ -64,6 +67,7 @@ const TAB_LABELS: Record<ProfileTab, string> = {
   peminjaman: "Peminjaman Buku",
   antrean: "Antrean Buku",
   riwayat: "Riwayat Membaca",
+  ulasan: "Ulasan Anda",
   favorit: "Buku Favorit",
   "data-pribadi": "Data Pribadi",
   pengaturan: "Pengaturan Akun",
@@ -301,6 +305,7 @@ export default function ProfilPage() {
         />
       )}
       {activeTab === "riwayat" && <TabRiwayatMembaca />}
+      {activeTab === "ulasan" && <TabUlasanAnda />}
       {activeTab === "peminjaman" && (
         isLoadingLoans ? (
           <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
@@ -464,6 +469,16 @@ export default function ProfilPage() {
                     <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                   <Link
+                    href="/profil?tab=ulasan"
+                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                  >
+                    <span className="flex items-center gap-3.5">
+                      <Star className="h-5 w-5 text-foreground/80" />
+                      <span>Ulasan Anda</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                  <Link
                     href="/profil?tab=data-pribadi"
                     className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
@@ -541,7 +556,7 @@ export default function ProfilPage() {
 
             <main
               className={
-                activeTab === "peminjaman" || activeTab === "antrean"
+                activeTab === "peminjaman" || activeTab === "antrean" || activeTab === "ulasan"
                   ? "flex-1 pb-24"
                   : "flex-1 px-4 py-4 pb-24 space-y-4"
               }

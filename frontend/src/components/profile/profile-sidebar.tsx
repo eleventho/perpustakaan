@@ -11,6 +11,7 @@ import {
   User,
   Settings,
   ShieldAlert,
+  Star,
   LogOut,
 } from "lucide-react";
 
@@ -19,6 +20,7 @@ export type ProfileTab =
   | "peminjaman"
   | "antrean"
   | "riwayat"
+  | "ulasan"
   | "favorit"
   | "data-pribadi"
   | "pengaturan"
@@ -61,6 +63,7 @@ export function ProfileSidebar({
         { id: "peminjaman", label: "Peminjaman Buku", icon: BookMarked },
         { id: "antrean", label: "Antrean Buku", icon: Clock },
         { id: "riwayat", label: "Riwayat Membaca", icon: BookOpen },
+        { id: "ulasan", label: "Ulasan Anda", icon: Star },
         { id: "favorit", label: "Buku Favorit", icon: Heart },
       ],
     },
