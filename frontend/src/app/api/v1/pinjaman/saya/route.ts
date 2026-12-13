@@ -42,6 +42,11 @@ export async function GET() {
             orderBy: { created_at: "desc" },
             take: 1,
           },
+          denda: {
+            select: { nominal: true, status: true },
+            orderBy: { created_at: "desc" },
+            take: 1,
+          },
         },
         orderBy: { tanggal_pinjam: "desc" },
       }),
@@ -145,6 +150,7 @@ export async function GET() {
           ajuan_perpanjangan_terakhir: lastExt,
           bisa_diperpanjang: alasanTidakBisa === null,
           alasan_tidak_bisa_perpanjang: alasanTidakBisa,
+          denda_nominal: p.denda[0]?.nominal ?? 0,
         };
       }),
       reservasi: reservasi.map((r) => ({

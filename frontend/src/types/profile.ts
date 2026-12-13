@@ -17,6 +17,7 @@ export interface UserLoanItem {
   sisa_hari: number;
   bisa_diperpanjang: boolean;
   alasan_perpanjangan?: string;
+  denda_nominal?: number;
 }
 
 export interface UserQueueItem {

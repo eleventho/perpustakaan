@@ -54,6 +54,7 @@ export async function GET() {
         rating_rata: ratingRata,
         jumlah_ulasan: jumlahUlasan,
         is_favorit: true,
+        favorited_at: f.created_at.toISOString(),
       };
     });
 

@@ -771,16 +771,19 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                   </p>
                 </div>
 
-                {/* 5. TOMBOL AKSI (Antre Buku di kiri & Ajukan Peminjaman di kanan) */}
+                {/* 5. TOMBOL AKSI (Sesuai Ketersediaan Eksemplar) */}
                 <div className="hidden flex-wrap gap-3 pt-2 md:flex">
-                  <Button type="button" variant="outline" onClick={() => handleActionClick("antre")} className="min-h-11 gap-2">
-                    <Users className="h-4 w-4" />
-                    Antre Buku
-                  </Button>
-                  <Button type="button" disabled={book.eksemplar_tersedia <= 0} onClick={() => handleActionClick("booking")} className="min-h-11 gap-2">
-                    <Clock className="h-4 w-4" />
-                    Ajukan Peminjaman
-                  </Button>
+                  {book.eksemplar_tersedia > 0 ? (
+                    <Button type="button" onClick={() => handleActionClick("booking")} className="min-h-11 gap-2">
+                      <Clock className="h-4 w-4" />
+                      Ajukan Peminjaman
+                    </Button>
+                  ) : (
+                    <Button type="button" onClick={() => handleActionClick("antre")} className="min-h-11 gap-2">
+                      <Users className="h-4 w-4" />
+                      Antre Buku
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>
@@ -1396,15 +1399,18 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
       {!isWriteReviewOpen && actionType === null && (
         <div className="fixed inset-x-0 bottom-0 z-[70] mx-auto w-full border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(0,0,0,0.16)] md:hidden">
-          <div className="mx-auto flex w-full max-w-lg gap-2">
-            <Button type="button" variant="outline" onClick={() => handleActionClick("antre")} className="h-12 min-h-11 min-w-0 flex-1 gap-1.5 px-2 text-[11px] font-semibold">
-              <Users className="h-4 w-4 shrink-0" />
-              <span className="truncate">Antre Buku</span>
-            </Button>
-            <Button type="button" disabled={book.eksemplar_tersedia <= 0} onClick={() => handleActionClick("booking")} className="h-12 min-h-11 min-w-0 flex-1 gap-1.5 px-2 text-[11px] font-semibold">
-              <Clock className="h-4 w-4 shrink-0" />
-              <span className="truncate">Ajukan Peminjaman</span>
-            </Button>
+          <div className="mx-auto flex w-full max-w-lg">
+            {book.eksemplar_tersedia > 0 ? (
+              <Button type="button" onClick={() => handleActionClick("booking")} className="h-12 min-h-11 w-full gap-2 px-4 text-xs font-semibold">
+                <Clock className="h-4 w-4 shrink-0" />
+                <span>Ajukan Peminjaman</span>
+              </Button>
+            ) : (
+              <Button type="button" onClick={() => handleActionClick("antre")} className="h-12 min-h-11 w-full gap-2 px-4 text-xs font-semibold">
+                <Users className="h-4 w-4 shrink-0" />
+                <span>Antre Buku</span>
+              </Button>
+            )}
           </div>
         </div>
       )}

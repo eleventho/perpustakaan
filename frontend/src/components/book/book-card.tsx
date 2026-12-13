@@ -35,7 +35,14 @@ export function BookCard({
   }
 
   const isAvailable = book.eksemplar_tersedia > 0;
-  const statusDotClass = isAvailable ? "bg-emerald-500" : "bg-destructive";
+  const unavailableLabel =
+    book.total_eksemplar <= 0
+      ? "Tidak Tersedia"
+      : typeof book.jumlah_antrean === "number" &&
+          typeof book.maks_antrean === "number" &&
+          book.jumlah_antrean >= book.maks_antrean
+        ? "Antrean Penuh"
+        : "Stok Habis";
   const ratingValue = typeof book.rating_rata === "number"
     ? book.rating_rata
     : typeof book.rating === "number"
@@ -120,8 +127,16 @@ export function BookCard({
           kategoriSlug={book.kategori_slug || book.kategori_id}
           fit="cover"
           borderless
-          className="w-full aspect-[2/3] rounded-none border-none shadow-none"
+          className={`w-full aspect-[2/3] rounded-none border-none shadow-none transition-opacity duration-200 ${!isAvailable ? "opacity-55 grayscale-[25%]" : ""}`}
         />
+
+        {!isAvailable && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/25 px-2">
+            <span className="rounded-full border border-destructive/20 bg-danger-bg/95 px-3.5 py-1.5 text-xs font-bold text-danger-fg shadow-xs">
+              {unavailableLabel}
+            </span>
+          </div>
+        )}
 
         {/* Ikon Favorit di Sudut Kanan Atas Cover */}
         <button
@@ -129,7 +144,7 @@ export function BookCard({
           onClick={handleFavoriteClick}
           disabled={isTogglingFav}
           aria-busy={isTogglingFav}
-          className="absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 backdrop-blur-xs shadow-sm transition-all duration-200 hover:bg-white hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+          className="absolute top-2.5 right-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 backdrop-blur-xs shadow-sm transition-all duration-200 hover:bg-white hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
           aria-label={isTogglingFav
             ? "Memperbarui favorit"
             : isFavorited
@@ -150,14 +165,10 @@ export function BookCard({
       </div>
 
       {/* Area Informasi Buku: 3 Baris */}
-      <div className={`flex flex-1 flex-col justify-between gap-1.5 ${isCompact ? "px-3 py-2.5" : "px-3.5 py-3"}`}>
-        {/* Baris 1: Titik Status + Judul (truncate) + Rating (kanan) */}
+      <div className={`flex flex-1 flex-col justify-between gap-1.5 transition-opacity duration-200 ${isCompact ? "px-3 py-2.5" : "px-3.5 py-3"} ${!isAvailable ? "opacity-65" : ""}`}>
+        {/* Baris 1: Judul (truncate) + Rating (kanan) */}
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span
-              className={`h-2 w-2 rounded-full shrink-0 ${statusDotClass}`}
-              aria-label={isAvailable ? "Tersedia" : "Tidak tersedia"}
-            />
+          <div className="flex items-center min-w-0 flex-1">
             <h3 className={`truncate font-bold text-heading group-hover:text-primary transition-colors ${isCompact ? "text-[12.5px]" : "text-[13px]"}`}>
               {book.judul}
             </h3>

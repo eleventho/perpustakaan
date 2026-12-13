@@ -3,11 +3,32 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import {
+  ArrowLeft,
+  BookMarked,
+  BookOpen,
+  ChevronRight,
+  Clock,
+  FileCheck2,
+  Heart,
+  LogOut,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 import { UtilityBar } from "@/components/layout/utility-bar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { UserAvatar } from "@/components/media/user-avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth-context";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import type { BookItem } from "@/types/library";
@@ -40,7 +61,7 @@ const VALID_TABS: ProfileTab[] = [
 
 const TAB_LABELS: Record<ProfileTab, string> = {
   dashboard: "Dashboard",
-  peminjaman: "Peminjaman",
+  peminjaman: "Peminjaman Buku",
   antrean: "Antrean Buku",
   riwayat: "Riwayat Membaca",
   favorit: "Buku Favorit",
@@ -62,7 +83,10 @@ export default function ProfilPage() {
   const loansLoadedRef = React.useRef(false);
   const favoritesLoadedRef = React.useRef(false);
 
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = React.useState(false);
+
   const rawTab = searchParams.get("tab");
+  const isMobileHub = !rawTab;
   const activeTab: ProfileTab =
     rawTab && VALID_TABS.includes(rawTab as ProfileTab)
       ? (rawTab as ProfileTab)
@@ -139,6 +163,7 @@ export default function ProfilPage() {
                   ? p.bisa_diperpanjang
                   : p.status === "aktif" && ajuan?.status !== "menunggu",
               alasan_perpanjangan: ajuan?.alasan ? String(ajuan.alasan) : undefined,
+              denda_nominal: typeof p.denda_nominal === "number" ? p.denda_nominal : 0,
             };
           }
         );
@@ -250,16 +275,315 @@ export default function ProfilPage() {
     );
   }
 
+  const activeLoansCount = loans.filter((l) => l.status !== "kembali").length;
+  const activeQueuesCount = queues.filter((q) => q.status === "menunggu" || q.status === "siap_diambil").length;
+
+  const renderTabContent = () => (
+    <>
+      {activeTab === "dashboard" && (
+        isLoadingLoans ? (
+          <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+            <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+          </div>
+        ) : (
+          <TabDashboard
+            loans={loans}
+            onNavigateTab={(t) => handleSelectTab(t)}
+          />
+        )
+      )}
+      {activeTab === "data-pribadi" && (
+        <TabDataPribadi
+          initialNama={user.nama_lengkap}
+          initialIdentitas={user.nomor_induk}
+          initialKelas={user.kelas_atau_jabatan}
+          initialFotoUrl={user.foto_url || null}
+        />
+      )}
+      {activeTab === "riwayat" && <TabRiwayatMembaca />}
+      {activeTab === "peminjaman" && (
+        isLoadingLoans ? (
+          <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+            <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+          </div>
+        ) : (
+          <TabPeminjamanSaya
+            key={initialLoanSubtab ?? "aktif"}
+            initialLoans={loans}
+            initialQueues={queues}
+            initialSubtab={initialLoanSubtab}
+            onRefresh={async () => {
+              await Promise.all([fetchPinjamanData(), refreshSession()]);
+            }}
+          />
+        )
+      )}
+      {activeTab === "antrean" && (
+        isLoadingLoans ? (
+          <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+            <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+          </div>
+        ) : (
+          <TabAntreanBuku
+            initialQueues={queues}
+            onRefresh={async () => {
+              await Promise.all([fetchPinjamanData(), refreshSession()]);
+            }}
+          />
+        )
+      )}
+      {activeTab === "favorit" && (
+        isLoadingFavorites ? (
+          <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
+            <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+          </div>
+        ) : (
+          <TabBukuFavorit
+            initialBooks={favorites}
+            onRefresh={fetchFavoritesData}
+          />
+        )
+      )}
+      {activeTab === "pengaturan" && <TabPengaturanAkun />}
+      {activeTab === "blokir" && <TabDaftarBlokir isBlocked={user.is_blocked} />}
+    </>
+  );
+
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <UtilityBar />
-      <Header />
+      <div className="hidden lg:block">
+        <UtilityBar />
+        <Header />
+      </div>
 
-      <main className="flex-1 pt-3 pb-24 md:py-8">
-        <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-4 md:space-y-6">
+      {/* =====================================================================
+          MOBILE VIEW (< 1024px): Hub Akun ala Gramedia atau Sub-halaman Penuh
+         ===================================================================== */}
+      <div className="flex flex-1 flex-col lg:hidden">
+        {isMobileHub ? (
+          <>
+            {/* Header Halaman */}
+            <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-card px-4 pt-[env(safe-area-inset-top,0px)]">
+              <h1 className="text-lg font-bold tracking-tight text-heading">Akun</h1>
+            </header>
+
+            <main className="flex-1 pb-24">
+              {/* Banner Profil Singkat (tap untuk lihat/edit profil) */}
+              <div className="bg-primary-soft/35 px-4 pt-5 pb-8">
+                <Link
+                  href="/profil?tab=data-pribadi"
+                  className="flex items-center gap-4 rounded-xl p-1 transition-opacity active:opacity-80"
+                >
+                  <UserAvatar
+                    src={user.foto_url || "/images/defaults/avatar.webp"}
+                    nama={user.nama_lengkap}
+                    size={64}
+                    className="h-16 w-16 border-2 border-card shadow-xs"
+                  />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="truncate text-base font-bold text-heading">
+                      {user.nama_lengkap}
+                    </p>
+                    <p className="truncate text-xs font-semibold text-primary">
+                      {user.kelas_atau_jabatan}
+                    </p>
+                    <p className="font-mono text-xs text-muted-foreground">
+                      NIS/NIP: {user.nomor_induk}
+                    </p>
+                  </div>
+                </Link>
+              </div>
+
+              {/* Quick Counter Card (mengambang di bawah banner) */}
+              <div className="mx-4 -mt-5 rounded-xl border border-border bg-card shadow-sm">
+                <div className="grid grid-cols-2 divide-x divide-border">
+                  <Link
+                    href="/profil?tab=peminjaman"
+                    className="flex items-center justify-between px-4 py-3.5 min-h-[56px] transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/40 active:scale-[0.98] rounded-l-xl"
+                  >
+                    <div className="min-w-0">
+                      <span className="block text-[11px] text-muted-foreground">Pinjaman Aktif</span>
+                      <span className="text-sm font-bold text-heading">{activeLoansCount} Buku</span>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </Link>
+                  <Link
+                    href="/profil?tab=antrean"
+                    className="flex items-center justify-between px-4 py-3.5 min-h-[56px] transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/40 active:scale-[0.98] rounded-r-xl"
+                  >
+                    <div className="min-w-0">
+                      <span className="block text-[11px] text-muted-foreground">Antrean</span>
+                      <span className="text-sm font-bold text-primary">{activeQueuesCount} Buku</span>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </Link>
+                </div>
+              </div>
+
+              {/* Daftar Menu Utama */}
+              <nav aria-label="Menu Akun Mobile" className="mt-4 px-2">
+                <div className="space-y-0.5">
+                  <Link
+                    href="/profil?tab=peminjaman"
+                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                  >
+                    <span className="flex items-center gap-3.5">
+                      <BookMarked className="h-5 w-5 text-foreground/80" />
+                      <span>Peminjaman Buku</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                  <Link
+                    href="/profil?tab=antrean"
+                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                  >
+                    <span className="flex items-center gap-3.5">
+                      <Clock className="h-5 w-5 text-foreground/80" />
+                      <span>Antrean Buku</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                  <Link
+                    href="/favorit"
+                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                  >
+                    <span className="flex items-center gap-3.5">
+                      <Heart className="h-5 w-5 text-foreground/80" />
+                      <span>Favorit</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                  <Link
+                    href="/profil?tab=riwayat"
+                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                  >
+                    <span className="flex items-center gap-3.5">
+                      <BookOpen className="h-5 w-5 text-foreground/80" />
+                      <span>Riwayat Membaca</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                  <Link
+                    href="/profil?tab=data-pribadi"
+                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                  >
+                    <span className="flex items-center gap-3.5">
+                      <User className="h-5 w-5 text-foreground/80" />
+                      <span>Akun</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                </div>
+
+                {/* Divider Tipis -> Syarat & Kebijakan */}
+                <div className="my-2 border-t border-border" />
+
+                <div className="space-y-0.5">
+                  <Link
+                    href="/syarat-ketentuan"
+                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                  >
+                    <span className="flex items-center gap-3.5">
+                      <FileCheck2 className="h-5 w-5 text-foreground/80" />
+                      <span>Syarat &amp; Ketentuan</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                  <Link
+                    href="/kebijakan-privasi"
+                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                  >
+                    <span className="flex items-center gap-3.5">
+                      <ShieldCheck className="h-5 w-5 text-foreground/80" />
+                      <span>Kebijakan Privasi</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                </div>
+
+                {/* Divider Tipis -> Keluar (Konfirmasi) */}
+                <div className="my-2 border-t border-border" />
+
+                <button
+                  type="button"
+                  onClick={() => setIsLogoutConfirmOpen(true)}
+                  className="flex w-full min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-destructive transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-danger-bg/60 active:scale-[0.98] text-left"
+                >
+                  <span className="flex items-center gap-3.5">
+                    <LogOut className="h-5 w-5" />
+                    <span>Keluar</span>
+                  </span>
+                </button>
+              </nav>
+            </main>
+
+            <MobileNav />
+          </>
+        ) : (
+          <>
+            {/* Mobile Sub-page Header: Panah Kembali di Pojok Kiri Atas */}
+            <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-card px-2 pt-[env(safe-area-inset-top,0px)]">
+              <div className="flex min-w-0 items-center gap-1">
+                <Link
+                  href="/profil"
+                  aria-label="Kembali ke Akun"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted active:scale-95"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </Link>
+                <h1 className="truncate text-base font-bold text-heading">
+                  {activeTab === "data-pribadi" || activeTab === "pengaturan"
+                    ? "Akun"
+                    : TAB_LABELS[activeTab]}
+                </h1>
+              </div>
+            </header>
+
+            <main className={activeTab === "peminjaman" ? "flex-1 pb-24" : "flex-1 px-4 py-4 pb-24 space-y-4"}>
+              {(activeTab === "data-pribadi" || activeTab === "pengaturan") && (
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/40 p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab("data-pribadi")}
+                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
+                      activeTab === "data-pribadi"
+                        ? "bg-card text-primary shadow-xs"
+                        : "text-muted-foreground hover:text-heading"
+                    }`}
+                  >
+                    Data Pribadi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab("pengaturan")}
+                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
+                      activeTab === "pengaturan"
+                        ? "bg-card text-primary shadow-xs"
+                        : "text-muted-foreground hover:text-heading"
+                    }`}
+                  >
+                    Keamanan &amp; Sandi
+                  </button>
+                </div>
+              )}
+              {renderTabContent()}
+            </main>
+
+            {(activeTab === "peminjaman" || activeTab === "antrean" || activeTab === "riwayat") && (
+              <MobileNav />
+            )}
+          </>
+        )}
+      </div>
+
+      {/* =====================================================================
+          DESKTOP VIEW (>= 1024px): Layout Sidebar & Tab Standar
+         ===================================================================== */}
+      <main className="hidden lg:block flex-1 py-8">
+        <div className="mx-auto w-[min(calc(100%-48px),1280px)] space-y-6">
           <nav
             aria-label="Breadcrumb"
-            className="hidden items-center gap-1.5 text-xs text-muted-foreground md:flex"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground"
           >
             <Link href="/" className="hover:text-primary transition-colors">
               Beranda
@@ -285,7 +609,7 @@ export default function ProfilPage() {
             fotoUrl={user.foto_url || null}
           />
 
-          <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 items-start">
+          <div className="flex flex-row gap-8 items-start">
             <ProfileSidebar
               activeTab={activeTab}
               onSelectTab={handleSelectTab}
@@ -293,79 +617,46 @@ export default function ProfilPage() {
             />
 
             <div className="flex-1 min-w-0 w-full">
-              {activeTab === "dashboard" && (
-                isLoadingLoans ? (
-                  <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
-                    <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
-                  </div>
-                ) : (
-                  <TabDashboard
-                    loans={loans}
-                    onNavigateTab={(t) => handleSelectTab(t)}
-                  />
-                )
-              )}
-              {activeTab === "data-pribadi" && (
-                <TabDataPribadi
-                  initialNama={user.nama_lengkap}
-                  initialIdentitas={user.nomor_induk}
-                  initialKelas={user.kelas_atau_jabatan}
-                  initialFotoUrl={user.foto_url || null}
-                />
-              )}
-              {activeTab === "riwayat" && <TabRiwayatMembaca />}
-              {activeTab === "peminjaman" && (
-                isLoadingLoans ? (
-                  <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
-                    <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
-                  </div>
-                ) : (
-                  <TabPeminjamanSaya
-                    key={initialLoanSubtab ?? "aktif"}
-                    initialLoans={loans}
-                    initialQueues={queues}
-                    initialSubtab={initialLoanSubtab}
-                    onRefresh={async () => {
-                      await Promise.all([fetchPinjamanData(), refreshSession()]);
-                    }}
-                  />
-                )
-              )}
-              {activeTab === "antrean" && (
-                isLoadingLoans ? (
-                  <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
-                    <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
-                  </div>
-                ) : (
-                  <TabAntreanBuku
-                    initialQueues={queues}
-                    onRefresh={async () => {
-                      await Promise.all([fetchPinjamanData(), refreshSession()]);
-                    }}
-                  />
-                )
-              )}
-              {activeTab === "favorit" && (
-                isLoadingFavorites ? (
-                  <div className="bg-card rounded-xl border border-border p-12 flex justify-center">
-                    <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
-                  </div>
-                ) : (
-                  <TabBukuFavorit
-                    initialBooks={favorites}
-                    onRefresh={fetchFavoritesData}
-                  />
-                )
-              )}
-              {activeTab === "pengaturan" && <TabPengaturanAkun />}
-              {activeTab === "blokir" && <TabDaftarBlokir isBlocked={user.is_blocked} />}
+              {renderTabContent()}
             </div>
           </div>
         </div>
       </main>
 
-      <Footer />
-      <MobileNav />
+      {/* Dialog Konfirmasi Keluar Akun (Mobile) */}
+      <Dialog open={isLogoutConfirmOpen} onOpenChange={setIsLogoutConfirmOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Keluar dari Akun?</DialogTitle>
+            <DialogDescription>
+              Sesi Anda di perangkat ini akan diakhiri. Anda dapat masuk kembali kapan saja.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsLogoutConfirmOpen(false)}
+              className="min-h-[44px]"
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={async () => {
+                setIsLogoutConfirmOpen(false);
+                await logout();
+              }}
+              className="min-h-[44px]"
+            >
+              Ya, Keluar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Footer desktopOnly />
     </div>
   );
 }
