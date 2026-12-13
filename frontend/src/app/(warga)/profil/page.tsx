@@ -539,7 +539,13 @@ export default function ProfilPage() {
               </div>
             </header>
 
-            <main className={activeTab === "peminjaman" ? "flex-1 pb-24" : "flex-1 px-4 py-4 pb-24 space-y-4"}>
+            <main
+              className={
+                activeTab === "peminjaman" || activeTab === "antrean"
+                  ? "flex-1 pb-24"
+                  : "flex-1 px-4 py-4 pb-24 space-y-4"
+              }
+            >
               {(activeTab === "data-pribadi" || activeTab === "pengaturan") && (
                 <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/40 p-1">
                   <button
