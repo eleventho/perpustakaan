@@ -68,7 +68,7 @@ export function TabUlasanAnda() {
   }, []);
 
   const handleEditAction = (item: UserReviewItem) => {
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
       router.push(`/profil/ulasan/${item.buku_id}`);
       return;
     }
@@ -134,13 +134,13 @@ export function TabUlasanAnda() {
 
   return (
     <div className="space-y-6">
-      <div className="hidden lg:block">
+      <div className="hidden md:block">
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
           Ulasan Anda
         </h2>
       </div>
 
-      <div className="bg-background lg:bg-card lg:rounded-xl lg:border lg:border-border lg:p-6 lg:shadow-xs">
+      <div className="bg-background md:bg-card md:rounded-xl md:border md:border-border md:p-6 md:shadow-xs">
         {isLoading ? (
           <div className="flex justify-center py-12">
             <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />

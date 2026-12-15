@@ -279,7 +279,7 @@ export function TabDataPribadi({
           <div className="p-6 sm:p-8 space-y-8">
             {/* Bagian Foto Profil */}
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 pb-6 border-b border-border">
-              <div className="relative h-24 w-24 shrink-0 rounded-full overflow-hidden border-2 border-primary-soft bg-background shadow-xs">
+              <div className="relative h-24 w-24 shrink-0 rounded-full overflow-hidden border border-border/40 bg-background shadow-sm">
                 <UserAvatar
                   src={currentFoto || "/images/defaults/avatar.webp"}
                   nama={initialNama}

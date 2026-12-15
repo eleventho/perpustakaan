@@ -39,11 +39,11 @@ export function TabRiwayatMembaca({
   ebookHistory = [],
   pekanLiterasiHistory = [],
 }: TabRiwayatMembacaProps) {
-  const [activeCategory, setActiveCategory] = React.useState<HistoryCategory>("ebook");
+  const [activeCategory, setActiveCategory] = React.useState<HistoryCategory>("pekan-literasi");
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="hidden md:block">
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
           Riwayat Membaca
         </h2>
@@ -53,16 +53,15 @@ export function TabRiwayatMembaca({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => setActiveCategory("ebook")}
-          className={cn(
-            "px-4 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer",
-            activeCategory === "ebook"
-              ? "bg-primary text-primary-foreground shadow-2xs"
-              : "bg-card text-secondary-text hover:text-heading border border-border"
-          )}
+          disabled
+          aria-disabled="true"
+          className="px-4 py-2 min-h-[40px] rounded-lg text-xs font-semibold flex items-center gap-2 bg-muted text-muted-foreground border border-border opacity-60 cursor-not-allowed"
         >
           <BookOpen className="h-3.5 w-3.5" />
           <span>Riwayat E-Book ({ebookHistory.length})</span>
+          <span className="rounded bg-background/80 px-1.5 py-0.5 text-[10px] font-medium">
+            Segera Hadir
+          </span>
         </button>
 
         <button

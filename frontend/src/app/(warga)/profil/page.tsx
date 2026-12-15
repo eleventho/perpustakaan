@@ -356,19 +356,19 @@ export default function ProfilPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <div className="hidden lg:block">
+      <div className="hidden md:block">
         <UtilityBar />
         <Header />
       </div>
 
       {/* =====================================================================
-          MOBILE VIEW (< 1024px): Hub Akun ala Gramedia atau Sub-halaman Penuh
+          MOBILE VIEW (< 768px): Hub Akun ala Gramedia atau Sub-halaman Penuh
          ===================================================================== */}
-      <div className="flex flex-1 flex-col lg:hidden">
+      <div className="flex flex-1 flex-col md:hidden">
         {isMobileHub ? (
           <>
             {/* Header Halaman */}
-            <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-card px-4 pt-[env(safe-area-inset-top,0px)]">
+            <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-4 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)]">
               <h1 className="text-lg font-bold tracking-tight text-heading">Akun</h1>
             </header>
 
@@ -383,7 +383,7 @@ export default function ProfilPage() {
                     src={user.foto_url || "/images/defaults/avatar.webp"}
                     nama={user.nama_lengkap}
                     size={64}
-                    className="h-16 w-16 border-2 border-card shadow-xs"
+                    className="h-16 w-16 border border-border/40 shadow-sm"
                   />
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="truncate text-base font-bold text-heading">
@@ -393,7 +393,7 @@ export default function ProfilPage() {
                       {user.kelas_atau_jabatan}
                     </p>
                     <p className="font-mono text-xs text-muted-foreground">
-                      NIS/NIP: {user.nomor_induk}
+                      {user.nomor_induk}
                     </p>
                   </div>
                 </Link>
@@ -537,7 +537,7 @@ export default function ProfilPage() {
         ) : (
           <>
             {/* Mobile Sub-page Header: Panah Kembali di Pojok Kiri Atas */}
-            <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-card px-2 pt-[env(safe-area-inset-top,0px)]">
+            <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)]">
               <div className="flex min-w-0 items-center gap-1">
                 <Link
                   href="/profil"
@@ -598,9 +598,9 @@ export default function ProfilPage() {
       </div>
 
       {/* =====================================================================
-          DESKTOP VIEW (>= 1024px): Layout Sidebar & Tab Standar
+          TABLET & DESKTOP VIEW (>= 768px): Layout Header, Sidebar/Tabs & Footer
          ===================================================================== */}
-      <main className="hidden lg:block flex-1 py-8">
+      <main className="hidden md:block flex-1 py-8">
         <div className="mx-auto w-[min(calc(100%-48px),1280px)] space-y-6">
           <nav
             aria-label="Breadcrumb"
@@ -630,7 +630,7 @@ export default function ProfilPage() {
             fotoUrl={user.foto_url || null}
           />
 
-          <div className="flex flex-row gap-8 items-start">
+          <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 items-start">
             <ProfileSidebar
               activeTab={activeTab}
               onSelectTab={handleSelectTab}

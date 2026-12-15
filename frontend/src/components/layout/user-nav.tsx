@@ -8,21 +8,19 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Badge } from "@/components/ui/badge";
 import { useAuth, type AuthUser } from "@/lib/auth-context";
 import {
   User,
   BookOpen,
   Clock,
   Heart,
-  BarChart2,
+  Sparkles,
+  Star,
   LogOut,
   ShieldCheck,
-  LoaderCircle,
 } from "lucide-react";
 
 interface UserNavProps {
@@ -31,131 +29,103 @@ interface UserNavProps {
 
 export function UserNav({ user }: UserNavProps) {
   const { logout } = useAuth();
-  const [isLoggingOut, setIsLoggingOut] = React.useState(false);
-
-  const handleLogout = async () => {
-    if (isLoggingOut) return;
-    setIsLoggingOut(true);
-    try {
-      await logout();
-    } catch (error) {
-      console.error("Keluar dari akun gagal:", error);
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="flex items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring p-0.5 hover:opacity-90 transition-opacity"
+        className="flex items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring p-0.5 hover:opacity-90 transition-opacity cursor-pointer"
         aria-label={`Menu akun ${user.nama}`}
       >
         <UserAvatar
           src={user.foto_path || user.foto_url}
           nama={user.nama}
           size={40}
-          className="h-9 w-9 rounded-full ring-2 ring-border shadow-xs hover:ring-primary transition-all"
+          className="h-9 w-9 rounded-full border border-border/40 shadow-sm hover:shadow-md transition-all"
         />
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="font-normal">
-          <div className="flex flex-col space-y-1">
-            <p className="text-sm font-semibold text-foreground leading-none">{user.nama}</p>
-            <p className="text-[13px] text-muted-foreground leading-none">
-              NISN/NIP: {user.identitas}
+      <DropdownMenuContent align="end" className="w-64 p-2">
+        {/* Kartu Profil Atas: Foto, Nama & NIS */}
+        <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/40 p-3 mb-1.5">
+          <UserAvatar
+            src={user.foto_path || user.foto_url}
+            nama={user.nama}
+            size={40}
+            className="h-10 w-10 rounded-full border border-border/40 shadow-sm shrink-0"
+          />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-sm font-bold text-heading leading-tight truncate">
+              {user.nama}
             </p>
-            <div className="pt-1 flex items-center gap-1.5">
-              <Badge variant="soft" className="text-[13px] capitalize font-medium">
-                {user.peran}
-              </Badge>
-              {user.denda_aktif > 0 && (
-                <Badge variant="destructive" className="text-[13px]">
-                  Denda Rp{user.denda_aktif.toLocaleString("id-ID")}
-                </Badge>
-              )}
-            </div>
+            <p className="text-xs font-mono text-muted-foreground leading-tight">
+              {user.identitas}
+            </p>
           </div>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
+        </div>
+
+        {/* Highlight Mode Admin (hanya tampil jika Admin / Admin Master) */}
+        {(user.peran === "admin" || user.peran === "admin_master") && (
+          <DropdownMenuItem asChild className="mb-1">
+            <Link
+              href="/admin"
+              className="flex items-center gap-2.5 w-full rounded-lg bg-primary-soft/70 text-primary font-semibold hover:bg-primary-soft cursor-pointer"
+            >
+              <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+              <span>Mode Admin</span>
+            </Link>
+          </DropdownMenuItem>
+        )}
 
         <DropdownMenuGroup>
-          {/* Menu Khusus Warga */}
           <DropdownMenuItem asChild>
-            <Link href="/pinjaman" className="flex items-center gap-2 w-full cursor-pointer">
+            <Link href="/profil?tab=peminjaman" className="flex items-center gap-2.5 w-full cursor-pointer">
               <BookOpen className="h-4 w-4 text-muted-foreground" />
               <span>Pinjaman Saya</span>
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href="/profil?tab=antrean" className="flex items-center gap-2 w-full cursor-pointer">
+            <Link href="/profil?tab=antrean" className="flex items-center gap-2.5 w-full cursor-pointer">
               <Clock className="h-4 w-4 text-muted-foreground" />
               <span>Antrean Buku</span>
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href="/favorit" className="flex items-center gap-2 w-full cursor-pointer">
+            <Link href="/favorit" className="flex items-center gap-2.5 w-full cursor-pointer">
               <Heart className="h-4 w-4 text-muted-foreground" />
               <span>Buku Favorit</span>
             </Link>
           </DropdownMenuItem>
-
-          {/* Menu Literasi: Nonaktif Segera Hadir */}
-          <DropdownMenuItem
-            disabled
-            className="flex items-center justify-between opacity-50 cursor-not-allowed text-muted-foreground"
-          >
-            <div className="flex items-center gap-2">
-              <BarChart2 className="h-4 w-4 text-muted-foreground" />
-              <span>Analisis Literasi</span>
-            </div>
-            <span className="text-[13px] font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-              Segera hadir
-            </span>
+          <DropdownMenuItem asChild>
+            <Link href="/profil?tab=riwayat" className="flex items-center gap-2.5 w-full cursor-pointer">
+              <Sparkles className="h-4 w-4 text-muted-foreground" />
+              <span>Pekan Literasi</span>
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href="/profil?tab=ulasan" className="flex items-center gap-2.5 w-full cursor-pointer">
+              <Star className="h-4 w-4 text-muted-foreground" />
+              <span>Ulasan Anda</span>
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
 
-        {/* Menu Khusus Pengelola Mode Admin (Admin & Admin Master) */}
-        {(user.peran === "admin" || user.peran === "admin_master") && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link
-                href="/admin"
-                className="flex items-center gap-2 w-full text-primary font-bold cursor-pointer bg-primary-soft/50 hover:bg-primary-soft"
-              >
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                <span>Mode Admin</span>
-                <span className="ml-auto text-[10px] uppercase font-bold text-primary/80">
-                  {user.peran === "admin_master" ? "Master" : "Admin"}
-                </span>
-              </Link>
-            </DropdownMenuItem>
-          </>
-        )}
-
         <DropdownMenuSeparator />
+
         <DropdownMenuItem asChild>
-          <Link href="/profil" className="flex items-center gap-2 w-full cursor-pointer">
+          <Link href="/profil" className="flex items-center gap-2.5 w-full cursor-pointer">
             <User className="h-4 w-4 text-muted-foreground" />
-            <span>Profil Pengguna</span>
+            <span>Kelola Profil Akun</span>
           </Link>
         </DropdownMenuItem>
 
         <DropdownMenuSeparator />
+
         <DropdownMenuItem
-          onSelect={(event) => event.preventDefault()}
-          onClick={handleLogout}
-          disabled={isLoggingOut}
-          className="flex items-center gap-2 w-full text-destructive focus:text-destructive cursor-pointer disabled:cursor-wait"
+          onClick={logout}
+          className="flex items-center gap-2.5 text-destructive focus:text-destructive focus:bg-danger-bg cursor-pointer font-medium"
         >
-          {isLoggingOut ? (
-            <LoaderCircle aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
-          ) : (
-            <LogOut aria-hidden="true" className="h-4 w-4" />
-          )}
-          <span>{isLoggingOut ? "Keluar..." : "Keluar dari Akun"}</span>
+          <LogOut className="h-4 w-4" />
+          <span>Keluar Sesi</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

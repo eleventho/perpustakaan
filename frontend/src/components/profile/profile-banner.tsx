@@ -23,7 +23,7 @@ export function ProfileBanner({
     >
       <div className="flex items-center gap-3 md:gap-6">
         {/* Foto Profil Berbentuk Lingkaran */}
-        <div className="relative h-14 w-14 md:h-20 md:w-20 shrink-0 overflow-hidden rounded-full border-2 border-primary-soft bg-background shadow-xs">
+        <div className="relative h-14 w-14 md:h-20 md:w-20 shrink-0 overflow-hidden rounded-full border border-border/40 bg-background shadow-sm">
           <UserAvatar
             src={fotoUrl || "/images/defaults/avatar.webp"}
             nama={nama}

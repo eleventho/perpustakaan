@@ -174,9 +174,11 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   if (isLoadingBook || !book) {
     return (
       <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
-        <UtilityBar />
-        <Header />
-        <Link href="/" aria-label="Kembali ke halaman publik" className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm lg:hidden">
+        <div className="hidden md:block">
+          <UtilityBar />
+          <Header />
+        </div>
+        <Link href="/" aria-label="Kembali ke halaman publik" className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm md:hidden">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <main className="flex-1 pt-3 pb-24 lg:py-10">
@@ -481,14 +483,14 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
           <Link
             href="/"
             aria-label="Kembali ke halaman publik"
-            className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm lg:hidden"
+            className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm md:hidden"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <button
             type="button"
             onClick={handleFavoriteClick}
-            className="fixed right-3 top-3 z-50 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
+            className="fixed right-3 top-3 z-50 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:hidden"
             aria-label={isFavorited ? "Hapus dari favorit" : "Tambah ke favorit"}
             aria-pressed={isFavorited}
           >

@@ -14,7 +14,7 @@ export default function KebijakanPrivasiPage() {
       </div>
 
       {/* Mobile Fullscreen Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-card px-2 pt-[env(safe-area-inset-top,0px)] md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] md:hidden">
         <div className="flex items-center gap-1">
           <Link
             href="/profil"

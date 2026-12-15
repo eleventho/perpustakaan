@@ -248,15 +248,15 @@ export function TabPeminjamanSaya({
         </div>
       )}
 
-      {/* Header Halaman (Desktop) */}
-      <div className="hidden lg:block">
+      {/* Header Halaman (Tablet & Desktop) */}
+      <div className="hidden md:block">
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
           Peminjaman Buku
         </h2>
       </div>
 
       {/* Accordion 3 Bagian: Sedang Dipinjam, Pengajuan Peminjaman, Riwayat Peminjaman */}
-      <div className="bg-background divide-y divide-border overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:shadow-xs">
+      <div className="bg-background divide-y divide-border overflow-hidden md:rounded-xl md:border md:border-border md:bg-card md:shadow-xs">
         {/* 1. Sedang Dipinjam */}
         <section aria-labelledby="section-sedang-dipinjam">
           <button

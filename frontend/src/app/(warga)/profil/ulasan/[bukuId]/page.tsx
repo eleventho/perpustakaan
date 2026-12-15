@@ -91,7 +91,7 @@ export default function EditUlasanPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-card px-2 pt-[env(safe-area-inset-top,0px)]">
+      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)]">
         <Link
           href="/profil?tab=ulasan"
           aria-label="Kembali ke Ulasan Anda"

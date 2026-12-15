@@ -91,13 +91,13 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
 
   return (
     <div className="space-y-6">
-      <div className="hidden lg:block">
+      <div className="hidden md:block">
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
           Antrean Buku
         </h2>
       </div>
 
-      <div className="bg-background lg:bg-card lg:rounded-xl lg:border lg:border-border lg:p-6 lg:shadow-xs">
+      <div className="bg-background md:bg-card md:rounded-xl md:border md:border-border md:p-6 md:shadow-xs">
         {queues.length === 0 ? (
           <div className="px-4 py-12 text-center space-y-3">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -116,14 +116,14 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
             </Button>
           </div>
         ) : (
-          <div className="divide-y divide-border lg:divide-y-0 lg:space-y-4">
+          <div className="divide-y divide-border md:divide-y-0 md:space-y-4">
             {queues.map((item) => {
               const isReady = item.status === "siap_diambil";
 
               return (
                 <div
                   key={item.id}
-                  className="p-4 flex flex-col md:flex-row gap-4 md:gap-5 items-start md:items-center justify-between lg:rounded-xl lg:border lg:border-border lg:bg-background/50 lg:p-5"
+                  className="p-4 flex flex-col md:flex-row gap-4 md:gap-5 items-start md:items-center justify-between md:rounded-xl md:border md:border-border md:bg-background/50 md:p-5"
                 >
                   <div className="flex items-start gap-4 min-w-0">
                     <Link

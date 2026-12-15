@@ -32,7 +32,7 @@ export function UserAvatar({
   return (
     <div
       className={cn(
-        "relative shrink-0 overflow-hidden rounded-full border border-border bg-muted",
+        "relative shrink-0 overflow-hidden rounded-full border border-border/40 bg-muted shadow-sm",
         dimensionClasses[size] || "h-10 w-10",
         className
       )}

@@ -144,7 +144,7 @@ export function Header() {
   };
 
   return (
-    <header className={`sticky top-0 z-40 w-full border-b border-border bg-white ${hideMobileHeader ? "hidden lg:block" : ""}`}>
+    <header className={`sticky top-0 z-40 w-full bg-white shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] ${hideMobileHeader ? "hidden md:block" : ""}`}>
       {/* Container Lebar 1280px */}
       <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)]">
         {/* Baris Utama Header: Logo, Search + Rekomendasi Teks Terpadu, Masuk/Profil */}

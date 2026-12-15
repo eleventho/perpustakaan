@@ -133,13 +133,13 @@ export default function DetailPeminjamanPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <div className="hidden lg:block">
+      <div className="hidden md:block">
         <UtilityBar />
         <Header />
       </div>
 
       {/* Mobile Fullscreen Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-card px-2 pt-[env(safe-area-inset-top,0px)] lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] md:hidden">
         <Link
           href="/profil?tab=peminjaman"
           aria-label="Kembali ke Peminjaman Buku"
@@ -150,10 +150,10 @@ export default function DetailPeminjamanPage() {
         <h1 className="truncate text-base font-bold text-heading">Detail Peminjaman</h1>
       </header>
 
-      <main className="flex-1 py-0 pb-10 lg:py-8">
-        <div className="mx-auto w-full lg:w-[min(calc(100%-48px),860px)] space-y-5">
-          {/* Desktop Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="hidden lg:flex items-center gap-1.5 text-xs text-muted-foreground">
+      <main className="flex-1 py-0 pb-10 md:py-8">
+        <div className="mx-auto w-full md:w-[min(calc(100%-48px),860px)] space-y-5">
+          {/* Desktop & Tablet Breadcrumb */}
+          <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground">
             <Link href="/" className="hover:text-primary transition-colors">
               Beranda
             </Link>
@@ -177,7 +177,7 @@ export default function DetailPeminjamanPage() {
               </Button>
             </div>
           ) : (
-            <div className="bg-background p-4 space-y-5 lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-6 lg:shadow-xs">
+            <div className="bg-background p-4 space-y-5 md:rounded-xl md:border md:border-border md:bg-card md:p-6 md:shadow-xs">
               {/* Info Buku */}
               <div className="flex items-start gap-4">
                 <div className="relative w-20 sm:w-24 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-muted/20 shadow-xs">
