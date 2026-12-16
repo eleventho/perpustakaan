@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
-import { promosikanAntreanFIFO } from "@/server/fifo";
-import { emitRealtimeEvent } from "@/server/realtime";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 
 const createCopySchema = z.object({
@@ -108,7 +108,8 @@ export async function POST(request: NextRequest) {
       return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "Data eksemplar tidak valid.");
     }
 
-    const created = await prisma.$transaction(async (tx) => {
+    const hasil = await prisma.$transaction(async (tx) => {
+      await kunciBukuSirkulasi(tx, parsed.data.buku_id);
       const copy = await tx.eksemplar.create({
         data: {
           buku_id: parsed.data.buku_id,
@@ -118,20 +119,34 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      const promoted = await promosikanAntreanFIFO(tx, copy.buku_id, copy.id);
+      const copyTersimpan = await tx.eksemplar.findUniqueOrThrow({ where: { id: copy.id } });
+
       await catatAuditCommit(tx, {
         pengguna_id: auth.pengguna.id,
         konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
         aksi: "tambah_eksemplar",
-        pesan_commit: `Menambahkan eksemplar ${copy.kode_barcode} (${copy.lokasi_rak})`,
+        pesan_commit: `Menambahkan eksemplar ${copy.kode_barcode} (${copy.lokasi_rak})${promoted ? " dan mempromosikan antrean FIFO" : ""}`,
         tabel: "eksemplar",
         entitas_id: copy.id,
       });
 
-      return copy;
-    });
+      return { copy: copyTersimpan, promoted };
+    }, { isolationLevel: "Serializable" });
 
-    return NextResponse.json({ data: created }, { status: 201 });
+    if (hasil.promoted) {
+      emitPromosiAntrean(hasil.promoted.pengguna_id, hasil.promoted.id, hasil.promoted.eksemplar_id);
+    }
+    emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: hasil.copy.id });
+    emitRealtimeEvent({ topic: "reservasi", action: "updated" });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
+    invalidateCatalogCache();
+
+    return NextResponse.json({ data: hasil.copy }, { status: 201 });
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(409, "CONCURRENT_REQUEST", "Stok Berubah", "Stok buku berubah. Muat ulang data dan coba kembali.");
+    }
     console.error("Admin eksemplar POST error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menambahkan eksemplar (pastikan barcode unik).");
   }
@@ -166,7 +181,8 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const hasil = await prisma.$transaction(async (tx) => {
+      await kunciBukuSirkulasi(tx, existing.buku_id);
       if (parsed.data.status === "tersedia") {
         const promoted = await promosikanAntreanFIFO(tx, existing.buku_id, existing.id);
         const refreshed = await tx.eksemplar.findUniqueOrThrow({ where: { id: existing.id } });
@@ -183,7 +199,7 @@ export async function PATCH(request: NextRequest) {
           data_lama: { status: existing.status },
           data_baru: { status: refreshed.status },
         });
-        return refreshed;
+        return { copy: refreshed, promoted };
       }
 
       const nextCopy = await tx.eksemplar.update({
@@ -202,16 +218,22 @@ export async function PATCH(request: NextRequest) {
         data_baru: { status: parsed.data.status },
       });
 
-      return nextCopy;
-    });
+      return { copy: nextCopy, promoted: null };
+    }, { isolationLevel: "Serializable" });
 
-    emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: updated.id });
+    if (hasil.promoted) {
+      emitPromosiAntrean(hasil.promoted.pengguna_id, hasil.promoted.id, hasil.promoted.eksemplar_id);
+    }
+    emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: hasil.copy.id });
     emitRealtimeEvent({ topic: "reservasi", action: "updated" });
-    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "all" });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
     invalidateCatalogCache();
 
-    return NextResponse.json({ data: updated });
+    return NextResponse.json({ data: hasil.copy });
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(409, "CONCURRENT_REQUEST", "Stok Berubah", "Status eksemplar berubah. Muat ulang data dan coba kembali.");
+    }
     console.error("Admin eksemplar PATCH error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memperbarui kondisi eksemplar.");
   }

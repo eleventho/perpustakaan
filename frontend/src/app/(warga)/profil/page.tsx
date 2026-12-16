@@ -20,6 +20,7 @@ import { UtilityBar } from "@/components/layout/utility-bar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { AmbientAsciiBackground } from "@/components/layout/ambient-ascii-background";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -68,7 +69,7 @@ const TAB_LABELS: Record<ProfileTab, string> = {
   antrean: "Antrean Buku",
   riwayat: "Riwayat Membaca",
   ulasan: "Ulasan Anda",
-  favorit: "Buku Favorit",
+  favorit: "Favorit",
   "data-pribadi": "Data Pribadi",
   pengaturan: "Pengaturan Akun",
   blokir: "Daftar Blokir",
@@ -168,6 +169,7 @@ export default function ProfilPage() {
                   : p.status === "aktif" && ajuan?.status !== "menunggu",
               alasan_perpanjangan: ajuan?.alasan ? String(ajuan.alasan) : undefined,
               denda_nominal: typeof p.denda_nominal === "number" ? p.denda_nominal : 0,
+              kode_pinjaman: String(p.kode_pinjaman),
             };
           }
         );
@@ -191,16 +193,18 @@ export default function ProfilPage() {
               penulis_buku: String(r.penulis),
               kategori: String(r.kategori_nama || ""),
               cover_url: String(r.cover_url || "/images/defaults/cover-umum.webp"),
-              jenis: r.jenis === "antre" ? "antrean" : "booking",
-              kode_booking: String(r.kode_reservasi),
+              jenis: r.jenis === "antre" && r.status !== "siap_diambil" ? "antre" : "pengajuan",
+              kode_reservasi: String(r.kode_reservasi),
+              kode_antrean: typeof r.kode_antrean === "string" ? r.kode_antrean : null,
               posisi_antrean: typeof r.posisi_antrean === "number" ? r.posisi_antrean : null,
               nomor_antrean: typeof r.posisi_antrean === "number" ? r.posisi_antrean : null,
-              total_antrean: 3,
+              total_antrean: typeof r.total_antrean === "number" ? r.total_antrean : undefined,
               waktu_pengajuan: new Date(String(r.created_at)).toLocaleDateString("id-ID", {
                 day: "numeric",
                 month: "short",
                 year: "numeric",
               }),
+              waktu_tenggat: typeof r.waktu_tenggat === "string" ? r.waktu_tenggat : null,
               sisa_waktu_teks: tenggatStr,
               status: (r.status as UserQueueItem["status"]) || "menunggu",
               tenggat_teks: tenggatStr,
@@ -356,7 +360,7 @@ export default function ProfilPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <UtilityBar />
         <Header />
       </div>
@@ -364,7 +368,7 @@ export default function ProfilPage() {
       {/* =====================================================================
           MOBILE VIEW (< 768px): Hub Akun ala Gramedia atau Sub-halaman Penuh
          ===================================================================== */}
-      <div className="flex flex-1 flex-col md:hidden">
+      <div className="flex flex-1 flex-col lg:hidden">
         {isMobileHub ? (
           <>
             {/* Header Halaman */}
@@ -374,10 +378,11 @@ export default function ProfilPage() {
 
             <main className="flex-1 pb-24">
               {/* Banner Profil Singkat (tap untuk lihat/edit profil) */}
-              <div className="bg-primary-soft/35 px-4 pt-5 pb-8">
+              <div className="relative overflow-hidden bg-primary-soft/25 px-4 pt-5 pb-8">
+                <AmbientAsciiBackground variant="contained" />
                 <Link
                   href="/profil?tab=data-pribadi"
-                  className="flex items-center gap-4 rounded-xl p-1 transition-opacity active:opacity-80"
+                  className="relative z-10 flex items-center gap-4 rounded-xl p-1 transition-opacity active:opacity-80"
                 >
                   <UserAvatar
                     src={user.foto_url || "/images/defaults/avatar.webp"}
@@ -400,27 +405,25 @@ export default function ProfilPage() {
               </div>
 
               {/* Quick Counter Card (mengambang di bawah banner) */}
-              <div className="mx-4 -mt-5 rounded-xl border border-border bg-card shadow-sm">
+              <div className="relative z-20 mx-4 -mt-5 rounded-xl border border-border bg-card shadow-sm">
                 <div className="grid grid-cols-2 divide-x divide-border">
                   <Link
                     href="/profil?tab=peminjaman"
-                    className="flex items-center justify-between px-4 py-3.5 min-h-[56px] transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/40 active:scale-[0.98] rounded-l-xl"
+                    className="flex items-center px-4 py-3.5 min-h-[56px] transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/40 active:scale-[0.98] rounded-l-xl"
                   >
                     <div className="min-w-0">
                       <span className="block text-[11px] text-muted-foreground">Pinjaman Aktif</span>
                       <span className="text-sm font-bold text-heading">{activeLoansCount} Buku</span>
                     </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </Link>
                   <Link
                     href="/profil?tab=antrean"
-                    className="flex items-center justify-between px-4 py-3.5 min-h-[56px] transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/40 active:scale-[0.98] rounded-r-xl"
+                    className="flex items-center px-4 py-3.5 min-h-[56px] transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/40 active:scale-[0.98] rounded-r-xl"
                   >
                     <div className="min-w-0">
                       <span className="block text-[11px] text-muted-foreground">Antrean</span>
                       <span className="text-sm font-bold text-primary">{activeQueuesCount} Buku</span>
                     </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </Link>
                 </div>
               </div>
@@ -430,89 +433,81 @@ export default function ProfilPage() {
                 <div className="space-y-0.5">
                   <Link
                     href="/profil?tab=peminjaman"
-                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                    className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
                       <BookMarked className="h-5 w-5 text-foreground/80" />
                       <span>Peminjaman Buku</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                   <Link
                     href="/profil?tab=antrean"
-                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                    className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
                       <Clock className="h-5 w-5 text-foreground/80" />
                       <span>Antrean Buku</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                   <Link
-                    href="/favorit"
-                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                    href="/profil?tab=favorit"
+                    className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
                       <Heart className="h-5 w-5 text-foreground/80" />
                       <span>Favorit</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                   <Link
                     href="/profil?tab=riwayat"
-                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                    className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
                       <BookOpen className="h-5 w-5 text-foreground/80" />
                       <span>Riwayat Membaca</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                   <Link
                     href="/profil?tab=ulasan"
-                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                    className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
                       <Star className="h-5 w-5 text-foreground/80" />
                       <span>Ulasan Anda</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                   <Link
                     href="/profil?tab=data-pribadi"
-                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                    className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
                       <User className="h-5 w-5 text-foreground/80" />
                       <span>Akun</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                 </div>
 
-                {/* Divider Tipis -> Syarat & Kebijakan */}
+                {/* Divider Tipis -> Layanan & Kebijakan */}
                 <div className="my-2 border-t border-border" />
 
                 <div className="space-y-0.5">
                   <Link
-                    href="/syarat-ketentuan"
-                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                    href="/layanan-dan-ketentuan"
+                    className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
                       <FileCheck2 className="h-5 w-5 text-foreground/80" />
-                      <span>Syarat &amp; Ketentuan</span>
+                      <span>Layanan &amp; Ketentuan</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                   <Link
                     href="/kebijakan-privasi"
-                    className="flex min-h-[52px] items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
+                    className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
                       <ShieldCheck className="h-5 w-5 text-foreground/80" />
                       <span>Kebijakan Privasi</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                 </div>
 
@@ -558,7 +553,9 @@ export default function ProfilPage() {
               className={
                 activeTab === "peminjaman" || activeTab === "antrean" || activeTab === "ulasan"
                   ? "flex-1 pb-24"
-                  : "flex-1 px-4 py-4 pb-24 space-y-4"
+                  : activeTab === "favorit"
+                    ? "flex-1 px-3 py-4 pb-10 space-y-4"
+                    : "flex-1 px-4 py-4 pb-24 space-y-4"
               }
             >
               {(activeTab === "data-pribadi" || activeTab === "pengaturan") && (
@@ -600,7 +597,7 @@ export default function ProfilPage() {
       {/* =====================================================================
           TABLET & DESKTOP VIEW (>= 768px): Layout Header, Sidebar/Tabs & Footer
          ===================================================================== */}
-      <main className="hidden md:block flex-1 py-8">
+      <main className="hidden lg:block flex-1 py-8">
         <div className="mx-auto w-[min(calc(100%-48px),1280px)] space-y-6">
           <nav
             aria-label="Breadcrumb"
@@ -646,7 +643,7 @@ export default function ProfilPage() {
 
       {/* Dialog Konfirmasi Keluar Akun (Mobile) */}
       <Dialog open={isLogoutConfirmOpen} onOpenChange={setIsLogoutConfirmOpen}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Keluar dari Akun?</DialogTitle>
             <DialogDescription>

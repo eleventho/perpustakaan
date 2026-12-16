@@ -43,7 +43,7 @@ export function TabRiwayatMembaca({
 
   return (
     <div className="space-y-6">
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
           Riwayat Membaca
         </h2>

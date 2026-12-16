@@ -331,7 +331,7 @@ export default function ManajemenPenggunaPage() {
           if (open || !isSubmittingAdd) setIsAddOpen(open);
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Tambah Pengguna</DialogTitle>
           </DialogHeader>
@@ -406,7 +406,7 @@ export default function ManajemenPenggunaPage() {
           if (open || !isSubmittingReset) setResetTarget(open ? resetTarget : null);
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Reset Kata Sandi: {resetTarget?.nama_lengkap}</DialogTitle>
           </DialogHeader>

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth-context";
 import type { BookItem } from "@/types/library";
-import { ArrowLeft, ArrowRight, Bookmark, Check, ChevronDown, HeartCrack } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Heart, HeartCrack } from "lucide-react";
 
 type FavoriteBookItem = BookItem & { favorited_at?: string };
 type SortOrder = "terbaru" | "terlama";
@@ -74,13 +74,13 @@ export default function FavoritPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <UtilityBar />
         <Header />
       </div>
 
       {/* Fullscreen Mobile Header: Panah Kembali di Pojok Kiri Atas */}
-      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] lg:hidden">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -102,7 +102,7 @@ export default function FavoritPage() {
 
       <main className="flex-1 py-4 pb-10 md:py-8">
         <div className="mx-auto w-[min(calc(100%-24px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-4 md:space-y-6">
-          <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-xs text-muted-foreground md:flex">
+          <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex">
             <Link href="/" className="hover:text-foreground transition-colors">
               Beranda
             </Link>
@@ -111,10 +111,10 @@ export default function FavoritPage() {
           </nav>
 
           {/* Header Desktop */}
-          <div className="hidden md:flex flex-row items-center justify-between gap-4 border-b border-border pb-5">
+          <div className="hidden lg:flex flex-row items-center justify-between gap-4 border-b border-border pb-5">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-              <Bookmark className="h-6 w-6 text-primary" />
-              <span>Koleksi Favorit Saya</span>
+              <Heart className="h-6 w-6 text-primary" />
+              <span>Favorit</span>
             </h1>
 
             <div className="flex items-center gap-3">
@@ -154,7 +154,7 @@ export default function FavoritPage() {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <span className="text-xs font-medium text-muted-foreground md:hidden">
+            <span className="text-xs font-medium text-muted-foreground lg:hidden">
               {sortedBooks.length} buku
             </span>
           </div>
@@ -182,7 +182,7 @@ export default function FavoritPage() {
               </Button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
               {sortedBooks.map((book) => (
                 <BookCard
                   key={book.id}

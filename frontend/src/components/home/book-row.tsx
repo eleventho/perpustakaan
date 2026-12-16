@@ -121,14 +121,14 @@ export function BookRow({
       </div>
 
       <div className="relative">
-        <div className="pointer-events-none absolute inset-0 z-20 hidden sm:block">
+        <div className="pointer-events-none absolute inset-0 z-20 hidden lg:block">
           <button
             ref={previousButtonRef}
             type="button"
             disabled={!canScrollLeft}
             onFocus={() => { lastFocusedControlRef.current = "previous"; }}
             onClick={() => scrollBy(-1)}
-            className={`pointer-events-auto absolute left-0 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-white text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${canScrollLeft ? "opacity-100" : "opacity-0"}`}
+            className={`pointer-events-auto absolute left-0 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${canScrollLeft ? "opacity-100" : "opacity-0"}`}
             aria-label={`Geser ${title} ke kiri`}
           >
             <ChevronLeft className="h-5 w-5" />
@@ -139,7 +139,7 @@ export function BookRow({
             disabled={!canScrollRight}
             onFocus={() => { lastFocusedControlRef.current = "next"; }}
             onClick={() => scrollBy(1)}
-            className={`pointer-events-auto absolute right-0 top-1/2 flex h-11 w-11 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-white text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${canScrollRight ? "opacity-100" : "opacity-0"}`}
+            className={`pointer-events-auto absolute right-0 top-1/2 flex h-11 w-11 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${canScrollRight ? "opacity-100" : "opacity-0"}`}
             aria-label={`Geser ${title} ke kanan`}
           >
             <ChevronRight className="h-5 w-5" />
@@ -151,7 +151,7 @@ export function BookRow({
           onScroll={handleScroll}
           role="group"
           aria-label={`Daftar buku ${title}`}
-          className="flex gap-3 overflow-x-auto pb-2 pt-1 no-scrollbar motion-safe:scroll-smooth [scroll-snap-type:x_mandatory] [overscroll-behavior-x:contain]"
+          className="flex gap-3 overflow-x-auto rounded-xl pb-2 pt-1 no-scrollbar motion-safe:scroll-smooth [scroll-snap-type:x_mandatory] [overscroll-behavior-x:contain]"
           style={{ scrollbarWidth: "none" }}
         >
           {books.map((book, index) => (

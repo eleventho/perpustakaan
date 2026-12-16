@@ -4,8 +4,10 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
-import { emitRealtimeEvent } from "@/server/realtime";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
+import { buatKodeTransaksi } from "@/server/kode-transaksi";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 
 const konfirmasiSchema = z.object({
   pengguna_id: z.string().min(1),
@@ -40,6 +42,18 @@ export async function POST(request: NextRequest) {
       });
       if (!eksemplar) {
         return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
+      }
+
+      await kunciBukuSirkulasi(tx, eksemplar.buku_id);
+
+      if (eksemplar.status === "tersedia") {
+        const promoted = await promosikanAntreanFIFO(tx, eksemplar.buku_id, eksemplar.id);
+        if (promoted) {
+          return {
+            error: { status: 409, code: "FIFO_PRIORITY", title: "Antrean Mendapat Giliran", detail: "Eksemplar ini sudah dialokasikan kepada anggota yang lebih dahulu mengantre." },
+            promoted,
+          };
+        }
       }
 
       if (warga.status_blokir !== "normal") {
@@ -108,6 +122,7 @@ export async function POST(request: NextRequest) {
 
       const created = await tx.pinjaman.create({
         data: {
+          kode_pinjaman: buatKodeTransaksi("PNJ"),
           pengguna_id: warga.id,
           eksemplar_id: eksemplar.id,
           reservasi_id: reservasiTerkaitId,
@@ -124,7 +139,7 @@ export async function POST(request: NextRequest) {
           pengguna_id: warga.id,
           target_peran: "warga",
           judul: "Peminjaman Dikonfirmasi",
-          pesan: `Anda meminjam "${eksemplar.buku.judul}" (${eksemplar.kode_barcode}). Jatuh tempo: ${tanggalJatuhTempo.toLocaleDateString("id-ID")}.`,
+          pesan: `Anda meminjam "${eksemplar.buku.judul}" (${eksemplar.kode_barcode}) dengan kode peminjaman ${created.kode_pinjaman}. Jatuh tempo: ${tanggalJatuhTempo.toLocaleDateString("id-ID")}.`,
           tautan: "/profil?tab=peminjaman",
         },
       });
@@ -133,15 +148,24 @@ export async function POST(request: NextRequest) {
         pengguna_id: auth.pengguna.id,
         konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
         aksi: "konfirmasi_pinjam",
-        pesan_commit: `Serah terima ${eksemplar.kode_barcode} ke ${warga.nomor_induk} (${durasi_hari} hari)`,
+        pesan_commit: `Serah terima ${eksemplar.kode_barcode} ke ${warga.nomor_induk} (${created.kode_pinjaman}, ${durasi_hari} hari)`,
         tabel: "pinjaman",
         entitas_id: created.id,
+        data_baru: { kode_pinjaman: created.kode_pinjaman, kode_barcode: eksemplar.kode_barcode },
       });
 
       return { data: created };
     }, { isolationLevel: "Serializable" });
 
     if (hasilTransaksi.error) {
+      if ("promoted" in hasilTransaksi && hasilTransaksi.promoted) {
+        emitPromosiAntrean(
+          hasilTransaksi.promoted.pengguna_id,
+          hasilTransaksi.promoted.id,
+          hasilTransaksi.promoted.eksemplar_id
+        );
+        invalidateCatalogCache();
+      }
       return problemResponse(
         hasilTransaksi.error.status,
         hasilTransaksi.error.code,

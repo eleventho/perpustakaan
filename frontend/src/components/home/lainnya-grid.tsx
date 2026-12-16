@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 import { BookCard } from "@/components/book/book-card";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ interface LainnyaGridProps {
   initialCursor: string | null;
   initialHasMore: boolean;
   excludeIds: string[];
+  isAuthenticated?: boolean;
 }
 
 export function LainnyaGrid({
@@ -18,6 +20,7 @@ export function LainnyaGrid({
   initialCursor,
   initialHasMore,
   excludeIds,
+  isAuthenticated = false,
 }: LainnyaGridProps) {
   const [books, setBooks] = React.useState<BookItem[]>(initialBooks);
   const [nextCursor, setNextCursor] = React.useState<string | null>(initialCursor);
@@ -35,7 +38,7 @@ export function LainnyaGrid({
     try {
       const params = new URLSearchParams({
         cursor: nextCursor,
-        limit: "48",
+        limit: "96",
       });
       if (excludeIds.length > 0) {
         params.set("exclude", excludeIds.join(","));
@@ -79,8 +82,8 @@ export function LainnyaGrid({
         </h2>
       </div>
 
-      {/* Hingga 7 kartu per baris pada layar lebar agar ukurannya mendekati Pilihan untuk Anda. */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3 sm:gap-4">
+      {/* Kelipatan 6 kolom pada layar lebar agar baris penuh rata ala e-commerce */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
         {books.map((book) => (
           <BookCard key={book.id} book={book} layout="vertical" />
         ))}
@@ -88,11 +91,11 @@ export function LainnyaGrid({
 
       {isLoadingMore && (
         <div
-          className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3 sm:gap-4"
+          className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4"
           aria-busy="true"
           aria-label="Memuat buku berikutnya"
         >
-          {Array.from({ length: 7 }).map((_, i) => (
+          {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="space-y-2">
               <div className="aspect-[2/3] rounded-xl bg-muted animate-pulse" />
               <div className="h-4 w-4/5 rounded bg-muted animate-pulse" />
@@ -116,15 +119,25 @@ export function LainnyaGrid({
 
       {hasMore && (
         <div className="flex justify-center pt-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleLoadMore}
-            disabled={isLoadingMore}
-            className="min-h-[44px] min-w-[200px] font-semibold"
-          >
-            {isLoadingMore ? "Memuat..." : "Muat Lebih Banyak"}
-          </Button>
+          {isAuthenticated ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleLoadMore}
+              disabled={isLoadingMore}
+              className="min-h-[44px] min-w-[220px] font-semibold"
+            >
+              {isLoadingMore ? "Memuat..." : "Muat Lebih Banyak"}
+            </Button>
+          ) : (
+            <Button
+              asChild
+              variant="outline"
+              className="min-h-[44px] min-w-[220px] font-semibold"
+            >
+              <Link href="/masuk?next=/">Login untuk Lihat Lainnya</Link>
+            </Button>
+          )}
         </div>
       )}
     </section>

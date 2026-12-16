@@ -10,7 +10,6 @@ import {
   Upload,
   Trash2,
   Crop,
-  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -463,22 +462,11 @@ export function TabDataPribadi({
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-md w-[calc(100%-2rem)]"
       >
         <div className="space-y-5">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <div className="flex items-center gap-2">
-              <Crop className="h-5 w-5 text-primary" />
-              <h3 id="crop-modal-title" className="text-base font-bold text-heading">
-                Sesuaikan Foto Profil
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={handleCloseCrop}
-              disabled={isSavingFoto}
-              className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-heading"
-              aria-label="Tutup dialog penyesuaian foto"
-            >
-              <X className="h-5 w-5" />
-            </button>
+          <div className="flex items-center gap-2 border-b border-border pb-3">
+            <Crop className="h-5 w-5 text-primary" />
+            <h3 id="crop-modal-title" className="text-base font-bold text-heading">
+              Sesuaikan Foto Profil
+            </h3>
           </div>
 
           {/* Area Preview Lingkaran */}

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
-import { emitRealtimeEvent } from "@/server/realtime";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
+import { buatKodeTransaksi } from "@/server/kode-transaksi";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 
 const pengajuanSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
@@ -72,6 +73,8 @@ export async function POST(request: NextRequest) {
         return { error: { status: 404, code: "BOOK_NOT_FOUND", title: "Buku Tidak Ditemukan", detail: "Koleksi buku tidak ditemukan." } };
       }
 
+      await kunciBukuSirkulasi(tx, buku_id);
+
       const batasJam = kebijakan?.batas_pengambilan_jam ?? 24;
       const eksemplarTersedia = await tx.eksemplar.findFirst({
         where: { buku_id, status: "tersedia", deleted_at: null },
@@ -82,7 +85,15 @@ export async function POST(request: NextRequest) {
         return { error: { status: 409, code: "NO_AVAILABLE_COPY", title: "Stok Habis", detail: "Seluruh eksemplar buku sedang tidak tersedia. Silakan gunakan fitur Antre Buku." } };
       }
 
-      const kodeReservasi = `RSV-${Date.now().toString().slice(-6)}-${randomBytes(4).toString("hex").toUpperCase()}`;
+      const promoted = await promosikanAntreanFIFO(tx, buku_id, eksemplarTersedia.id);
+      if (promoted) {
+        return {
+          error: { status: 409, code: "FIFO_PRIORITY", title: "Antrean Mendapat Giliran", detail: "Eksemplar ini sudah dialokasikan kepada anggota yang lebih dahulu mengantre." },
+          promoted,
+        };
+      }
+
+      const kodeReservasi = buatKodeTransaksi("RSV");
       const waktuTenggat = new Date(Date.now() + batasJam * 60 * 60 * 1000);
 
       await tx.eksemplar.update({
@@ -150,6 +161,14 @@ export async function POST(request: NextRequest) {
     }, { isolationLevel: "Serializable", timeout: 15_000 });
 
     if (hasilTransaksi.error) {
+      if ("promoted" in hasilTransaksi && hasilTransaksi.promoted) {
+        emitPromosiAntrean(
+          hasilTransaksi.promoted.pengguna_id,
+          hasilTransaksi.promoted.id,
+          hasilTransaksi.promoted.eksemplar_id
+        );
+        invalidateCatalogCache();
+      }
       return problemResponse(
         hasilTransaksi.error.status,
         hasilTransaksi.error.code,

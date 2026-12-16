@@ -21,9 +21,10 @@ export async function GET(
           orderBy: { kode_barcode: "asc" },
         },
         ulasan: {
+          where: { disembunyikan: false },
           include: {
             pengguna: {
-              select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true },
+              select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true, foto_url: true },
             },
           },
           orderBy: { created_at: "desc" },
@@ -94,6 +95,7 @@ export async function GET(
           id: u.id,
           pengguna_id: u.pengguna_id,
           nama_pengulas: u.pengguna.nama_lengkap,
+          foto_pengulas: u.pengguna.foto_url ?? null,
           kelas_atau_unit: u.pengguna.kelas_atau_jabatan,
           rating: u.rating,
           komentar: u.komentar,

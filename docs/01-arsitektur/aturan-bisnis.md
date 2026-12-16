@@ -1,7 +1,7 @@
 # Aturan Bisnis Final Sistem Perpustakaan Digital (BILIK)
 
 **Status:** P1 — Sumber Kebenaran Mutlak (Acuan Baku Logika Bisnis, API, Database, & UI)  
-**Terakhir diperbarui:** 25 November 2026
+**Terakhir diperbarui:** 16 Desember 2026
 
 ---
 
@@ -48,8 +48,15 @@
    - Koleksi 6–10+ eksemplar: maksimal **5 antrean**.
    - Jika penuh, aksi antrean dinonaktifkan dengan status **"Antrean Penuh"**.
 3. **Promosi Otomatis Atomik:**
-   - Ketika eksemplar dikembalikan dalam kondisi baik (`tersedia`) atau pengajuan sebelumnya dibatalkan/kedaluwarsa (bukan karena rusak), sistem secara atomik di dalam transaksi database menaikkan antrean urutan `#1` menjadi pengajuan `siap_diambil` (countdown 24 jam dimulai) dan mengirim notifikasi *in-app* + email.
+   - Ketika eksemplar layak dibebaskan atau eksemplar baru ditambahkan, sistem mengunci sirkulasi pada judul tersebut lalu memeriksa antrean dari waktu pembuatan dan `id`.
+   - Kandidat FIFO terdepan yang layak berubah dari jenis `antre` menjadi `pengajuan`, statusnya menjadi `siap_diambil`, eksemplar menjadi `direservasi`, dan batas pengambilan dimulai. Pengguna dan Admin menerima notifikasi setelah transaksi tersimpan.
+   - Kandidat yang tidak lagi layak dibatalkan dengan alasan, lalu sistem memeriksa kandidat berikutnya. Jika tidak ada kandidat layak, eksemplar berstatus `tersedia`.
    - Jika eksemplar dikembalikan atau dibatalkan dalam kondisi **`rusak`** atau **`hilang`**, status eksemplar langsung dikunci menjadi `rusak`/`hilang` dan **tidak memicu promosi antrean** pada unit tersebut. Sistem hanya mencari unit lain yang benar-benar `tersedia`; jika tidak ada, antrean tetap menunggu.
+4. **Nomor Referensi Sirkulasi:**
+   - `kode_antrean` (`ANT-...`) menjadi bukti tetap saat menunggu. Posisi `#1`, `#2`, dan seterusnya adalah posisi saat ini, bukan nomor transaksi, sehingga dapat berubah ketika antrean di depan dibatalkan atau dipromosikan.
+   - `kode_reservasi` (`RSV-...`) dibuat saat anggota mengajukan atau mengantre dan tetap menjadi referensi pengajuan setelah antrean dipromosikan.
+   - `kode_pinjaman` (`PNJ-...`) dibuat saat petugas mengonfirmasi serah terima. `reservasi_id` tetap menghubungkan pinjaman dengan pengajuan asal.
+   - Kode memuat tanggal WIB dan akhiran unik, dilindungi indeks unik database. Kode baru memakai akhiran acak, sedangkan kode historis diturunkan secara stabil dari UUID. UUID internal tetap menjadi primary key dan tidak diganti oleh kode tampilan.
 
 ---
 
@@ -81,7 +88,8 @@
    - Status pengajuan otomatis berubah menjadi `kedaluwarsa`.
    - Eksemplar dilepaskan dan otomatis dipromosikan ke antrean `#1` (jika ada) atau kembali `tersedia`.
    - Tidak ada denda uang, tetapi warga mendapat catatan pelanggaran *no-show*.
-3. **Sanksi Blokir:**
+3. **Pengingat:** Warga menerima notifikasi *in-app* saat sisa waktu pengambilan masuk ke rentang 18, 12, dan 6 jam. Pengingat berhenti jika pengajuan dibatalkan, diambil, atau kedaluwarsa.
+4. **Sanksi Blokir:**
    - **3 kali *no-show* dalam 1 bulan** $\rightarrow$ Akun dikenakan **Blokir Sementara selama 7 hari**.
    - **3 kali terkena Blokir Sementara** $\rightarrow$ Akun dikenakan **Blokir Permanen**, yang hanya dapat dibuka oleh **Admin / Admin Master**.
 

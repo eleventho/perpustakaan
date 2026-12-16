@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { buatKodeTransaksiHistoris } from "@/server/kode-transaksi";
 
 export async function GET() {
   try {
@@ -18,6 +19,7 @@ export async function GET() {
         where: { pengguna_id: userId },
         select: {
           id: true,
+          kode_pinjaman: true,
           status: true,
           jalur: true,
           tanggal_pinjam: true,
@@ -55,6 +57,7 @@ export async function GET() {
         select: {
           id: true,
           kode_reservasi: true,
+          kode_antrean: true,
           jenis: true,
           status: true,
           waktu_tenggat: true,
@@ -103,20 +106,38 @@ export async function GET() {
 
     // Hitung posisi antrean secara paralel jika ada antrean menunggu
     const antreanMenunggu = reservasi.filter((r) => r.jenis === "antre" && r.status === "menunggu");
-    const posisiEntries = await Promise.all(
+    const [posisiEntries, totalAntreanPerBuku] = await Promise.all([
+      Promise.all(
       antreanMenunggu.map(async (r) => {
         const ahead = await prisma.reservasi.count({
           where: {
             buku_id: r.buku_id,
             jenis: "antre",
             status: "menunggu",
-            created_at: { lte: r.created_at },
+            OR: [
+              { created_at: { lt: r.created_at } },
+              { created_at: r.created_at, id: { lte: r.id } },
+            ],
           },
         });
         return [r.id, ahead] as const;
-      })
-    );
+      })),
+      antreanMenunggu.length > 0
+        ? prisma.reservasi.groupBy({
+            by: ["buku_id"],
+            where: {
+              buku_id: { in: [...new Set(antreanMenunggu.map((r) => r.buku_id))] },
+              jenis: "antre",
+              status: "menunggu",
+            },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+    ]);
     const posisiMap = Object.fromEntries(posisiEntries);
+    const totalAntreanMap = Object.fromEntries(
+      totalAntreanPerBuku.map((group) => [group.buku_id, group._count._all])
+    );
 
     return NextResponse.json({
       pinjaman: pinjaman.map((p) => {
@@ -136,6 +157,7 @@ export async function GET() {
 
         return {
           id: p.id,
+          kode_pinjaman: p.kode_pinjaman ?? buatKodeTransaksiHistoris("PNJ", p.tanggal_pinjam, p.id),
           status: p.status,
           jalur: p.jalur,
           tanggal_pinjam: p.tanggal_pinjam.toISOString(),
@@ -156,9 +178,15 @@ export async function GET() {
       reservasi: reservasi.map((r) => ({
         id: r.id,
         kode_reservasi: r.kode_reservasi,
+        kode_antrean:
+          r.kode_antrean ??
+          (r.jenis === "antre"
+            ? buatKodeTransaksiHistoris("ANT", r.created_at, r.id)
+            : null),
         jenis: r.jenis,
         status: r.status,
         posisi_antrean: posisiMap[r.id] ?? null,
+        total_antrean: totalAntreanMap[r.buku_id] ?? null,
         waktu_tenggat: r.waktu_tenggat?.toISOString() ?? null,
         alasan_batal: r.alasan_batal,
         created_at: r.created_at.toISOString(),

@@ -3,9 +3,9 @@ import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
-import { promosikanAntreanFIFO } from "@/server/fifo";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
-import { emitRealtimeEvent } from "@/server/realtime";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 
 const kembaliSchema = z.object({
@@ -47,6 +47,8 @@ export async function POST(request: NextRequest) {
         return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
       }
 
+      await kunciBukuSirkulasi(tx, eksemplar.buku_id);
+
       const pinjaman = await tx.pinjaman.findFirst({
         where: { eksemplar_id: eksemplar.id, status: { in: ["aktif", "terlambat"] } },
         select: {
@@ -83,6 +85,18 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      await tx.ajuanPerpanjangan.updateMany({
+        where: {
+          pinjaman_id: pinjaman.id,
+          status: "menunggu",
+        },
+        data: {
+          status: "ditolak",
+          catatan_admin: "Otomatis dibatalkan karena buku telah dikembalikan.",
+          diproses_oleh: auth.pengguna.id,
+        },
+      });
+
       let dendaCreated = null;
       if (dendaNominal > 0) {
         dendaCreated = await tx.denda.create({
@@ -106,7 +120,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      await tx.notifikasi.create({
+      const notifikasi = await tx.notifikasi.create({
         data: {
           pengguna_id: pinjaman.pengguna_id,
           target_peran: "warga",
@@ -134,6 +148,13 @@ export async function POST(request: NextRequest) {
           denda_nominal: dendaNominal,
           denda: dendaCreated,
           antrean_dipromosikan: !!promoted,
+          promoted,
+          realtime: {
+            pengguna_id: pinjaman.pengguna_id,
+            pinjaman_id: pinjaman.id,
+            denda_id: dendaCreated?.id ?? null,
+            notifikasi_id: notifikasi.id,
+          },
         },
       };
     }, { isolationLevel: "Serializable" });
@@ -146,8 +167,32 @@ export async function POST(request: NextRequest) {
         hasilTransaksi.error.detail
       );
     }
-    const hasil = hasilTransaksi.data;
+    const { promoted, realtime, ...hasil } = hasilTransaksi.data;
 
+    if (promoted) {
+      emitPromosiAntrean(promoted.pengguna_id, promoted.id, promoted.eksemplar_id);
+    }
+    emitRealtimeEvent({
+      topic: "pinjaman",
+      action: "updated",
+      pengguna_id: realtime.pengguna_id,
+      entity_id: realtime.pinjaman_id,
+    });
+    emitRealtimeEvent({
+      topic: "notifikasi",
+      action: "created",
+      pengguna_id: realtime.pengguna_id,
+      target_peran: "warga",
+      entity_id: realtime.notifikasi_id,
+    });
+    if (realtime.denda_id) {
+      emitRealtimeEvent({
+        topic: "denda",
+        action: "updated",
+        pengguna_id: realtime.pengguna_id,
+        entity_id: realtime.denda_id,
+      });
+    }
     emitRealtimeEvent({ topic: "pinjaman", action: "updated" });
     emitRealtimeEvent({ topic: "eksemplar", action: "updated" });
     emitRealtimeEvent({ topic: "reservasi", action: "updated" });

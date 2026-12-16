@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
-import { promosikanAntreanFIFO } from "@/server/fifo";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
-import { emitRealtimeEvent } from "@/server/realtime";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 
 export async function POST(
@@ -18,27 +18,32 @@ export async function POST(
     }
 
     const { id } = await context.params;
-    const reservasi = await prisma.reservasi.findUnique({
-      where: { id },
-      include: { buku: true },
-    });
+    const hasil = await prisma.$transaction(async (tx) => {
+      const awal = await tx.reservasi.findUnique({ where: { id } });
+      if (!awal || awal.pengguna_id !== sesi.pengguna.id) {
+        return { error: { status: 404, code: "NOT_FOUND", title: "Tidak Ditemukan", detail: "Reservasi tidak ditemukan." } };
+      }
 
-    if (!reservasi || reservasi.pengguna_id !== sesi.pengguna.id) {
-      return problemResponse(404, "NOT_FOUND", "Tidak Ditemukan", "Reservasi tidak ditemukan.");
-    }
+      await kunciBukuSirkulasi(tx, awal.buku_id);
+      const reservasi = await tx.reservasi.findUnique({
+        where: { id },
+        include: { buku: true },
+      });
+      if (!reservasi || reservasi.pengguna_id !== sesi.pengguna.id) {
+        return { error: { status: 404, code: "NOT_FOUND", title: "Tidak Ditemukan", detail: "Reservasi tidak ditemukan." } };
+      }
+      if (!["menunggu", "siap_diambil"].includes(reservasi.status)) {
+        return { error: { status: 409, code: "INVALID_STATE", title: "Tidak Dapat Dibatalkan", detail: "Status reservasi sudah selesai atau dibatalkan." } };
+      }
 
-    if (!["menunggu", "siap_diambil"].includes(reservasi.status)) {
-      return problemResponse(409, "INVALID_STATE", "Tidak Dapat Dibatalkan", "Status reservasi sudah selesai atau dibatalkan.");
-    }
-
-    await prisma.$transaction(async (tx) => {
       await tx.reservasi.update({
         where: { id: reservasi.id },
         data: { status: "batal", alasan_batal: "Dibatalkan oleh warga" },
       });
 
+      let promoted = null;
       if (reservasi.status === "siap_diambil" && reservasi.eksemplar_id) {
-        await promosikanAntreanFIFO(tx, reservasi.buku_id, reservasi.eksemplar_id);
+        promoted = await promosikanAntreanFIFO(tx, reservasi.buku_id, reservasi.eksemplar_id);
       }
 
       await catatAuditCommit(tx, {
@@ -49,17 +54,30 @@ export async function POST(
         tabel: "reservasi",
         entitas_id: reservasi.id,
       });
-    });
+      return { reservasi, promoted };
+    }, { isolationLevel: "Serializable" });
 
-    emitRealtimeEvent({ topic: "reservasi", action: "updated", pengguna_id: sesi.pengguna.id, entity_id: reservasi.id });
-    if (reservasi.eksemplar_id) {
-      emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: reservasi.eksemplar_id });
+    if ("error" in hasil && hasil.error) {
+      return problemResponse(hasil.error.status, hasil.error.code, hasil.error.title, hasil.error.detail);
     }
-    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "all" });
+
+    if (hasil.promoted) {
+      emitPromosiAntrean(hasil.promoted.pengguna_id, hasil.promoted.id, hasil.promoted.eksemplar_id);
+    }
+
+    emitRealtimeEvent({ topic: "reservasi", action: "updated", pengguna_id: sesi.pengguna.id, entity_id: hasil.reservasi.id });
+    if (hasil.reservasi.eksemplar_id) {
+      emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: hasil.reservasi.eksemplar_id });
+    }
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: sesi.pengguna.id, target_peran: "warga" });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
     invalidateCatalogCache();
 
     return NextResponse.json({ ok: true });
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(409, "CONCURRENT_REQUEST", "Reservasi Berubah", "Status reservasi berubah. Muat ulang halaman dan coba kembali.");
+    }
     console.error("Batal reservasi error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal membatalkan reservasi.");
   }

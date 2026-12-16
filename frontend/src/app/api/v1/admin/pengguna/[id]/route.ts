@@ -3,11 +3,11 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { validatePasswordPolicy } from "@/server/password-policy";
 import { catatAuditCommit } from "@/server/audit";
-import { promosikanAntreanFIFO } from "@/server/fifo";
-import { emitRealtimeEvent } from "@/server/realtime";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { KodePeran } from "@prisma/client";
 
 const updateUserSchema = z.discriminatedUnion("action", [
@@ -59,13 +59,18 @@ export async function PATCH(
         year: "numeric",
       });
 
-      await prisma.$transaction(async (tx) => {
+      const promotions = await prisma.$transaction(async (tx) => {
         await tx.pengguna.update({
           where: { id: target.id },
           data: { status_blokir: nextStatus },
         });
 
         let cancelledCount = 0;
+        const promotedReservations: Array<{
+          id: string;
+          pengguna_id: string;
+          eksemplar_id: string;
+        }> = [];
         if (nextStatus !== "normal") {
           const reservasiAktif = await tx.reservasi.findMany({
             where: {
@@ -75,6 +80,9 @@ export async function PATCH(
           });
 
           if (reservasiAktif.length > 0) {
+            for (const bukuId of [...new Set(reservasiAktif.map((r) => r.buku_id))].sort()) {
+              await kunciBukuSirkulasi(tx, bukuId);
+            }
             await tx.reservasi.updateMany({
               where: {
                 pengguna_id: target.id,
@@ -89,7 +97,14 @@ export async function PATCH(
 
             for (const r of reservasiAktif) {
               if (r.status === "siap_diambil" && r.eksemplar_id) {
-                await promosikanAntreanFIFO(tx, r.buku_id, r.eksemplar_id);
+                const promoted = await promosikanAntreanFIFO(tx, r.buku_id, r.eksemplar_id);
+                if (promoted?.eksemplar_id) {
+                  promotedReservations.push({
+                    id: promoted.id,
+                    pengguna_id: promoted.pengguna_id,
+                    eksemplar_id: promoted.eksemplar_id,
+                  });
+                }
               }
             }
           }
@@ -129,8 +144,12 @@ export async function PATCH(
           tabel: "pengguna",
           entitas_id: target.id,
         });
-      });
+        return promotedReservations;
+      }, { isolationLevel: "Serializable" });
 
+      for (const promoted of promotions) {
+        emitPromosiAntrean(promoted.pengguna_id, promoted.id, promoted.eksemplar_id);
+      }
       emitRealtimeEvent({ topic: "pengguna", action: "updated", pengguna_id: target.id, entity_id: target.id });
       emitRealtimeEvent({ topic: "reservasi", action: "updated", pengguna_id: target.id });
       emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: target.id, target_peran: "warga" });
@@ -185,6 +204,9 @@ export async function PATCH(
 
     return NextResponse.json({ ok: false }, { status: 400 });
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(409, "CONCURRENT_REQUEST", "Data Sirkulasi Berubah", "Status sirkulasi baru saja berubah. Muat ulang data dan coba kembali.");
+    }
     console.error("Admin pengguna PATCH error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memperbarui akun pengguna.");
   }

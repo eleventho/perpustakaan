@@ -1,5 +1,6 @@
 export interface UserLoanItem {
   id: string;
+  kode_pinjaman: string;
   buku_id: string;
   judul: string;
   judul_buku: string;
@@ -29,12 +30,14 @@ export interface UserQueueItem {
   penulis_buku: string;
   kategori: string;
   cover_url: string;
-  jenis: "booking" | "antrean";
-  kode_booking: string;
+  jenis: "pengajuan" | "antre";
+  kode_reservasi: string;
+  kode_antrean?: string | null;
   posisi_antrean?: number | null;
   nomor_antrean?: number | null;
   total_antrean?: number;
   waktu_pengajuan: string;
+  waktu_tenggat?: string | null;
   sisa_waktu_teks: string;
   status: "menunggu" | "siap_diambil" | "selesai" | "batal" | "ditolak" | "kedaluwarsa";
   tenggat_teks: string;

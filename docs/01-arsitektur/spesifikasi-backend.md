@@ -73,10 +73,13 @@ Seluruh status wajib menggunakan enum Bahasa Indonesia `snake_case` yang konsist
   - `siap_diambil` $\rightarrow$ `kedaluwarsa` (melewati 24 jam via Cron Job $\rightarrow$ catat poin *no-show*)
 - Jenis `antre`:
   - `menunggu` (urutan antrean FIFO)
-  - `menunggu` $\rightarrow$ `siap_diambil` (dipromosikan otomatis secara atomik saat ada eksemplar layak bebas)
+  - `menunggu` $\rightarrow$ jenis `pengajuan`, status `siap_diambil` (dipromosikan otomatis secara atomik saat ada eksemplar layak bebas)
   - `menunggu` $\rightarrow$ `batal` (dibatalkan warga)
+  - `kode_antrean` menjadi referensi tetap antrean; posisi antrean dihitung dari `created_at` dan `id`, sehingga tidak dipakai sebagai identitas transaksi.
 
 ### 3.3 Pinjaman (`status_pinjaman`)
+- `kode_pinjaman` diterbitkan ketika serah terima dikonfirmasi dan tetap mengikuti pinjaman hingga selesai.
+- Untuk pinjaman dari pengajuan, `reservasi_id` menghubungkan nomor pinjaman dengan `kode_reservasi` dan `kode_antrean` asal.
 - `aktif` $\rightarrow$ `terlambat` (otomatis oleh Cron Job harian saat `CURRENT_DATE > tanggal_jatuh_tempo`)
 - `aktif` / `terlambat` $\rightarrow$ `selesai` (saat dikembalikan fisik di meja petugas; jika `terlambat`, otomatis terbitkan baris di tabel `denda`).
 
@@ -104,6 +107,7 @@ Setiap baris commit wajib menyimpan:
 ### 4.2 Prinsip Konsistensi & Atomisitas Transaksi
 - Setiap endpoint yang mengubah status lintas tabel (contoh: serah terima buku, pengembalian + denda + promosi antrean, atau commit opname) **WAJIB** dibungkus dalam satu `DATABASE TRANSACTION` (`BEGIN ... COMMIT / ROLLBACK`).
 - Gunakan penguncian baris pesimis (`SELECT ... FOR UPDATE SKIP LOCKED` atau `FOR UPDATE`) saat mengalokasikan eksemplar atau mempromosikan antrean #1 agar bebas dari *race condition*.
+- Serialisasikan operasi sirkulasi per judul dengan mengunci baris `buku` sebelum memeriksa ketersediaan, menerima antrean, atau mempromosikan kandidat.
 - **Immutability:** Berikan proteksi trigger atau pencabutan hak akses SQL (`REVOKE UPDATE, DELETE ON log_audit`) agar tidak ada satu pun user atau aplikasi yang bisa menghapus atau mengubah catatan sejarah audit.
 
 ---
@@ -124,17 +128,22 @@ Untuk mendukung Stock Opname yang nyaman dan akurat:
 ## 6. Sistem Notifikasi & Cron Job Otomatis
 
 ### 6.1 Kebijakan Saluran
-- **Warga:** Notifikasi *In-App* + *Email* (hanya dikirim ke alamat email terverifikasi dan menghormati preferensi kategori notifikasi di profil warga).
+- **Warga:** Notifikasi *in-app* aktif. Email direncanakan setelah alur verifikasi alamat dan preferensi email disepakati.
 - **Admin:** Notifikasi *In-App* saja (tanpa email).
 
 ### 6.2 Idempotensi & Ketahanan Email
-- Kegagalan pengiriman email SMTP/API **tidak boleh membatalkan transaksi bisnis utama**.
-- Catat status pengiriman email di tabel `antrean_email` (`antre_kirim`, `terkirim`, `gagal`, `coba_ulang`) dengan `kunci_idempoten` (misal `event_type:entity_id`) agar tidak terjadi pengiriman ganda.
+- Jika email diterapkan, kegagalan pengiriman SMTP/API **tidak boleh membatalkan transaksi bisnis utama**.
+- Saat email diaktifkan, catat status pengiriman di tabel `antrean_email` (`antre_kirim`, `terkirim`, `gagal`, `coba_ulang`) dengan `kunci_idempoten` agar tidak terjadi pengiriman ganda.
 
 ### 6.3 Tugas Latar Belakang (*Scheduled Cron Jobs*)
-1. **Job Kedaluwarsa Pengajuan (tiap 5 menit):** Cek `reservasi` `siap_diambil` yang melewati `waktu_tenggat` $\rightarrow$ ubah ke `kedaluwarsa` $\rightarrow$ tambah counter `no_show` $\rightarrow$ terapkan blokir 7 hari bila mencapai 3x dalam 30 hari $\rightarrow$ lepas eksemplar & promosikan antrean `#1`.
+1. **Job Pengajuan (tiap 15 menit):** Kirim notifikasi *in-app* saat sisa waktu pengambilan masuk ke rentang 18, 12, dan 6 jam. Cek `reservasi` `siap_diambil` yang melewati `waktu_tenggat` $\rightarrow$ ubah ke `kedaluwarsa` $\rightarrow$ lepas eksemplar & promosikan antrean `#1`.
 2. **Job Keterlambatan & Denda Harian (tiap hari pukul 00:05 WIB):** Cek pinjaman `aktif` yang lewat `tanggal_jatuh_tempo` $\rightarrow$ ubah status menjadi `terlambat` $\rightarrow$ kirim notifikasi. Nominal denda dihitung dinamis `selisih_hari * 500` dan dikunci ke tabel `denda` saat buku dikembalikan.
-3. **Job Pengingat (tiap 1 jam):** Kirim pengingat 6 jam sebelum batas pengambilan 24 jam berakhir, dan H-1 sebelum tanggal jatuh tempo pengembalian.
+3. **Job Pengingat Pengembalian:** Kirim pengingat H-3, H-1, dan Hari-H sebelum tanggal jatuh tempo pengembalian.
+
+Jadwal pengajuan didefinisikan di `frontend/vercel.json`. Untuk pengujian
+lokal, jalankan `vercel dev` dari folder `frontend`; `next dev` tidak
+menjalankan scheduler Vercel. Gunakan hanya database development yang
+terisolasi karena job ini mengubah status reservasi dan ketersediaan buku.
 
 ---
 

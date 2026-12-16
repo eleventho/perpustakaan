@@ -2,173 +2,161 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BookCover } from "@/components/media/book-cover";
-import { Heart, ExternalLink, Trash2, LoaderCircle } from "lucide-react";
+import { Heart, ChevronDown, Check } from "lucide-react";
 import type { BookItem } from "@/types/library";
+import { BookCard } from "@/components/book/book-card";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+type FavoriteBookItem = BookItem & { favorited_at?: string };
+type SortOrder = "terbaru" | "terlama";
+
+const PREVIEW_LIMIT = 10;
 
 interface TabBukuFavoritProps {
   initialBooks: BookItem[];
   onRefresh?: () => Promise<void> | void;
 }
 
-export function TabBukuFavorit({ initialBooks, onRefresh }: TabBukuFavoritProps) {
-  const [favorites, setFavorites] = React.useState<BookItem[]>(initialBooks);
-  const [prevInitialBooks, setPrevInitialBooks] = React.useState(initialBooks);
-  if (initialBooks !== prevInitialBooks) {
-    setPrevInitialBooks(initialBooks);
-    setFavorites(initialBooks);
-  }
-  const [toastMsg, setToastMsg] = React.useState<string | null>(null);
-  const [removingBookId, setRemovingBookId] = React.useState<string | null>(null);
-  const toastTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+export function TabBukuFavorit({
+  initialBooks,
+  onRefresh,
+}: TabBukuFavoritProps) {
+  const [removedIds, setRemovedIds] = React.useState<Set<string>>(() => new Set());
+  const [sortOrder, setSortOrder] = React.useState<SortOrder>("terbaru");
 
-  const showToast = React.useCallback((msg: string) => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-    }
-    setToastMsg(msg);
-    toastTimerRef.current = setTimeout(() => {
-      setToastMsg(null);
-      toastTimerRef.current = null;
-    }, 3500);
-  }, []);
-
-  React.useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) {
-        clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleRemove = async (bookId: string, judul: string) => {
-    if (removingBookId) return;
-    setRemovingBookId(bookId);
-    try {
-      const res = await fetch("/api/v1/favorit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buku_id: bookId }),
+  const sortedBooks = React.useMemo(() => {
+    const list: FavoriteBookItem[] = initialBooks.filter(
+      (item) => !removedIds.has(item.id)
+    );
+    if (sortOrder === "terlama") {
+      list.sort((a, b) => {
+        const ta = a.favorited_at ? new Date(a.favorited_at).getTime() : 0;
+        const tb = b.favorited_at ? new Date(b.favorited_at).getTime() : 0;
+        return ta - tb;
       });
-      if (!res.ok) {
-        showToast("Gagal menghapus buku dari favorit.");
-        return;
-      }
-
-      setFavorites((prev) => prev.filter((b) => b.id !== bookId));
-      showToast(`"${judul}" dihapus dari Buku Favorit.`);
-      try {
-        await onRefresh?.();
-      } catch (error) {
-        console.error("Penyegaran buku favorit gagal:", error);
-        showToast("Buku berhasil dihapus, tetapi daftar belum diperbarui.");
-      }
-    } catch (error) {
-      console.error("Penghapusan buku favorit gagal:", error);
-      showToast("Gagal terhubung ke server saat menghapus buku.");
-    } finally {
-      setRemovingBookId(null);
+    } else {
+      list.sort((a, b) => {
+        const ta = a.favorited_at ? new Date(a.favorited_at).getTime() : 0;
+        const tb = b.favorited_at ? new Date(b.favorited_at).getTime() : 0;
+        return tb - ta;
+      });
     }
-  };
+    return list;
+  }, [initialBooks, removedIds, sortOrder]);
+
+  const displayedBooks = React.useMemo(
+    () => sortedBooks.slice(0, PREVIEW_LIMIT),
+    [sortedBooks]
+  );
+
+  const handleFavoriteChange = React.useCallback(
+    async (bookId: string, isFavorit: boolean) => {
+      setRemovedIds((prev) => {
+        const next = new Set(prev);
+        if (isFavorit) {
+          next.delete(bookId);
+        } else {
+          next.add(bookId);
+        }
+        return next;
+      });
+      if (onRefresh) {
+        await onRefresh();
+      }
+    },
+    [onRefresh]
+  );
 
   return (
-    <div className="space-y-6">
-      {/* Toast Feedback (Accessible Live Region) */}
-      {toastMsg && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl bg-heading px-4 py-3 text-card shadow-lg border border-border/20 text-xs sm:text-sm animate-in fade-in duration-200"
-        >
-          <Heart className="h-4 w-4 text-rose-400 shrink-0" />
-          <span>{toastMsg}</span>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="hidden lg:block">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
+            Favorit
+          </h2>
         </div>
-      )}
 
-      {/* Header (Clean tanpa filler subtitle) */}
-      <div>
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
-          Buku Favorit
-        </h2>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="group inline-flex min-h-[40px] items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-primary-hover active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] group-data-[state=open]:rotate-180" />
+              <span>
+                {sortOrder === "terbaru" ? "Terbaru Disimpan" : "Terlama Disimpan"}
+              </span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-48">
+            <DropdownMenuItem
+              onClick={() => setSortOrder("terbaru")}
+              className="flex min-h-[40px] cursor-pointer items-center justify-between text-xs font-medium"
+            >
+              <span>Terbaru Disimpan</span>
+              {sortOrder === "terbaru" && (
+                <Check className="h-3.5 w-3.5 text-primary" />
+              )}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => setSortOrder("terlama")}
+              className="flex min-h-[40px] cursor-pointer items-center justify-between text-xs font-medium"
+            >
+              <span>Terlama Disimpan</span>
+              {sortOrder === "terlama" && (
+                <Check className="h-3.5 w-3.5 text-primary" />
+              )}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      {/* Grid Buku Favorit */}
-      {favorites.length === 0 ? (
-        <div className="bg-card rounded-xl border border-border p-5 shadow-xs">
-          <div className="py-16 text-center space-y-2">
-            <Heart className="h-10 w-10 text-border mx-auto" />
-            <p className="text-sm text-muted-foreground">Belum ada buku yang disimpan ke favorit.</p>
-            <Link
-              href="/pencarian"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-heading transition-colors mt-2"
-            >
-              <span>Jelajahi Pencarian</span>
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
+      {sortedBooks.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border bg-card px-6 py-16 text-center">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <Heart className="h-5 w-5 text-muted-foreground" />
           </div>
+          <h3 className="text-base font-semibold text-heading">
+            Belum ada buku favorit
+          </h3>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
+            Simpan buku yang ingin Anda pinjam nanti dengan menekan ikon hati di halaman katalog atau detail buku.
+          </p>
+          <Button asChild className="mt-5 min-h-[44px]">
+            <Link href="/">Jelajahi Katalog</Link>
+          </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {favorites.map((book) => (
-            <div
-              key={book.id}
-              className="bg-card rounded-xl border border-border p-4 shadow-xs hover:shadow-sm transition-shadow flex gap-4"
-            >
-              {/* Cover Buku 2:3 */}
-              <div className="w-20 sm:w-24 shrink-0 shadow-2xs rounded overflow-hidden">
-                <BookCover
-                  src={book.cover_url}
-                  judul={book.judul}
-                  kategoriSlug={book.kategori_nama?.toLowerCase().replace(/ & /g, "-").replace(/\s+/g, "-")}
-                  fit="contain"
-                  className="rounded-xs"
-                />
-              </div>
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-3.5">
+            {displayedBooks.map((book) => (
+              <BookCard
+                key={book.id}
+                book={book}
+                layout="vertical"
+                onFavoriteChange={handleFavoriteChange}
+              />
+            ))}
+          </div>
 
-              {/* Info & Aksi */}
-              <div className="flex-1 min-w-0 flex flex-col justify-between">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold text-primary uppercase tracking-wider">
-                    {book.kategori_nama}
-                  </span>
-                  <h3 className="text-sm font-bold text-heading leading-snug line-clamp-2">
-                    {book.judul}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">{book.penulis}</p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-3">
-                  <Link
-                    href={`/buku/${book.id}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary-hover transition-colors"
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    <span>Lihat Buku</span>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => handleRemove(book.id, book.judul)}
-                    disabled={removingBookId !== null}
-                    aria-busy={removingBookId === book.id}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg border border-border text-muted-foreground text-xs font-semibold hover:text-destructive hover:border-destructive/30 hover:bg-danger-bg transition-colors disabled:cursor-wait disabled:opacity-50"
-                  >
-                    {removingBookId === book.id ? (
-                      <>
-                        <LoaderCircle aria-hidden="true" className="h-3 w-3 motion-safe:animate-spin" />
-                        <span>Menghapus...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Trash2 className="h-3 w-3" />
-                        <span>Hapus</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
+          {sortedBooks.length > PREVIEW_LIMIT && (
+            <div className="pt-2 flex justify-center">
+              <Button
+                asChild
+                variant="outline"
+                className="min-h-[44px] min-w-[220px] font-semibold border-border bg-card hover:bg-muted/60"
+              >
+                <Link href="/favorit">Muat Lebih Banyak</Link>
+              </Button>
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
     </div>
   );

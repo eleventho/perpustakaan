@@ -15,7 +15,6 @@ export interface BookItem {
   total_eksemplar: number;
   eksemplar_tersedia: number;
   eksemplar_direservasi?: number;
-  eksemplar_dibooking?: number;
   jumlah_antrean?: number;
   maks_antrean?: number;
   rating_rata?: number;
@@ -35,6 +34,7 @@ export interface ReviewItem {
   id: string;
   pengguna_id: string;
   nama_pengulas: string;
+  foto_pengulas?: string | null;
   kelas_atau_unit: string;
   rating: number;
   komentar: string;

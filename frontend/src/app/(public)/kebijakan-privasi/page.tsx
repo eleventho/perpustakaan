@@ -8,13 +8,13 @@ import { Footer } from "@/components/layout/footer";
 export default function KebijakanPrivasiPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <UtilityBar />
         <Header />
       </div>
 
       {/* Mobile Fullscreen Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] lg:hidden">
         <div className="flex items-center gap-1">
           <Link
             href="/profil"
@@ -29,7 +29,7 @@ export default function KebijakanPrivasiPage() {
 
       <main className="flex-1 py-5 md:py-10">
         <div className="mx-auto w-[min(calc(100%-32px),860px)] space-y-6">
-          <div className="hidden md:block space-y-1 border-b border-border pb-4">
+          <div className="hidden lg:block space-y-1 border-b border-border pb-4">
             <h1 className="text-2xl font-bold text-heading">Kebijakan Privasi BILIK</h1>
             <p className="text-xs text-muted-foreground">
               Pengelolaan Data Warga Sekolah SMK TI BAZMA

@@ -169,9 +169,9 @@ export function FaqCenter() {
   }, [query, activeCategory]);
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8 sm:space-y-10">
       {/* Hero Banner Bantuan */}
-      <section className="bg-primary text-white py-10 sm:py-12 px-4">
+      <section className="relative overflow-hidden bg-gradient-to-br from-primary via-primary to-navy text-white py-10 sm:py-12 px-4">
         <div className="mx-auto max-w-[820px] text-center space-y-5">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Hai, ada yang bisa kami bantu?
@@ -180,33 +180,33 @@ export function FaqCenter() {
             <label htmlFor="faq-search" className="sr-only">
               Cari pertanyaan seputar peminjaman, antrean, denda, dan blokir
             </label>
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               id="faq-search"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Cari cara pinjam, perpanjangan, denda, blokir, atau peraturan..."
-              className="w-full rounded-lg bg-card text-foreground pl-10 pr-4 py-3 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full rounded-xl bg-card/95 backdrop-blur-md text-foreground pl-11 pr-4 py-3 text-sm shadow-md focus:outline-none focus:ring-2 focus:ring-white/40"
             />
           </div>
         </div>
       </section>
 
-      <div className="mx-auto w-[min(calc(100%-32px),1040px)] space-y-10 pb-12">
+      <div className="mx-auto w-[min(calc(100%-24px),1040px)] space-y-8 sm:space-y-10 pb-12">
         {/* Daftar Isi / Anchor Cepat */}
         <nav
           aria-label="Daftar isi layanan dan ketentuan"
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3 text-xs"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/80 backdrop-blur-md p-3 text-xs shadow-xs"
         >
           <span className="font-semibold text-muted-foreground px-1">Navigasi Cepat:</span>
-          <a href="#kategori-bantuan-heading" className="rounded-md px-2.5 py-1.5 font-medium text-primary hover:bg-primary-soft/60">
+          <a href="#kategori-bantuan-heading" className="rounded-lg px-2.5 py-1.5 font-medium text-primary hover:bg-primary-soft/60 transition-colors">
             Kategori Layanan
           </a>
-          <a href="#faq" className="rounded-md px-2.5 py-1.5 font-medium text-primary hover:bg-primary-soft/60">
+          <a href="#faq" className="rounded-lg px-2.5 py-1.5 font-medium text-primary hover:bg-primary-soft/60 transition-colors">
             FAQ Lengkap
           </a>
-          <a href="#peraturan" className="rounded-md px-2.5 py-1.5 font-medium text-primary hover:bg-primary-soft/60">
+          <a href="#peraturan" className="rounded-lg px-2.5 py-1.5 font-medium text-primary hover:bg-primary-soft/60 transition-colors">
             Peraturan &amp; Jam Layanan
           </a>
         </nav>
@@ -240,10 +240,10 @@ export function FaqCenter() {
                     setActiveCategory((prev) => (prev === cat.id ? "semua" : cat.id))
                   }
                   className={cn(
-                    "flex items-start gap-3.5 rounded-xl border p-4 text-left transition-colors cursor-pointer",
+                    "flex items-start gap-3.5 rounded-xl border p-4 text-left backdrop-blur-md transition-all duration-200 cursor-pointer",
                     isSelected
-                      ? "border-primary bg-primary-soft/50"
-                      : "border-border bg-card hover:bg-muted/40"
+                      ? "border-primary bg-primary-soft/75 shadow-sm"
+                      : "border-border/70 bg-card/80 hover:bg-card/95 hover:shadow-xs"
                   )}
                 >
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
@@ -268,11 +268,11 @@ export function FaqCenter() {
           </h2>
 
           {filteredFaqs.length === 0 ? (
-            <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            <div className="rounded-xl border border-border/70 bg-card/80 backdrop-blur-md p-8 text-center text-sm text-muted-foreground">
               Tidak ditemukan topik yang cocok dengan pencarian Anda.
             </div>
           ) : (
-            <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden">
+            <div className="divide-y divide-border/70 rounded-xl border border-border/70 bg-card/80 backdrop-blur-md overflow-hidden shadow-xs">
               {filteredFaqs.map((item) => (
                 <details key={item.id} className="group p-4 sm:p-5">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-heading">
@@ -295,7 +295,7 @@ export function FaqCenter() {
         <section
           id="peraturan"
           aria-labelledby="peraturan-heading"
-          className="rounded-xl border border-border bg-card p-6 space-y-4"
+          className="rounded-xl border border-border/70 bg-card/80 backdrop-blur-md p-6 space-y-4 shadow-xs"
         >
           <h2 id="peraturan-heading" className="text-lg font-bold text-heading">
             Ringkasan Peraturan Perpustakaan BILIK

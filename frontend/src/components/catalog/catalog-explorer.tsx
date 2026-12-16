@@ -340,7 +340,7 @@ export function CatalogExplorer({
         {/* Area hasil pencarian */}
         <section className="min-w-0 space-y-4">
           <div className="xl:hidden">
-            <div className="flex items-center gap-3 md:hidden">
+            <div className="flex items-center gap-3 lg:hidden">
               <button
                 type="button"
                 onClick={() => {
@@ -565,7 +565,7 @@ export function CatalogExplorer({
         <DialogContent
           showCloseButton={false}
           overlayClassName="backdrop-blur-none"
-          className="fixed inset-x-0 bottom-0 left-0 top-auto z-[81] flex max-h-[88dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden overscroll-contain rounded-t-2xl border border-border bg-card p-0 shadow-lg sm:max-w-none sm:rounded-t-2xl md:hidden"
+          className="fixed inset-x-0 bottom-0 left-0 top-auto z-[81] flex max-h-[88dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden overscroll-contain rounded-t-2xl border border-border bg-card p-0 shadow-lg sm:max-w-none sm:rounded-t-2xl lg:hidden"
         >
           <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/35" />
           <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-4">

@@ -26,6 +26,7 @@ interface DetailLoan {
   penulis: string;
   kategori_nama: string;
   cover_url: string;
+  kode_pinjaman: string;
   kode_barcode: string;
   status: string;
   tanggal_pinjam: string;
@@ -43,6 +44,7 @@ interface DetailReservation {
   kategori_nama: string;
   cover_url: string;
   kode_reservasi: string;
+  kode_antrean: string | null;
   kode_barcode: string | null;
   status: string;
   created_at: string;
@@ -91,6 +93,7 @@ export default function DetailPeminjamanPage() {
             penulis: String(foundLoan.penulis),
             kategori_nama: String(foundLoan.kategori_nama || ""),
             cover_url: String(foundLoan.cover_url || "/images/defaults/cover-umum.webp"),
+            kode_pinjaman: String(foundLoan.kode_pinjaman),
             kode_barcode: String(foundLoan.kode_barcode || "-"),
             status: String(foundLoan.status),
             tanggal_pinjam: String(foundLoan.tanggal_pinjam),
@@ -115,6 +118,7 @@ export default function DetailPeminjamanPage() {
             kategori_nama: String(foundRes.kategori_nama || ""),
             cover_url: String(foundRes.cover_url || "/images/defaults/cover-umum.webp"),
             kode_reservasi: String(foundRes.kode_reservasi),
+            kode_antrean: foundRes.kode_antrean ? String(foundRes.kode_antrean) : null,
             kode_barcode: foundRes.kode_barcode ? String(foundRes.kode_barcode) : null,
             status: String(foundRes.status),
             created_at: String(foundRes.created_at),
@@ -133,13 +137,13 @@ export default function DetailPeminjamanPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <UtilityBar />
         <Header />
       </div>
 
       {/* Mobile Fullscreen Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)] lg:hidden">
         <Link
           href="/profil?tab=peminjaman"
           aria-label="Kembali ke Peminjaman Buku"
@@ -153,7 +157,7 @@ export default function DetailPeminjamanPage() {
       <main className="flex-1 py-0 pb-10 md:py-8">
         <div className="mx-auto w-full md:w-[min(calc(100%-48px),860px)] space-y-5">
           {/* Desktop & Tablet Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground">
+          <nav aria-label="Breadcrumb" className="hidden lg:flex items-center gap-1.5 text-xs text-muted-foreground">
             <Link href="/" className="hover:text-primary transition-colors">
               Beranda
             </Link>
@@ -246,6 +250,10 @@ export default function DetailPeminjamanPage() {
                 {item.kind === "pinjaman" ? (
                   <>
                     <div className="flex justify-between sm:flex-col sm:gap-0.5 py-1 border-b border-border/50 sm:border-0">
+                      <dt className="text-muted-foreground">Kode Peminjaman</dt>
+                      <dd className="font-mono font-semibold text-heading">{item.kode_pinjaman}</dd>
+                    </div>
+                    <div className="flex justify-between sm:flex-col sm:gap-0.5 py-1 border-b border-border/50 sm:border-0">
                       <dt className="text-muted-foreground">Kode Eksemplar</dt>
                       <dd className="font-mono font-semibold text-heading">{item.kode_barcode}</dd>
                     </div>
@@ -270,6 +278,12 @@ export default function DetailPeminjamanPage() {
                       <dt className="text-muted-foreground">Kode Pengajuan</dt>
                       <dd className="font-mono font-semibold text-heading">{item.kode_reservasi}</dd>
                     </div>
+                    {item.kode_antrean && (
+                      <div className="flex justify-between sm:flex-col sm:gap-0.5 py-1 border-b border-border/50 sm:border-0">
+                        <dt className="text-muted-foreground">Kode Antrean</dt>
+                        <dd className="font-mono font-semibold text-heading">{item.kode_antrean}</dd>
+                      </div>
+                    )}
                     <div className="flex justify-between sm:flex-col sm:gap-0.5 py-1 border-b border-border/50 sm:border-0">
                       <dt className="text-muted-foreground">Tanggal Diajukan</dt>
                       <dd className="font-semibold text-heading">{formatTanggal(item.created_at)}</dd>

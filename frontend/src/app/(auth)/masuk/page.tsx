@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { AmbientAsciiBackground } from "@/components/layout/ambient-ascii-background";
 import { Button } from "@/components/ui/button";
 import { LogIn, AlertCircle, Eye, EyeOff } from "lucide-react";
 
@@ -44,8 +45,9 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center bg-muted/30 px-4 py-12 font-sans">
-      <div className="w-full max-w-md space-y-6">
+    <div className="relative min-h-screen flex flex-col justify-center items-center px-4 py-12 font-sans">
+      <AmbientAsciiBackground />
+      <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center space-y-2">
           <Link
             href="/"
@@ -70,7 +72,7 @@ function LoginForm() {
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm space-y-5">
+        <div className="rounded-2xl border border-border/80 bg-card/85 p-6 sm:p-8 shadow-sm backdrop-blur-md space-y-5">
           <div className="space-y-1">
             <h1 className="text-xl font-bold text-heading">Masuk ke Akun</h1>
           </div>

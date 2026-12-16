@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { buatKodeTransaksiHistoris } from "@/server/kode-transaksi";
 
 export async function GET(request: NextRequest) {
   try {
@@ -58,6 +59,13 @@ export async function GET(request: NextRequest) {
           pinjaman_aktif: eksemplar.pinjaman[0]
             ? {
                 id: eksemplar.pinjaman[0].id,
+                kode_pinjaman:
+                  eksemplar.pinjaman[0].kode_pinjaman ??
+                  buatKodeTransaksiHistoris(
+                    "PNJ",
+                    eksemplar.pinjaman[0].tanggal_pinjam,
+                    eksemplar.pinjaman[0].id
+                  ),
                 pengguna_id: eksemplar.pinjaman[0].pengguna.id,
                 nama_lengkap: eksemplar.pinjaman[0].pengguna.nama_lengkap,
                 nomor_induk: eksemplar.pinjaman[0].pengguna.nomor_induk,
@@ -138,6 +146,8 @@ export async function GET(request: NextRequest) {
       })),
       pinjaman_aktif: pinjamanAktif.map((p) => ({
         id: p.id,
+        kode_pinjaman:
+          p.kode_pinjaman ?? buatKodeTransaksiHistoris("PNJ", p.tanggal_pinjam, p.id),
         status: p.status,
         nama_peminjam: p.pengguna.nama_lengkap,
         nomor_induk: p.pengguna.nomor_induk,

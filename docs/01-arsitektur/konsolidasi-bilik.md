@@ -63,8 +63,9 @@ katalog buku atau aplikasi administrasi. Platform ini menggabungkan:
     identitas eksemplar/barcode.
 -   Pencatatan aktivitas/audit untuk tindakan operasional dan
     administratif.
--   Notifikasi dalam aplikasi dan email untuk warga; notifikasi internal
-    aplikasi saja untuk Pustakawan dan Admin.
+-   Notifikasi dalam aplikasi untuk warga; email menyusul setelah alur
+    verifikasi dan preferensinya disepakati. Pustakawan dan Admin menerima
+    notifikasi internal aplikasi.
 
 ## 1.1 Prinsip utama
 
@@ -667,9 +668,9 @@ token, atau rahasia autentikasi dalam payload audit.
 
 ## 15.1 Kebijakan saluran
 
-Keputusan yang telah dinyatakan: - Warga: notifikasi in-app dan email. -
-Pustakawan: notifikasi in-app saja, tidak melalui email. - Admin:
-notifikasi in-app saja, tidak melalui email.
+Saat ini warga menerima notifikasi in-app. Email direncanakan setelah alur
+verifikasi alamat dan preferensi email disepakati. Pustakawan dan Admin
+menerima notifikasi in-app saja.
 
 Push notification belum menjadi kebutuhan tahap pertama.
 
@@ -727,11 +728,10 @@ diverifikasi sebelum digunakan.
                   tersimpan                            
   -------------------------------------------------------------------------
 
-Waktu spesifik untuk pengingat masih berupa rekomendasi dan belum
-final: - Pengingat pengambilan: rekomendasi 6 jam sebelum masa alokasi
-berakhir. - Pengingat pengembalian: rekomendasi 1 hari sebelum jatuh
-tempo. - Keterlambatan: satu notifikasi saat pertama kali status berubah
-menjadi terlambat; pengulangan berkala belum diputuskan.
+Pengingat pengambilan dikirim melalui notifikasi *in-app* saat sisa waktu
+masuk ke rentang 18, 12, dan 6 jam. Pengingat pengembalian dikirim H-3,
+H-1, dan Hari-H. Pengulangan notifikasi keterlambatan setelah status
+berubah menjadi terlambat belum diputuskan.
 
 ## 15.4 Event notifikasi Pustakawan
 
@@ -941,7 +941,8 @@ anggota lain.
 ## 19.4 Notifikasi
 
 -   Satu event bisnis tidak menghasilkan notifikasi ganda.
--   Warga menerima in-app dan email sesuai preferensi.
+-   Warga menerima notifikasi in-app. Email mengikuti tahap implementasi
+    setelah alur verifikasi dan preferensi disepakati.
 -   Pustakawan dan Admin tidak menerima email sistem kecuali yang urgen seperti ajuan perpanjngan warga(sistem mengiirm email berisi penjelasan kondisi dan link spesifik ke tujuan, jika perpanjangan maka akan langsung dibawa ke halaman perpanjangan yang sudah terisi dengan alasan dan berapa durasi perpanjangan yang bisa diatur oleh pustakawan/admin).
 -   Email gagal tidak membatalkan transaksi.
 -   Notifikasi hanya dibuat setelah event bisnis berhasil.
@@ -1012,9 +1013,8 @@ persetujuan.
 Keputusan saluran: - Warga: in-app dan email. - Pustakawan: in-app
 saja. - Admin: in-app saja.
 
-Hal yang masih perlu dipilih: 1. Waktu final pengingat pengambilan
-(rekomendasi 6 jam sebelum kedaluwarsa). 2. Waktu final pengingat jatuh
-tempo (rekomendasi 1 hari sebelumnya). 3. Apakah email harus
+Hal yang masih perlu dipilih: 1. Waktu final pengingat jatuh
+tempo (rekomendasi 1 hari sebelumnya). 2. Apakah email harus
 diverifikasi sebelum digunakan. 4. Berapa kali email gagal akan dicoba
 ulang. 5. Berapa lama riwayat notifikasi disimpan. 6. Apakah warga dapat
 mematikan email untuk kategori tertentu. 7. Petugas mana yang menerima

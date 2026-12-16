@@ -79,6 +79,22 @@ enum MetodeKunjungan {
   manual
 }
 
+enum StatusLaporanUlasan {
+  menunggu
+  selesai
+  ditolak
+}
+
+enum AlasanLaporanUlasan {
+  kata_kasar
+  konten_tidak_pantas
+  spoiler
+  tidak_relevan
+  spam
+  privasi
+  lainnya
+}
+
 model Pengguna {
   id                      String       @id @default(uuid())
   nomor_induk             String       @unique
@@ -94,6 +110,7 @@ model Pengguna {
   blokir_hingga           DateTime?
   no_show_count           Int          @default(0)
   jumlah_blokir_sementara Int          @default(0)
+  blokir_ulasan_hingga    DateTime?
   deleted_at              DateTime?
   created_at              DateTime     @default(now())
 
@@ -111,6 +128,7 @@ model Pengguna {
   catatan_admin     CatatanAdmin[]
   kunjungan_tamu    KunjunganTamu[]      @relation("KunjunganPengunjung")
   kunjungan_dicatat KunjunganTamu[]      @relation("KunjunganAdmin")
+  laporan_ulasan    LaporanUlasan[]      @relation("PelaporUlasan")
 
   @@map("pengguna")
 }
@@ -181,6 +199,7 @@ model Eksemplar {
 model Reservasi {
   id             String          @id @default(uuid())
   kode_reservasi String          @unique
+  kode_antrean   String?         @unique
   pengguna_id    String
   buku_id        String
   eksemplar_id   String?
@@ -202,6 +221,7 @@ model Reservasi {
 
 model Pinjaman {
   id                  String         @id @default(uuid())
+  kode_pinjaman       String?        @unique
   pengguna_id         String
   eksemplar_id        String
   reservasi_id        String?
@@ -275,19 +295,41 @@ model Favorit {
 }
 
 model Ulasan {
-  id          String   @id @default(uuid())
-  pengguna_id String
-  buku_id     String
-  rating      Int
-  komentar    String
-  created_at  DateTime @default(now())
+  id            String   @id @default(uuid())
+  pengguna_id   String
+  buku_id       String
+  rating        Int
+  komentar      String
+  disembunyikan Boolean  @default(false)
+  created_at    DateTime @default(now())
 
-  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
-  buku     Buku     @relation(fields: [buku_id], references: [id], onDelete: Cascade)
+  pengguna Pengguna        @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+  buku     Buku            @relation(fields: [buku_id], references: [id], onDelete: Cascade)
+  laporan  LaporanUlasan[]
 
   @@unique([pengguna_id, buku_id])
   @@index([buku_id, created_at(sort: Desc)])
   @@map("ulasan")
+}
+
+model LaporanUlasan {
+  id            String              @id @default(uuid())
+  ulasan_id     String
+  pelapor_id    String
+  alasan        AlasanLaporanUlasan
+  deskripsi     String?
+  status        StatusLaporanUlasan @default(menunggu)
+  catatan_admin String?
+  diproses_oleh String?
+  created_at    DateTime            @default(now())
+  updated_at    DateTime            @updatedAt
+
+  ulasan  Ulasan   @relation(fields: [ulasan_id], references: [id], onDelete: Cascade)
+  pelapor Pengguna @relation("PelaporUlasan", fields: [pelapor_id], references: [id], onDelete: Cascade)
+
+  @@unique([ulasan_id, pelapor_id])
+  @@index([status, created_at(sort: Desc)])
+  @@map("laporan_ulasan")
 }
 
 model Notifikasi {

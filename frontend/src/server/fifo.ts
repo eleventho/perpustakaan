@@ -1,15 +1,29 @@
 import { Prisma } from "@prisma/client";
+import { metric } from "@vercel/functions";
+import {
+  buatKodeTransaksi,
+  buatKodeTransaksiHistoris,
+} from "@/server/kode-transaksi";
+
+export async function kunciBukuSirkulasi(
+  tx: Prisma.TransactionClient,
+  buku_id: string
+): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM buku WHERE id = ${buku_id} FOR UPDATE`;
+}
 
 /**
  * Sub-rutin atomik promosi antrean FIFO saat 1 eksemplar layak ('baik') menjadi bebas.
  * Melakukan validasi ulang kelayakan anggota (status blokir, denda aktif, pinjaman/reservasi aktif)
- * sebelum mempromosikan kandidat ke status 'siap_diambil'.
+ * sebelum mengubah antrean menjadi pengajuan 'siap_diambil'.
  */
-export async function promosikanAntreanFIFO(
+async function jalankanPromosiAntreanFIFO(
   tx: Prisma.TransactionClient,
   buku_id: string,
   eksemplar_id: string
 ) {
+  await kunciBukuSirkulasi(tx, buku_id);
+
   const kandidatList = await tx.reservasi.findMany({
     where: {
       buku_id,
@@ -75,7 +89,7 @@ export async function promosikanAntreanFIFO(
             pengguna_id: kandidat.pengguna_id,
             target_peran: "warga",
             judul: "Antrean Buku Dibatalkan Otomatis",
-            pesan: `Antrean Anda untuk buku "${kandidat.buku.judul}" (${kandidat.kode_reservasi}) dibatalkan otomatis saat giliran tiba: ${alasanBatal}`,
+            pesan: `Antrean Anda untuk buku "${kandidat.buku.judul}" (${kandidat.kode_antrean ?? kandidat.kode_reservasi}) dibatalkan otomatis saat giliran tiba: ${alasanBatal}`,
             tautan: "/profil?tab=antrean",
           },
         });
@@ -90,10 +104,20 @@ export async function promosikanAntreanFIFO(
       data: { status: "direservasi" },
     });
 
+    const kodeAntrean =
+      kandidat.kode_antrean ??
+      (kandidat.kode_reservasi.startsWith("ANT-")
+        ? kandidat.kode_reservasi
+        : buatKodeTransaksiHistoris("ANT", kandidat.created_at, kandidat.id));
     const dipromosikan = await tx.reservasi.update({
       where: { id: kandidat.id },
       data: {
+        ...(kandidat.kode_reservasi.startsWith("ANT-")
+          ? { kode_reservasi: buatKodeTransaksi("RSV") }
+          : {}),
+        kode_antrean: kodeAntrean,
         eksemplar_id,
+        jenis: "pengajuan",
         status: "siap_diambil",
         waktu_tenggat,
       },
@@ -103,9 +127,9 @@ export async function promosikanAntreanFIFO(
       data: {
         pengguna_id: kandidat.pengguna_id,
         target_peran: "warga",
-        judul: "Antrean Anda Siap Diambil",
-        pesan: `Buku "${kandidat.buku.judul}" kini tersedia untuk Anda (${dipromosikan.kode_reservasi}). Ambil di perpustakaan dalam ${batasJam} jam.`,
-        tautan: "/profil?tab=antrean",
+        judul: "Antrean Menjadi Pengajuan Peminjaman",
+        pesan: `Antrean Anda untuk buku "${kandidat.buku.judul}" mendapat giliran. Pengajuan peminjaman siap diambil dalam ${batasJam} jam dengan kode ${dipromosikan.kode_reservasi}. Kode antrean: ${dipromosikan.kode_antrean ?? kandidat.kode_reservasi}.`,
+        tautan: "/profil?tab=peminjaman&subtab=pengajuan",
       },
     });
 
@@ -125,8 +149,8 @@ export async function promosikanAntreanFIFO(
         data: admins.map((adm) => ({
           pengguna_id: adm.id,
           target_peran: "admin",
-          judul: "Antrean FIFO Siap Diambil",
-          pesan: `${kandidat.pengguna.nama_lengkap} (${kandidat.pengguna.nomor_induk}) mendapat giliran buku "${kandidat.buku.judul}" (${dipromosikan.kode_reservasi}).`,
+          judul: "Antrean FIFO Menjadi Pengajuan",
+          pesan: `${kandidat.pengguna.nama_lengkap} (${kandidat.pengguna.nomor_induk}) mendapat giliran buku "${kandidat.buku.judul}" (${dipromosikan.kode_reservasi}; antrean ${dipromosikan.kode_antrean ?? kandidat.kode_reservasi}).`,
           tautan: `/admin/sirkulasi?warga=${kandidat.pengguna_id}&reservasi=${dipromosikan.id}`,
         })),
       });
@@ -140,4 +164,25 @@ export async function promosikanAntreanFIFO(
     data: { status: "tersedia" },
   });
   return null;
+}
+
+export async function promosikanAntreanFIFO(
+  tx: Prisma.TransactionClient,
+  buku_id: string,
+  eksemplar_id: string
+) {
+  const mulai = performance.now();
+
+  try {
+    const hasil = await jalankanPromosiAntreanFIFO(tx, buku_id, eksemplar_id);
+    metric("sirkulasi.antrean.promosi", 1, {
+      outcome: hasil ? "dipromosikan" : "tidak_ada_kandidat",
+    });
+    return hasil;
+  } catch (error) {
+    metric("sirkulasi.antrean.promosi", 1, { outcome: "gagal" });
+    throw error;
+  } finally {
+    metric("sirkulasi.antrean.promosi_duration_ms", performance.now() - mulai);
+  }
 }

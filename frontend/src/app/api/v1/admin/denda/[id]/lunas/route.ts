@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
+import { emitRealtimeEvent } from "@/server/realtime";
 
 const lunasSchema = z.object({
   status: z.enum(["lunas", "dibebaskan"]).default("lunas"),
@@ -29,13 +30,13 @@ export async function POST(
       return problemResponse(404, "NOT_FOUND", "Denda Tidak Ditemukan", "Denda tidak ditemukan atau sudah diselesaikan.");
     }
 
-    await prisma.$transaction(async (tx) => {
+    const notifikasi = await prisma.$transaction(async (tx) => {
       await tx.denda.update({
         where: { id: denda.id },
         data: { status: targetStatus, dilunasi_pada: new Date() },
       });
 
-      await tx.notifikasi.create({
+      const createdNotification = await tx.notifikasi.create({
         data: {
           pengguna_id: denda.pengguna_id,
           target_peran: "warga",
@@ -53,6 +54,21 @@ export async function POST(
         tabel: "denda",
         entitas_id: denda.id,
       });
+      return createdNotification;
+    });
+
+    emitRealtimeEvent({
+      topic: "denda",
+      action: "updated",
+      pengguna_id: denda.pengguna_id,
+      entity_id: denda.id,
+    });
+    emitRealtimeEvent({
+      topic: "notifikasi",
+      action: "created",
+      pengguna_id: denda.pengguna_id,
+      target_peran: "warga",
+      entity_id: notifikasi.id,
     });
 
     return NextResponse.json({ ok: true });

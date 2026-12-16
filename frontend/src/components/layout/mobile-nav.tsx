@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Home, Search, Heart, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -14,19 +14,24 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "home", label: "Home", href: "/", icon: Home },
+  { id: "home", label: "Beranda", href: "/", icon: Home },
   { id: "pencarian", label: "Pencarian", href: "/pencarian", icon: Search },
-  { id: "favorit", label: "Favorit", href: "/favorit", icon: Heart },
+  { id: "favorit", label: "Favorit", href: "/profil?tab=favorit", icon: Heart },
   { id: "akun", label: "Akun", href: "/profil", icon: User },
 ];
 
 function MobileNavInner() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const currentTab = searchParams.get("tab");
+  const isFavoritTab =
+    pathname.startsWith("/favorit") ||
+    (pathname.startsWith("/profil") && currentTab === "favorit");
 
   return (
     <nav
       aria-label="Navigasi Bawah Mobile"
-      className="fixed bottom-0 left-0 right-0 z-40 block border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-md md:hidden"
+      className="fixed bottom-0 left-0 right-0 z-40 block border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-md lg:hidden"
     >
       <div className="flex h-16 items-center justify-around px-2">
         {NAV_ITEMS.map((item) => {
@@ -36,9 +41,11 @@ function MobileNavInner() {
           } else if (item.id === "pencarian") {
             isActive = pathname.startsWith("/pencarian");
           } else if (item.id === "favorit") {
-            isActive = pathname.startsWith("/favorit");
+            isActive = isFavoritTab;
           } else if (item.id === "akun") {
-            isActive = pathname.startsWith("/profil") || pathname.startsWith("/pinjaman");
+            isActive =
+              (pathname.startsWith("/profil") && !isFavoritTab) ||
+              pathname.startsWith("/pinjaman");
           }
 
           const Icon = item.icon;

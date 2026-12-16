@@ -225,7 +225,7 @@ export default function AdminBukuPage() {
           if (open || !isSubmittingAdd) setIsAddOpen(open);
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent showCloseButton={false} className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Tambah Judul Buku</DialogTitle>
           </DialogHeader>

@@ -134,7 +134,7 @@ export function TabUlasanAnda() {
 
   return (
     <div className="space-y-6">
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
           Ulasan Anda
         </h2>
@@ -251,7 +251,7 @@ export function TabUlasanAnda() {
 
       {/* Dialog Ubah Ulasan (Desktop, lebih leluasa) */}
       <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent className="sm:max-w-xl p-6">
+        <DialogContent showCloseButton={false} className="sm:max-w-xl p-6">
           <DialogHeader>
             <DialogTitle>Ubah Ulasan</DialogTitle>
             <DialogDescription>
@@ -330,7 +330,7 @@ export function TabUlasanAnda() {
 
       {/* Dialog Konfirmasi Hapus Ulasan */}
       <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Hapus Ulasan?</DialogTitle>
             <DialogDescription>

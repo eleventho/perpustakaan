@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Masuk ke Sistem (Login)
-         * @description Otentikasi warga atau pustakawan/admin menggunakan Nomor Induk (NISN/NIP) dan kata sandi. Mengembalikan cookie httpOnly dan data sesi.
+         * @description Otentikasi warga atau admin menggunakan Nomor Induk (NISN/NIP) dan kata sandi. Mengembalikan cookie httpOnly dan data sesi.
          */
         post: operations["login"];
         delete?: never;
@@ -132,8 +132,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Cek Kelayakan Peminjaman/Booking Pengguna
-         * @description Memeriksa apakah warga yang sedang login berhak mengajukan booking atau antrean pada buku ini.
+         * Cek Kelayakan Pengajuan atau Antrean Pengguna
+         * @description Memeriksa apakah warga yang sedang login berhak mengajukan peminjaman atau masuk antrean pada buku ini.
          *     Memeriksa aturan: bebas pinjaman aktif, bebas denda aktif, bebas sanksi blokir, dan sisa kuota antrean.
          */
         get: operations["checkKelayakanBuku"];
@@ -154,7 +154,7 @@ export interface paths {
         };
         /**
          * Status Reservasi Aktif Warga
-         * @description Mengambil informasi reservasi aktif milik pengguna (baik booking yang siap diambil dengan sisa waktu tenggat, maupun posisi antrean FIFO).
+         * @description Mengambil informasi reservasi aktif milik pengguna, termasuk pengajuan siap diambil dan posisi antrean FIFO.
          */
         get: operations["getReservasiSaya"];
         put?: never;
@@ -165,7 +165,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/reservasi/booking": {
+    "/reservasi/pengajuan": {
         parameters: {
             query?: never;
             header?: never;
@@ -175,11 +175,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ajukan Booking Eksemplar Tersedia
-         * @description Mengajukan booking online untuk buku yang memiliki eksemplar berstatus 'tersedia'.
-         *     Menjamin konkurensi (FOR UPDATE SKIP LOCKED). Buku otomatis disisihkan di rak booking selama 24 jam.
+         * Ajukan Peminjaman Eksemplar Tersedia
+         * @description Mengajukan peminjaman untuk buku yang memiliki eksemplar berstatus 'tersedia'.
+         *     Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan.
          */
-        post: operations["createBooking"];
+        post: operations["createPengajuan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -197,8 +197,8 @@ export interface paths {
         put?: never;
         /**
          * Masuk Antrean Online (FIFO)
-         * @description Mengantre judul buku yang seluruh eksemplarnya sedang dipinjam atau dibooking.
-         *     Sistem menghitung posisi antrean secara adil (FIFO). Jika stok tersedia kelak, sistem otomatis menaikkan antrean #1 menjadi booking.
+         * @description Mengantre judul buku yang tidak memiliki eksemplar berstatus tersedia.
+         *     Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman.
          */
         post: operations["createAntrean"];
         delete?: never;
@@ -217,8 +217,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Batalkan Booking atau Antrean Aktif
-         * @description Membatalkan reservasi secara sukarela sebelum batas waktu berakhir. Jika yang dibatalkan adalah booking, eksemplar otomatis dialihkan ke antrean berikutnya atau kembali ke stok umum.
+         * Batalkan Pengajuan atau Antrean Aktif
+         * @description Membatalkan reservasi secara sukarela sebelum batas waktu berakhir. Jika yang dibatalkan adalah pengajuan siap diambil, eksemplar otomatis dialihkan ke antrean berikutnya atau kembali ke stok umum.
          */
         post: operations["cancelReservasi"];
         delete?: never;
@@ -259,7 +259,7 @@ export interface paths {
         /**
          * Ajukan Perpanjangan Pinjaman
          * @description Mengajukan perpanjangan durasi pinjaman untuk buku yang sedang aktif dipinjam.
-         *     Wajib menyertakan alasan. Pustakawan akan memproses dan dapat menyesuaikan durasi hari sebelum konfirmasi.
+         *     Wajib menyertakan alasan. Admin akan memproses dan dapat menyesuaikan durasi hari sebelum konfirmasi.
          */
         post: operations["createAjuanPerpanjangan"];
         delete?: never;
@@ -355,7 +355,7 @@ export interface paths {
         };
         /**
          * Notifikasi Masuk Pengguna
-         * @description Mengambil daftar pemberitahuan sirkulasi (pengingat tenggat booking, jatuh tempo, denda).
+         * @description Mengambil daftar pemberitahuan sirkulasi (batas pengambilan, jatuh tempo, dan denda).
          */
         get: operations["getNotifikasi"];
         put?: never;
@@ -393,9 +393,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Validasi Identitas Warga di Meja Pustakawan
-         * @description Dipanggil saat pustakawan melakukan scan kartu anggota atau input manual NISN/identitas warga.
-         *     Mengembalikan ringkasan data warga, kelayakan pinjam, status denda aktif, pinjaman berjalan, atau ajuan booking siap diambil.
+         * Validasi Identitas Warga di Meja Admin
+         * @description Dipanggil saat admin melakukan scan kartu anggota atau input manual NISN/identitas warga.
+         *     Mengembalikan ringkasan data warga, kelayakan pinjam, status denda aktif, pinjaman berjalan, atau ajuan pengajuan peminjaman siap diambil.
          */
         post: operations["staffScanWarga"];
         delete?: never;
@@ -415,9 +415,9 @@ export interface paths {
         put?: never;
         /**
          * Scan Barcode Eksemplar Buku Fisik
-         * @description Dipanggil saat pustakawan melakukan scan barcode eksemplar fisik buku (`EXM-xxxx-xx`).
-         *     Memeriksa apakah eksemplar berstatus 'tersedia' untuk dipinjam langsung, atau berstatus 'dibooking' oleh warga tertentu.
-         *     Jika seluruh stok umum kosong/terbooking, sistem menampilkan notifikasi stok penuh dan menolak pengisian pinjam offline.
+         * @description Dipanggil saat admin melakukan scan barcode eksemplar fisik buku (`EXM-xxxx-xx`).
+         *     Memeriksa apakah eksemplar berstatus 'tersedia' untuk dipinjam langsung, atau berstatus 'direservasi' oleh warga tertentu.
+         *     Jika seluruh stok umum kosong atau direservasi, sistem menampilkan notifikasi stok penuh dan menolak pengisian pinjam offline.
          */
         post: operations["staffScanEksemplar"];
         delete?: never;
@@ -436,9 +436,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Konfirmasi Peminjaman Buku di Meja Pustakawan
-         * @description Menyelesaikan transaksi peminjaman (baik alur Booking Online maupun Pinjam Langsung Offline).
-         *     Pustakawan dapat menyesuaikan durasi pinjam hari (default 7 hari) via tombol stepper -/+.
+         * Konfirmasi Peminjaman Buku di Meja Admin
+         * @description Menyelesaikan transaksi peminjaman (baik alur Pengajuan Peminjaman Online maupun Pinjam Langsung Offline).
+         *     Admin dapat menyesuaikan durasi pinjam hari (default 7 hari) via tombol stepper -/+.
          */
         post: operations["staffKonfirmasiPinjam"];
         delete?: never;
@@ -458,10 +458,10 @@ export interface paths {
         put?: never;
         /**
          * Proses Pengembalian Buku Fisik
-         * @description Pustakawan menerima pengembalian buku fisik.
+         * @description Admin menerima pengembalian buku fisik.
          *     Sistem otomatis menghitung keterlambatan berdasarkan kalender Asia/Jakarta.
          *     Jika terlambat, otomatis menerbitkan data denda belum lunas dan menghalangi peminjaman baru sampai dilunasi.
-         *     Jika ada antrean online FIFO untuk judul ini, antrean terdepan otomatis dinaikkan statusnya menjadi booking siap diambil.
+         *     Jika ada antrean online FIFO untuk judul ini, antrean terdepan berubah menjadi pengajuan peminjaman siap diambil.
          */
         post: operations["staffKembalikanBuku"];
         delete?: never;
@@ -480,8 +480,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Pelunasan Denda Keterlambatan di Meja Pustakawan
-         * @description Pustakawan memverifikasi pelunasan denda tunai/qris, membuka kembali kelayakan pinjam warga.
+         * Pelunasan Denda Keterlambatan di Meja Admin
+         * @description Admin memverifikasi pelunasan denda tunai/qris, membuka kembali kelayakan pinjam warga.
          */
         post: operations["staffPelunasanDenda"];
         delete?: never;
@@ -510,11 +510,13 @@ export interface components {
         };
         PenggunaDetail: {
             id?: string;
+            /** @example PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0 */
+            kode_pinjaman?: string;
             nomor_induk?: string;
             nama?: string;
             email?: string | null;
             /** @enum {string} */
-            peran?: "admin" | "pustakawan" | "warga";
+            peran?: "admin" | "admin_master" | "warga";
             /** @enum {string} */
             jenis_warga?: "siswa" | "guru" | "staf";
             kelas_atau_unit?: string;
@@ -527,6 +529,8 @@ export interface components {
         };
         Kategori: {
             id?: string;
+            /** @example PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0 */
+            kode_pinjaman?: string;
             nama?: string;
             slug?: string;
             deskripsi?: string | null;
@@ -543,7 +547,7 @@ export interface components {
             cover_url?: string | null;
             total_eksemplar?: number;
             eksemplar_tersedia?: number;
-            eksemplar_dibooking?: number;
+            eksemplar_direservasi?: number;
             jumlah_antrean?: number;
             maks_antrean?: number;
         };
@@ -563,7 +567,7 @@ export interface components {
             /** @example true */
             is_eligible?: boolean;
             /** @enum {string} */
-            aksi_yang_tersedia?: "booking" | "antre" | "tidak_tersedia";
+            aksi_yang_tersedia?: "pengajuan" | "antre" | "tidak_tersedia";
             /** @example Anda masih memiliki pinjaman aktif (maksimal 1 buku per warga). */
             alasan_penolakan?: string | null;
             stok_tersedia?: number;
@@ -573,44 +577,69 @@ export interface components {
         ReservasiDetail: {
             id?: string;
             /** @enum {string} */
-            jenis?: "booking" | "antre";
+            jenis?: "pengajuan" | "antre";
             /** @enum {string} */
-            status?: "menunggu" | "siap_diambil" | "selesai" | "batal" | "kedaluwarsa";
-            /** @example BKG-202611-0042 */
-            kode_booking?: string | null;
+            status?: "menunggu" | "siap_diambil" | "selesai" | "batal" | "kedaluwarsa" | "ditolak";
+            /** @example RSV-20261216-A1B2C3D4E5F6A7B8C9D0E1F2 */
+            kode_reservasi?: string;
+            /** @example ANT-20261216-E5F6A7B8C9D0E1F2A3B4C5D6 */
+            kode_antrean?: string | null;
             buku?: components["schemas"]["BukuRingkas"];
             nomor_induk_eksemplar?: string | null;
             posisi_antrean?: number | null;
+            total_antrean?: number | null;
             /** Format: date-time */
             waktu_tenggat?: string | null;
             /** @example 16 jam tersisa */
             sisa_waktu_teks?: string | null;
         };
         PinjamanSayaResponse: {
-            pinjaman_aktif?: {
+            pinjaman?: {
                 id?: string;
-                buku?: components["schemas"]["BukuRingkas"];
-                nomor_induk_eksemplar?: string;
-                /** Format: date */
-                tanggal_pinjam?: string;
-                /** Format: date */
-                tanggal_jatuh_tempo?: string;
-                durasi_hari?: number;
-                /** @default 0 */
-                hari_terlambat: number;
-                /** @default 0 */
-                denda_berjalan: number;
-                boleh_perpanjang?: boolean;
-            } | null;
-            riwayat?: {
-                id?: string;
-                buku_judul?: string;
-                /** Format: date */
-                tanggal_pinjam?: string;
-                /** Format: date */
-                tanggal_kembali?: string | null;
+                /** @example PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0 */
+                kode_pinjaman?: string;
                 status?: string;
+                jalur?: string;
+                /** Format: date-time */
+                tanggal_pinjam?: string;
+                /** Format: date-time */
+                tanggal_jatuh_tempo?: string;
+                /** Format: date-time */
+                tanggal_kembali?: string | null;
+                buku_id?: string;
+                judul?: string;
+                kode_barcode?: string;
+                bisa_diperpanjang?: boolean;
+                alasan_tidak_bisa_perpanjang?: string | null;
+                denda_nominal?: number;
             }[];
+            reservasi?: {
+                id?: string;
+                /** @example RSV-20261216-A1B2C3D4E5F6A7B8C9D0E1F2 */
+                kode_reservasi?: string;
+                /** @example ANT-20261216-E5F6A7B8C9D0E1F2A3B4C5D6 */
+                kode_antrean?: string | null;
+                /** @enum {string} */
+                jenis?: "pengajuan" | "antre";
+                status?: string;
+                posisi_antrean?: number | null;
+                total_antrean?: number | null;
+                /** Format: date-time */
+                waktu_tenggat?: string | null;
+                buku_id?: string;
+                judul?: string;
+                kode_barcode?: string | null;
+            }[];
+            denda?: {
+                id?: string;
+                nominal?: number;
+                jumlah_hari_terlambat?: number;
+                status?: string;
+                judul_buku?: string;
+                /** Format: date-time */
+                created_at?: string;
+            }[];
+            perpanjangan?: Record<string, never>[];
         };
         AjuanPerpanjanganRequest: {
             pinjaman_id: string;
@@ -674,31 +703,33 @@ export interface components {
                 tanggal_jatuh_tempo?: string;
                 hari_terlambat?: number;
             } | null;
-            booking_siap_diambil?: components["schemas"]["ReservasiDetail"];
+            pengajuan_siap_diambil?: components["schemas"]["ReservasiDetail"];
         };
         StaffScanEksemplarResult: {
             eksemplar_id?: string;
             nomor_induk_eksemplar?: string;
             /** @enum {string} */
-            status?: "tersedia" | "dibooking" | "dipinjam" | "rusak" | "hilang";
+            status?: "tersedia" | "direservasi" | "dipinjam" | "rusak" | "hilang";
             buku?: components["schemas"]["BukuDetail"];
-            /** @description Bernilai true jika stok umum habis atau seluruh eksemplar terbooking */
+            /** @description Bernilai true jika stok umum habis atau seluruh eksemplar direservasi */
             is_stok_penuh_atau_habis?: boolean;
-            dibooking_oleh_pengguna_id?: string | null;
+            direservasi_oleh_pengguna_id?: string | null;
         };
         StaffKonfirmasiPinjamRequest: {
             pengguna_id: string;
             eksemplar_id: string;
             /** @enum {string} */
-            jalur: "booking_online" | "langsung_offline";
+            jalur: "reservasi_online" | "langsung_offline";
             /**
-             * @description Durasi pinjam yang disetujui pustakawan (default 7 hari, diubah via stepper)
+             * @description Durasi pinjam yang disetujui admin (default 7 hari, diubah via stepper)
              * @default 7
              */
             durasi_hari: number;
         };
         StaffTransaksiPinjamResult: {
             id?: string;
+            /** @example PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0 */
+            kode_pinjaman?: string;
             buku_judul?: string;
             nomor_induk_eksemplar?: string;
             /** Format: date */
@@ -716,8 +747,8 @@ export interface components {
             hari_terlambat?: number;
             denda_nominal?: number;
             denda_id?: string | null;
-            /** @description Bernilai true jika ada antrean online warga yang otomatis naik menjadi booking */
-            antrean_berikutnya_dinaikkan?: boolean;
+            /** @description Bernilai true jika antrean FIFO berubah menjadi pengajuan peminjaman */
+            antrean_dipromosikan?: boolean;
         };
         ProblemDetails: {
             /**
@@ -737,7 +768,7 @@ export interface components {
             code: "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "VALIDATION_ERROR" | "PINJAMAN_AKTIF" | "RESERVASI_AKTIF" | "DENDA_AKTIF" | "DIBLOKIR_SEMENTARA" | "DIBLOKIR_PERMANEN" | "ANTREAN_PENUH" | "STOK_HABIS" | "EKSEMPLAR_DIBOOKING_ORANG_LAIN" | "DURASI_TIDAK_VALID";
             /** @example Anda masih memiliki 1 pinjaman buku aktif yang belum dikembalikan. */
             detail?: string;
-            /** @example /api/v1/reservasi/booking */
+            /** @example /api/v1/reservasi/pengajuan */
             instance?: string;
             errors?: {
                 field?: string;
@@ -755,7 +786,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
-        /** @description Akses ditolak (memerlukan peran Pustakawan / Admin) */
+        /** @description Akses ditolak (memerlukan peran Admin) */
         ProblemForbidden: {
             headers: {
                 [name: string]: unknown;
@@ -986,7 +1017,7 @@ export interface operations {
             401: components["responses"]["ProblemUnauthorized"];
         };
     };
-    createBooking: {
+    createPengajuan: {
         parameters: {
             query?: never;
             header?: never;
@@ -1001,13 +1032,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Booking berhasil dibuat */
+            /** @description Pengajuan peminjaman berhasil dibuat */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReservasiDetail"];
+                    "application/json": {
+                        data?: components["schemas"]["ReservasiDetail"];
+                    };
                 };
             };
             400: components["responses"]["ProblemConflict"];
@@ -1036,7 +1069,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReservasiDetail"];
+                    "application/json": {
+                        data?: components["schemas"]["ReservasiDetail"];
+                        posisi_antrean?: number | null;
+                    };
                 };
             };
             400: components["responses"]["ProblemConflict"];

@@ -4,13 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { BookCover } from "@/components/media/book-cover";
 import { Button } from "@/components/ui/button";
+import { PengajuanCountdown } from "@/components/profile/pengajuan-countdown";
 import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  X,
   FileText,
   AlertCircle,
 } from "lucide-react";
@@ -29,7 +29,7 @@ export function TabPeminjamanSaya({
   initialSubtab,
   onRefresh,
 }: TabPeminjamanSayaProps) {
-  // Loans & ajuan peminjaman state (hanya jenis "booking", antrean ada di TabAntreanBuku)
+  // Pinjaman dan pengajuan; antrean menunggu tampil terpisah di TabAntreanBuku.
   const [loans, setLoans] = React.useState<UserLoanItem[]>(initialLoans);
   const [prevInitialLoans, setPrevInitialLoans] = React.useState(initialLoans);
   if (initialLoans !== prevInitialLoans) {
@@ -37,13 +37,13 @@ export function TabPeminjamanSaya({
     setLoans(initialLoans);
   }
   const [ajuanList, setAjuanList] = React.useState<UserQueueItem[]>(() =>
-    initialQueues.filter((q) => q.jenis === "booking" && ["menunggu", "siap_diambil"].includes(q.status))
+    initialQueues.filter((q) => q.jenis === "pengajuan" && ["menunggu", "siap_diambil"].includes(q.status))
   );
   const [prevInitialQueues, setPrevInitialQueues] = React.useState(initialQueues);
   if (initialQueues !== prevInitialQueues) {
     setPrevInitialQueues(initialQueues);
     setAjuanList(
-      initialQueues.filter((q) => q.jenis === "booking" && ["menunggu", "siap_diambil"].includes(q.status))
+      initialQueues.filter((q) => q.jenis === "pengajuan" && ["menunggu", "siap_diambil"].includes(q.status))
     );
   }
 
@@ -249,14 +249,14 @@ export function TabPeminjamanSaya({
       )}
 
       {/* Header Halaman (Tablet & Desktop) */}
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
           Peminjaman Buku
         </h2>
       </div>
 
       {/* Accordion 3 Bagian: Sedang Dipinjam, Pengajuan Peminjaman, Riwayat Peminjaman */}
-      <div className="bg-background divide-y divide-border overflow-hidden md:rounded-xl md:border md:border-border md:bg-card md:shadow-xs">
+      <div className="bg-background divide-y divide-border overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card lg:shadow-xs">
         {/* 1. Sedang Dipinjam */}
         <section aria-labelledby="section-sedang-dipinjam">
           <button
@@ -318,6 +318,7 @@ export function TabPeminjamanSaya({
                           </p>
                           <div className="text-xs text-muted-foreground space-y-0.5 pt-0.5">
                             <p>Dipinjam: {loan.tanggal_pinjam}</p>
+                            <p>Kode Peminjaman: <span className="font-mono font-semibold text-foreground">{loan.kode_pinjaman}</span></p>
                             <p>
                               Jatuh Tempo:{" "}
                               <strong className={isLate ? "text-danger-fg" : "text-foreground"}>
@@ -383,49 +384,59 @@ export function TabPeminjamanSaya({
                 </div>
               ) : (
                 ajuanList.map((item) => (
-                  <div key={item.id} className="p-4 sm:px-6 sm:py-4 space-y-3">
-                    <Link
-                      href={`/profil/peminjaman/${item.id}`}
-                      className="group flex items-center gap-3.5 sm:gap-4"
-                    >
-                      <div className="relative w-14 sm:w-16 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-muted/20 shadow-xs">
-                        <BookCover
-                          src={item.cover_url}
-                          judul={item.judul_buku}
-                          kategoriSlug={item.kategori.toLowerCase().replace(/ & /g, "-").replace(/\s+/g, "-")}
-                          fit="cover"
-                          borderless
-                          className="w-full aspect-[2/3]"
-                        />
-                      </div>
+                  <div
+                    key={item.id}
+                    className="grid grid-cols-[4rem_minmax(0,1fr)_2.75rem] items-stretch gap-x-3 p-3 sm:grid-cols-[5rem_minmax(0,1fr)_2.75rem] sm:gap-x-4 sm:px-6 sm:py-4"
+                  >
+                    <div className="relative w-16 shrink-0 self-center overflow-hidden rounded-lg border border-border/80 bg-muted/20 shadow-xs sm:w-20">
+                      <BookCover
+                        src={item.cover_url}
+                        judul={item.judul_buku}
+                        kategoriSlug={item.kategori.toLowerCase().replace(/ & /g, "-").replace(/\s+/g, "-")}
+                        fit="cover"
+                        borderless
+                        className="w-full aspect-[2/3]"
+                      />
+                    </div>
 
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <h3 className="text-sm font-bold text-heading leading-snug line-clamp-2 group-hover:text-primary transition-colors">
+                    <div className="flex min-w-0 flex-col justify-between gap-2">
+                      <Link
+                        href={`/profil/peminjaman/${item.id}`}
+                        className="group min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      >
+                        <h3 className="line-clamp-2 text-sm font-bold leading-snug text-heading transition-colors group-hover:text-primary">
                           {item.judul_buku}
                         </h3>
-                        <p className="text-xs text-muted-foreground truncate">
+                        <p className="truncate text-xs text-muted-foreground">
                           {item.penulis_buku}
                         </p>
-                        <div className="text-xs text-muted-foreground space-y-0.5 pt-0.5">
-                          <p>Diajukan: {item.waktu_pengajuan}</p>
-                          <p>Kode: <span className="font-mono font-semibold text-foreground">{item.kode_booking}</span></p>
-                        </div>
-                      </div>
+                        {item.status === "siap_diambil" && item.waktu_tenggat ? (
+                          <PengajuanCountdown waktuTenggat={item.waktu_tenggat} />
+                        ) : (
+                          <p className="pt-0.5 text-xs text-muted-foreground">
+                            Diajukan: {item.waktu_pengajuan}
+                          </p>
+                        )}
+                      </Link>
 
-                      <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
-                    </Link>
-
-                    <div className="flex justify-end pl-[4.375rem] sm:pl-[5rem]">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={(e) => openCancelAjuanDialog(item, e)}
-                        className="min-h-[38px] border-destructive/30 text-xs text-destructive hover:bg-danger-bg"
+                        className="min-h-[44px] max-w-full self-start whitespace-normal border-destructive text-left text-xs text-destructive hover:bg-danger-bg sm:min-h-[38px]"
                       >
                         Batalkan Pengajuan
                       </Button>
                     </div>
+
+                    <Link
+                      href={`/profil/peminjaman/${item.id}`}
+                      aria-label={`Lihat detail pengajuan peminjaman ${item.judul_buku}`}
+                      className="flex h-11 w-11 self-center items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    >
+                      <ChevronRight aria-hidden="true" className="h-5 w-5" />
+                    </Link>
                   </div>
                 ))
               )}
@@ -493,6 +504,7 @@ export function TabPeminjamanSaya({
                         </p>
                         <div className="text-xs text-muted-foreground space-y-0.5 pt-0.5">
                           <p>Dipinjam: {loan.tanggal_pinjam}</p>
+                          <p>Kode Peminjaman: <span className="font-mono font-semibold text-foreground">{loan.kode_pinjaman}</span></p>
                           <p>Dikembalikan: {loan.tanggal_kembali}</p>
                         </div>
                         {hasFine && (
@@ -533,22 +545,11 @@ export function TabPeminjamanSaya({
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-md w-[calc(100%-2rem)]"
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <div className="flex items-center gap-2">
-              <FileText className="h-5 w-5 text-primary" />
-              <h3 id="extend-modal-title" className="text-base font-bold text-heading">
-                Ajukan Perpanjangan Pinjaman
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={closeExtendDialog}
-              disabled={isSubmittingExtend}
-              className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
-              aria-label="Tutup modal perpanjangan"
-            >
-              <X className="h-5 w-5" />
-            </button>
+          <div className="flex items-center gap-2 border-b border-border pb-3">
+            <FileText className="h-5 w-5 text-primary" />
+            <h3 id="extend-modal-title" className="text-base font-bold text-heading">
+              Ajukan Perpanjangan Pinjaman
+            </h3>
           </div>
 
           <p className="text-xs text-muted-foreground leading-relaxed">

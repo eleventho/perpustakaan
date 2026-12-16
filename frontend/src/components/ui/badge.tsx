@@ -21,7 +21,7 @@ const badgeVariants = cva(
           "border-transparent bg-danger-bg text-danger-fg",
         destructive:
           "border-transparent bg-destructive text-destructive-foreground",
-        dibooking:
+        direservasi:
           "border-transparent bg-warning-bg text-warning-fg",
         antre:
           "border-transparent bg-warning-bg text-warning-fg",

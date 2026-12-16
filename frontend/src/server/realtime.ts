@@ -108,6 +108,37 @@ export function emitRealtimeEvent(
   void broadcastViaSupabaseHttp(payload);
 }
 
+export function emitPromosiAntrean(
+  pengguna_id: string,
+  reservasi_id: string,
+  eksemplar_id?: string | null
+) {
+  emitRealtimeEvent({
+    topic: "reservasi",
+    action: "updated",
+    pengguna_id,
+    entity_id: reservasi_id,
+  });
+  emitRealtimeEvent({
+    topic: "notifikasi",
+    action: "created",
+    pengguna_id,
+    target_peran: "warga",
+  });
+  emitRealtimeEvent({
+    topic: "notifikasi",
+    action: "created",
+    target_peran: "admin",
+  });
+  if (eksemplar_id) {
+    emitRealtimeEvent({
+      topic: "eksemplar",
+      action: "updated",
+      entity_id: eksemplar_id,
+    });
+  }
+}
+
 export function subscribeRealtimeEvents(
   listener: (event: RealtimeEventPayload) => void
 ): () => void {

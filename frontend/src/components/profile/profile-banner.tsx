@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { UserAvatar } from "@/components/media/user-avatar";
+import { AmbientAsciiBackground } from "@/components/layout/ambient-ascii-background";
 
 interface ProfileBannerProps {
   nama: string;
@@ -21,7 +22,8 @@ export function ProfileBanner({
       aria-label="Informasi Banner Profil"
       className="relative overflow-hidden rounded-xl border border-border bg-card p-3.5 md:p-6 shadow-xs"
     >
-      <div className="flex items-center gap-3 md:gap-6">
+      <AmbientAsciiBackground variant="contained" />
+      <div className="relative z-10 flex items-center gap-3 md:gap-6">
         {/* Foto Profil Berbentuk Lingkaran */}
         <div className="relative h-14 w-14 md:h-20 md:w-20 shrink-0 overflow-hidden rounded-full border border-border/40 bg-background shadow-sm">
           <UserAvatar

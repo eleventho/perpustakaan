@@ -13,7 +13,6 @@ import {
   Copy,
   Check,
   AlertCircle,
-  X,
 } from "lucide-react";
 import type { UserQueueItem } from "@/types/profile";
 
@@ -26,13 +25,13 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
   const { toast } = useToast();
   // Hanya tampilkan daftar buku yang sedang diantrekan oleh pengguna
   const [queues, setQueues] = React.useState<UserQueueItem[]>(() =>
-    initialQueues.filter((q) => q.jenis === "antrean" && ["menunggu", "siap_diambil"].includes(q.status))
+    initialQueues.filter((q) => q.jenis === "antre" && ["menunggu", "siap_diambil"].includes(q.status))
   );
   const [prevInitialQueues, setPrevInitialQueues] = React.useState(initialQueues);
   if (initialQueues !== prevInitialQueues) {
     setPrevInitialQueues(initialQueues);
     setQueues(
-      initialQueues.filter((q) => q.jenis === "antrean" && ["menunggu", "siap_diambil"].includes(q.status))
+      initialQueues.filter((q) => q.jenis === "antre" && ["menunggu", "siap_diambil"].includes(q.status))
     );
   }
   const [copiedCode, setCopiedCode] = React.useState<string | null>(null);
@@ -41,9 +40,16 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
   const cancelDialogRef = React.useRef<HTMLDialogElement | null>(null);
 
   const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode(null), 2000);
+    void navigator.clipboard.writeText(code).then(
+      () => {
+        setCopiedCode(code);
+        setTimeout(() => setCopiedCode(null), 2000);
+      },
+      (error: unknown) => {
+        console.error("Menyalin kode antrean gagal:", error);
+        toast({ message: "Kode antrean tidak dapat disalin.", variant: "error" });
+      }
+    );
   };
 
   const openCancelDialog = (item: UserQueueItem) => {
@@ -91,7 +97,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
 
   return (
     <div className="space-y-6">
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
           Antrean Buku
         </h2>
@@ -160,7 +166,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                           )}
                         </Badge>
                         <span className="text-xs font-medium text-muted-foreground">
-                          {item.jenis === "booking" ? "Pengajuan Peminjaman" : "Antrean Buku"}
+                          {item.jenis === "pengajuan" ? "Pengajuan Peminjaman" : "Antrean Buku"}
                         </span>
                       </div>
 
@@ -187,19 +193,19 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                   </div>
 
                   <div className="w-full md:w-auto shrink-0 flex flex-col items-start md:items-end gap-2.5 pt-3 md:pt-0 border-t md:border-t-0 border-border">
-                    {item.kode_booking && (
+                    {(item.kode_antrean || item.kode_reservasi) && (
                       <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs">
-                        <span className="text-muted-foreground">Kode Pengajuan:</span>
+                        <span className="text-muted-foreground">Kode Antrean:</span>
                         <span className="font-mono font-bold text-primary">
-                          {item.kode_booking}
+                          {item.kode_antrean || item.kode_reservasi}
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleCopyCode(item.kode_booking!)}
+                          onClick={() => handleCopyCode(item.kode_antrean || item.kode_reservasi)}
                           className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-                          aria-label="Salin kode pengajuan"
+                          aria-label="Salin kode antrean"
                         >
-                          {copiedCode === item.kode_booking ? (
+                          {copiedCode === (item.kode_antrean || item.kode_reservasi) ? (
                             <Check className="h-3.5 w-3.5 text-emerald-600" />
                           ) : (
                             <Copy className="h-3.5 w-3.5" />
@@ -228,7 +234,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                       onClick={() => openCancelDialog(item)}
                       className="text-xs text-destructive border-destructive/30 hover:bg-danger-bg min-h-[38px]"
                     >
-                      Batalkan {item.jenis === "booking" ? "Pengajuan" : "Antrean"}
+                      Batalkan {item.jenis === "pengajuan" ? "Pengajuan" : "Antrean"}
                     </Button>
                   </div>
                 </div>
@@ -249,26 +255,15 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
         className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-sm w-[calc(100%-2rem)]"
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-warning-fg">
-              <AlertCircle className="h-5 w-5 shrink-0" />
-              <h3 id="cancel-queue-title" className="text-base font-bold text-heading">
-                Batalkan Antrean?
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={closeCancelDialog}
-              disabled={isCancelling}
-              className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
-              aria-label="Tutup dialog"
-            >
-              <X className="h-4 w-4" />
-            </button>
+          <div className="flex items-center gap-2 text-warning-fg">
+            <AlertCircle className="h-5 w-5 shrink-0" />
+            <h3 id="cancel-queue-title" className="text-base font-bold text-heading">
+              Batalkan Antrean?
+            </h3>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
             Apakah Anda yakin ingin membatalkan{" "}
-            {cancelTarget?.jenis === "booking" ? "pengajuan peminjaman" : "antrean"} untuk buku{" "}
+            {cancelTarget?.jenis === "pengajuan" ? "pengajuan peminjaman" : "antrean"} untuk buku{" "}
             <strong>{cancelTarget?.judul_buku}</strong>?
           </p>
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdminMaster } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
-import { promosikanAntreanFIFO } from "@/server/fifo";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
-import { emitRealtimeEvent } from "@/server/realtime";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 
 function getJakartaDateKey(date: Date): string {
@@ -80,30 +80,80 @@ export async function POST(request: NextRequest) {
       const hoursLeft = msLeft / (1000 * 60 * 60);
 
       if (msLeft <= 0) {
-        await prisma.$transaction(async (tx) => {
-          await tx.reservasi.update({
+        const promoted = await prisma.$transaction(async (tx) => {
+          await kunciBukuSirkulasi(tx, r.buku_id);
+          const reservasiTerkini = await tx.reservasi.findUnique({
             where: { id: r.id },
+            include: { buku: true },
+          });
+          if (
+            !reservasiTerkini ||
+            reservasiTerkini.status !== "siap_diambil" ||
+            !reservasiTerkini.waktu_tenggat ||
+            reservasiTerkini.waktu_tenggat.getTime() > now.getTime()
+          ) {
+            return null;
+          }
+
+          await tx.reservasi.update({
+            where: { id: reservasiTerkini.id },
             data: {
               status: "kedaluwarsa",
               alasan_batal: "Batas waktu pengambilan 24 jam telah berakhir.",
             },
           });
 
-          if (r.eksemplar_id) {
-            await promosikanAntreanFIFO(tx, r.buku_id, r.eksemplar_id);
-          }
+          const promoted = reservasiTerkini.eksemplar_id
+            ? await promosikanAntreanFIFO(tx, r.buku_id, reservasiTerkini.eksemplar_id)
+            : null;
 
-          await tx.notifikasi.create({
+          const notifikasi = await tx.notifikasi.create({
             data: {
-              pengguna_id: r.pengguna_id,
+              pengguna_id: reservasiTerkini.pengguna_id,
               target_peran: "warga",
               judul: "Pengajuan Peminjaman Kedaluwarsa",
-              pesan: `Batas waktu pengambilan buku "${r.buku.judul}" (${r.kode_reservasi}) telah berakhir. Eksemplar dikembalikan ke sirkulasi.`,
-              tautan: "/profil?tab=antrean",
+              pesan: `Batas waktu pengambilan buku "${reservasiTerkini.buku.judul}" (${reservasiTerkini.kode_reservasi}) telah berakhir. Eksemplar dikembalikan ke sirkulasi.`,
+              tautan: `/profil/peminjaman/${reservasiTerkini.id}`,
             },
           });
-        });
-        expiredReservations += 1;
+          return {
+            promoted,
+            pengguna_id: reservasiTerkini.pengguna_id,
+            reservasi_id: reservasiTerkini.id,
+            eksemplar_id: reservasiTerkini.eksemplar_id,
+            notifikasi_id: notifikasi.id,
+          };
+        }, { isolationLevel: "Serializable" });
+        if (promoted) {
+          if (promoted.promoted) {
+            emitPromosiAntrean(
+              promoted.promoted.pengguna_id,
+              promoted.promoted.id,
+              promoted.promoted.eksemplar_id
+            );
+          }
+          emitRealtimeEvent({
+            topic: "reservasi",
+            action: "updated",
+            pengguna_id: promoted.pengguna_id,
+            entity_id: promoted.reservasi_id,
+          });
+          emitRealtimeEvent({
+            topic: "notifikasi",
+            action: "created",
+            pengguna_id: promoted.pengguna_id,
+            target_peran: "warga",
+            entity_id: promoted.notifikasi_id,
+          });
+          if (promoted.eksemplar_id) {
+            emitRealtimeEvent({
+              topic: "eksemplar",
+              action: "updated",
+              entity_id: promoted.eksemplar_id,
+            });
+          }
+          expiredReservations += 1;
+        }
       } else if (hoursLeft <= 1) {
         const judul = "Batas Pengambilan 1 Jam Lagi";
         const sudahAda = await prisma.notifikasi.findFirst({
@@ -115,36 +165,21 @@ export async function POST(request: NextRequest) {
           },
         });
         if (!sudahAda) {
-          await prisma.notifikasi.create({
+          const notifikasi = await prisma.notifikasi.create({
             data: {
               pengguna_id: r.pengguna_id,
               target_peran: "warga",
               judul,
               pesan: `Segera ambil buku "${r.buku.judul}" (${r.kode_reservasi}) di perpustakaan sebelum batas waktu berakhir dalam kurang dari 1 jam.`,
-              tautan: "/profil?tab=antrean",
+              tautan: `/profil/peminjaman/${r.id}`,
             },
           });
-          pickupRemindersSent += 1;
-        }
-      } else if (hoursLeft <= 12) {
-        const judul = "Pengingat Pengambilan Buku";
-        const sudahAda = await prisma.notifikasi.findFirst({
-          where: {
+          emitRealtimeEvent({
+            topic: "notifikasi",
+            action: "created",
             pengguna_id: r.pengguna_id,
             target_peran: "warga",
-            judul,
-            pesan: { contains: r.kode_reservasi },
-          },
-        });
-        if (!sudahAda) {
-          await prisma.notifikasi.create({
-            data: {
-              pengguna_id: r.pengguna_id,
-              target_peran: "warga",
-              judul,
-              pesan: `Buku "${r.buku.judul}" (${r.kode_reservasi}) menunggu diambil di perpustakaan. Sisa waktu kurang dari 12 jam.`,
-              tautan: "/profil?tab=antrean",
-            },
+            entity_id: notifikasi.id,
           });
           pickupRemindersSent += 1;
         }
@@ -198,7 +233,7 @@ export async function POST(request: NextRequest) {
               : diffDays === 1
               ? "akan jatuh tempo besok"
               : "jatuh tempo hari ini";
-          await prisma.notifikasi.create({
+          const notifikasi = await prisma.notifikasi.create({
             data: {
               pengguna_id: p.pengguna_id,
               target_peran: "warga",
@@ -207,6 +242,13 @@ export async function POST(request: NextRequest) {
               tautan: "/profil?tab=peminjaman",
             },
           });
+          emitRealtimeEvent({
+            topic: "notifikasi",
+            action: "created",
+            pengguna_id: p.pengguna_id,
+            target_peran: "warga",
+            entity_id: notifikasi.id,
+          });
           returnRemindersSent += 1;
         }
       }
@@ -214,19 +256,24 @@ export async function POST(request: NextRequest) {
       if (diffDays < 0) {
         const daysOverdue = Math.abs(diffDays);
         const expectedNominal = daysOverdue * dendaPerHari;
+        let pinjamanBerubah = false;
+        let dendaBerubah = false;
+        let notifikasiDendaDibuat = false;
 
-        await prisma.$transaction(async (tx) => {
+        const dendaId = await prisma.$transaction(async (tx) => {
           if (p.status === "aktif") {
             await tx.pinjaman.update({
               where: { id: p.id },
               data: { status: "terlambat" },
             });
             overdueMarked += 1;
+            pinjamanBerubah = true;
           }
 
           const existingFine = p.denda[0];
+          let idDenda: string | null = null;
           if (!existingFine) {
-            await tx.denda.create({
+            const denda = await tx.denda.create({
               data: {
                 pengguna_id: p.pengguna_id,
                 pinjaman_id: p.id,
@@ -235,6 +282,7 @@ export async function POST(request: NextRequest) {
                 status: "belum_lunas",
               },
             });
+            idDenda = denda.id;
             await tx.notifikasi.create({
               data: {
                 pengguna_id: p.pengguna_id,
@@ -245,6 +293,8 @@ export async function POST(request: NextRequest) {
               },
             });
             finesAccrued += 1;
+            dendaBerubah = true;
+            notifikasiDendaDibuat = true;
           } else if (existingFine.jumlah_hari_terlambat < daysOverdue) {
             await tx.denda.update({
               where: { id: existingFine.id },
@@ -253,6 +303,7 @@ export async function POST(request: NextRequest) {
                 nominal: expectedNominal,
               },
             });
+            idDenda = existingFine.id;
             await tx.notifikasi.create({
               data: {
                 pengguna_id: p.pengguna_id,
@@ -263,8 +314,36 @@ export async function POST(request: NextRequest) {
               },
             });
             finesAccrued += 1;
+            dendaBerubah = true;
+            notifikasiDendaDibuat = true;
           }
+          return idDenda;
         });
+
+        if (pinjamanBerubah) {
+          emitRealtimeEvent({
+            topic: "pinjaman",
+            action: "updated",
+            pengguna_id: p.pengguna_id,
+            entity_id: p.id,
+          });
+        }
+        if (dendaBerubah) {
+          emitRealtimeEvent({
+            topic: "denda",
+            action: "updated",
+            pengguna_id: p.pengguna_id,
+            entity_id: dendaId ?? undefined,
+          });
+        }
+        if (notifikasiDendaDibuat) {
+          emitRealtimeEvent({
+            topic: "notifikasi",
+            action: "created",
+            pengguna_id: p.pengguna_id,
+            target_peran: "warga",
+          });
+        }
       }
     }
 
@@ -305,6 +384,9 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(409, "CONCURRENT_REQUEST", "Sirkulasi Berubah", "Transaksi sirkulasi berubah selama scheduler berjalan. Jalankan ulang scheduler.");
+    }
     console.error("Cron harian error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menjalankan scheduler harian.");
   }

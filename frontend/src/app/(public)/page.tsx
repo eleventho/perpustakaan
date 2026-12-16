@@ -3,6 +3,7 @@ import { UtilityBar } from "@/components/layout/utility-bar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { AmbientAsciiBackground } from "@/components/layout/ambient-ascii-background";
 import { BannerCarousel } from "@/components/home/banner-carousel";
 import { CategoryChips } from "@/components/home/category-chips";
 import { BookRow } from "@/components/home/book-row";
@@ -63,7 +64,7 @@ async function LainnyaSection({
 
   const lainnya = await getPaginatedCatalog({
     excludeIds,
-    limit: 48,
+    limit: 96,
     userId,
   });
 
@@ -73,6 +74,7 @@ async function LainnyaSection({
       initialCursor={lainnya.nextCursor}
       initialHasMore={lainnya.hasMore}
       excludeIds={excludeIds}
+      isAuthenticated={Boolean(userId)}
     />
   );
 }
@@ -91,27 +93,31 @@ export default async function HomePage() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <UtilityBar />
-      <Header />
+    <div className="relative flex min-h-screen flex-col text-foreground">
+      <AmbientAsciiBackground />
 
-      <main className="flex-1 pt-0 pb-24 md:py-7">
-        <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-7 sm:space-y-9">
-          <BannerCarousel />
-          <CategoryChips />
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <UtilityBar />
+        <Header />
 
-          <React.Suspense fallback={<SectionSkeleton count={12} carousel />}>
-            <PilihanUntukAndaSection featuredBooksPromise={featuredPromise} />
-          </React.Suspense>
+        <main className="flex-1 pt-0 pb-24 md:py-7">
+          <div className="mx-auto w-[min(calc(100%-32px),1280px)] sm:w-[min(calc(100%-48px),1280px)] space-y-7 sm:space-y-9">
+            <BannerCarousel />
+            <CategoryChips />
 
-          <React.Suspense fallback={<SectionSkeleton count={12} />}>
-            <LainnyaWrapper userIdPromise={userIdPromise} featuredPromise={featuredPromise} />
-          </React.Suspense>
-        </div>
-      </main>
+            <React.Suspense fallback={<SectionSkeleton count={12} carousel />}>
+              <PilihanUntukAndaSection featuredBooksPromise={featuredPromise} />
+            </React.Suspense>
 
-      <Footer />
-      <MobileNav />
+            <React.Suspense fallback={<SectionSkeleton count={12} />}>
+              <LainnyaWrapper userIdPromise={userIdPromise} featuredPromise={featuredPromise} />
+            </React.Suspense>
+          </div>
+        </main>
+
+        <Footer />
+        <MobileNav />
+      </div>
     </div>
   );
 }

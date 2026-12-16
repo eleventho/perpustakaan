@@ -152,9 +152,9 @@ paths:
 
   /buku/{id}/kelayakan:
     get:
-      summary: Cek Kelayakan Peminjaman/Booking Pengguna
+      summary: Cek Kelayakan Pengajuan atau Antrean Pengguna
       description: |
-        Memeriksa apakah warga yang sedang login berhak mengajukan booking atau antrean pada buku ini.
+        Memeriksa apakah warga yang sedang login berhak mengajukan peminjaman atau masuk antrean pada buku ini.
         Memeriksa aturan: bebas pinjaman aktif, bebas denda aktif, bebas sanksi blokir, dan sisa kuota antrean.
       operationId: checkKelayakanBuku
       parameters:
@@ -175,12 +175,12 @@ paths:
           $ref: '#/components/responses/ProblemNotFound'
 
   # ============================================================================
-  # 3. RESERVASI (BOOKING & ANTREAN FIFO)
+  # 3. PENGAJUAN & ANTREAN FIFO
   # ============================================================================
   /reservasi/saya:
     get:
       summary: Status Reservasi Aktif Warga
-      description: Mengambil informasi reservasi aktif milik pengguna (baik booking yang siap diambil dengan sisa waktu tenggat, maupun posisi antrean FIFO).
+      description: Mengambil informasi reservasi aktif milik pengguna, termasuk pengajuan siap diambil dan posisi antrean FIFO.
       operationId: getReservasiSaya
       responses:
         '200':
@@ -196,13 +196,13 @@ paths:
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
 
-  /reservasi/booking:
+  /reservasi/pengajuan:
     post:
-      summary: Ajukan Booking Eksemplar Tersedia
+      summary: Ajukan Peminjaman Eksemplar Tersedia
       description: |
-        Mengajukan booking online untuk buku yang memiliki eksemplar berstatus 'tersedia'.
-        Menjamin konkurensi (FOR UPDATE SKIP LOCKED). Buku otomatis disisihkan di rak booking selama 24 jam.
-      operationId: createBooking
+        Mengajukan peminjaman untuk buku yang memiliki eksemplar berstatus 'tersedia'.
+        Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan.
+      operationId: createPengajuan
       requestBody:
         required: true
         content:
@@ -215,11 +215,14 @@ paths:
                   type: string
       responses:
         '201':
-          description: Booking berhasil dibuat
+          description: Pengajuan peminjaman berhasil dibuat
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReservasiDetail'
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservasiDetail'
         '400':
           $ref: '#/components/responses/ProblemConflict'
         '401':
@@ -231,8 +234,8 @@ paths:
     post:
       summary: Masuk Antrean Online (FIFO)
       description: |
-        Mengantre judul buku yang seluruh eksemplarnya sedang dipinjam atau dibooking.
-        Sistem menghitung posisi antrean secara adil (FIFO). Jika stok tersedia kelak, sistem otomatis menaikkan antrean #1 menjadi booking.
+        Mengantre judul buku yang tidak memiliki eksemplar berstatus tersedia.
+        Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman.
       operationId: createAntrean
       requestBody:
         required: true
@@ -250,7 +253,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReservasiDetail'
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservasiDetail'
+                  posisi_antrean:
+                    type: integer
+                    nullable: true
         '400':
           $ref: '#/components/responses/ProblemConflict'
         '401':
@@ -260,8 +269,8 @@ paths:
 
   /reservasi/{id}/batal:
     post:
-      summary: Batalkan Booking atau Antrean Aktif
-      description: Membatalkan reservasi secara sukarela sebelum batas waktu berakhir. Jika yang dibatalkan adalah booking, eksemplar otomatis dialihkan ke antrean berikutnya atau kembali ke stok umum.
+      summary: Batalkan Pengajuan atau Antrean Aktif
+      description: Membatalkan reservasi secara sukarela sebelum batas waktu berakhir. Jika yang dibatalkan adalah pengajuan siap diambil, eksemplar otomatis dialihkan ke antrean berikutnya atau kembali ke stok umum.
       operationId: cancelReservasi
       parameters:
         - name: id
@@ -437,7 +446,7 @@ paths:
   /notifikasi:
     get:
       summary: Notifikasi Masuk Pengguna
-      description: Mengambil daftar pemberitahuan sirkulasi (pengingat tenggat booking, jatuh tempo, denda).
+      description: Mengambil daftar pemberitahuan sirkulasi (batas pengambilan, jatuh tempo, dan denda).
       operationId: getNotifikasi
       responses:
         '200':
@@ -517,8 +526,8 @@ paths:
       summary: Scan Barcode Eksemplar Buku Fisik
       description: |
         Dipanggil saat admin melakukan scan barcode eksemplar fisik buku (`EXM-xxxx-xx`).
-        Memeriksa apakah eksemplar berstatus 'tersedia' untuk dipinjam langsung, atau berstatus 'dibooking' oleh warga tertentu.
-        Jika seluruh stok umum kosong/terbooking, sistem menampilkan notifikasi stok penuh dan menolak pengisian pinjam offline.
+        Memeriksa apakah eksemplar berstatus 'tersedia' untuk dipinjam langsung, atau berstatus 'direservasi' oleh warga tertentu.
+        Jika seluruh stok umum kosong atau direservasi, sistem menampilkan notifikasi stok penuh dan menolak pengisian pinjam offline.
       operationId: staffScanEksemplar
       requestBody:
         required: true
@@ -578,7 +587,7 @@ paths:
         Admin menerima pengembalian buku fisik.
         Sistem otomatis menghitung keterlambatan berdasarkan kalender Asia/Jakarta.
         Jika terlambat, otomatis menerbitkan data denda belum lunas dan menghalangi peminjaman baru sampai dilunasi.
-        Jika ada antrean online FIFO untuk judul ini, antrean terdepan otomatis dinaikkan statusnya menjadi booking siap diambil.
+        Jika ada antrean online FIFO untuk judul ini, antrean terdepan berubah menjadi pengajuan peminjaman siap diambil.
       operationId: staffKembalikanBuku
       requestBody:
         required: true
@@ -668,6 +677,9 @@ components:
       properties:
         id:
           type: string
+        kode_pinjaman:
+          type: string
+          example: "PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0"
         nomor_induk:
           type: string
         nama:
@@ -701,6 +713,9 @@ components:
       properties:
         id:
           type: string
+        kode_pinjaman:
+          type: string
+          example: "PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0"
         nama:
           type: string
         slug:
@@ -734,7 +749,7 @@ components:
           type: integer
         eksemplar_tersedia:
           type: integer
-        eksemplar_dibooking:
+        eksemplar_direservasi:
           type: integer
         jumlah_antrean:
           type: integer
@@ -777,7 +792,7 @@ components:
           example: true
         aksi_yang_tersedia:
           type: string
-          enum: [booking, antre, tidak_tersedia]
+          enum: [pengajuan, antre, tidak_tersedia]
         alasan_penolakan:
           type: string
           nullable: true
@@ -796,20 +811,26 @@ components:
           type: string
         jenis:
           type: string
-          enum: [booking, antre]
+          enum: [pengajuan, antre]
         status:
           type: string
-          enum: [menunggu, siap_diambil, selesai, batal, kedaluwarsa]
-        kode_booking:
+          enum: [menunggu, siap_diambil, selesai, batal, kedaluwarsa, ditolak]
+        kode_reservasi:
+          type: string
+          example: "RSV-20261216-A1B2C3D4E5F6A7B8C9D0E1F2"
+        kode_antrean:
           type: string
           nullable: true
-          example: "BKG-202611-0042"
+          example: "ANT-20261216-E5F6A7B8C9D0E1F2A3B4C5D6"
         buku:
           $ref: '#/components/schemas/BukuRingkas'
         nomor_induk_eksemplar:
           type: string
           nullable: true
         posisi_antrean:
+          type: integer
+          nullable: true
+        total_antrean:
           type: integer
           nullable: true
         waktu_tenggat:
@@ -824,50 +845,101 @@ components:
     PinjamanSayaResponse:
       type: object
       properties:
-        pinjaman_aktif:
-          type: object
-          nullable: true
-          properties:
-            id:
-              type: string
-            buku:
-              $ref: '#/components/schemas/BukuRingkas'
-            nomor_induk_eksemplar:
-              type: string
-            tanggal_pinjam:
-              type: string
-              format: date
-            tanggal_jatuh_tempo:
-              type: string
-              format: date
-            durasi_hari:
-              type: integer
-            hari_terlambat:
-              type: integer
-              default: 0
-            denda_berjalan:
-              type: integer
-              default: 0
-            boleh_perpanjang:
-              type: boolean
-        riwayat:
+        pinjaman:
           type: array
           items:
             type: object
             properties:
               id:
                 type: string
-              buku_judul:
+              kode_pinjaman:
+                type: string
+                example: "PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0"
+              status:
+                type: string
+              jalur:
                 type: string
               tanggal_pinjam:
                 type: string
-                format: date
+                format: date-time
+              tanggal_jatuh_tempo:
+                type: string
+                format: date-time
               tanggal_kembali:
                 type: string
-                format: date
+                format: date-time
                 nullable: true
+              buku_id:
+                type: string
+              judul:
+                type: string
+              kode_barcode:
+                type: string
+              bisa_diperpanjang:
+                type: boolean
+              alasan_tidak_bisa_perpanjang:
+                type: string
+                nullable: true
+              denda_nominal:
+                type: integer
+        reservasi:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              kode_reservasi:
+                type: string
+                example: "RSV-20261216-A1B2C3D4E5F6A7B8C9D0E1F2"
+              kode_antrean:
+                type: string
+                nullable: true
+                example: "ANT-20261216-E5F6A7B8C9D0E1F2A3B4C5D6"
+              jenis:
+                type: string
+                enum: [pengajuan, antre]
               status:
                 type: string
+              posisi_antrean:
+                type: integer
+                nullable: true
+              total_antrean:
+                type: integer
+                nullable: true
+              waktu_tenggat:
+                type: string
+                format: date-time
+                nullable: true
+              buku_id:
+                type: string
+              judul:
+                type: string
+              kode_barcode:
+                type: string
+                nullable: true
+        denda:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nominal:
+                type: integer
+              jumlah_hari_terlambat:
+                type: integer
+              status:
+                type: string
+              judul_buku:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+        perpanjangan:
+          type: array
+          items:
+            type: object
 
     AjuanPerpanjanganRequest:
       type: object
@@ -985,7 +1057,7 @@ components:
               format: date
             hari_terlambat:
               type: integer
-        booking_siap_diambil:
+        pengajuan_siap_diambil:
           $ref: '#/components/schemas/ReservasiDetail'
 
     StaffScanEksemplarResult:
@@ -997,13 +1069,13 @@ components:
           type: string
         status:
           type: string
-          enum: [tersedia, dibooking, dipinjam, rusak, hilang]
+          enum: [tersedia, direservasi, dipinjam, rusak, hilang]
         buku:
           $ref: '#/components/schemas/BukuDetail'
         is_stok_penuh_atau_habis:
           type: boolean
-          description: Bernilai true jika stok umum habis atau seluruh eksemplar terbooking
-        dibooking_oleh_pengguna_id:
+          description: Bernilai true jika stok umum habis atau seluruh eksemplar direservasi
+        direservasi_oleh_pengguna_id:
           type: string
           nullable: true
 
@@ -1017,7 +1089,7 @@ components:
           type: string
         jalur:
           type: string
-          enum: [booking_online, langsung_offline]
+          enum: [reservasi_online, langsung_offline]
         durasi_hari:
           type: integer
           default: 7
@@ -1028,6 +1100,9 @@ components:
       properties:
         id:
           type: string
+        kode_pinjaman:
+          type: string
+          example: "PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0"
         buku_judul:
           type: string
         nomor_induk_eksemplar:
@@ -1060,9 +1135,9 @@ components:
         denda_id:
           type: string
           nullable: true
-        antrean_berikutnya_dinaikkan:
+        antrean_dipromosikan:
           type: boolean
-          description: Bernilai true jika ada antrean online warga yang otomatis naik menjadi booking
+          description: Bernilai true jika antrean FIFO berubah menjadi pengajuan peminjaman
 
     # ============================================================================
     # RFC 9457 PROBLEM DETAILS FOR HTTP APIS (Standard Error Response)
@@ -1104,7 +1179,7 @@ components:
           example: "Anda masih memiliki 1 pinjaman buku aktif yang belum dikembalikan."
         instance:
           type: string
-          example: "/api/v1/reservasi/booking"
+          example: "/api/v1/reservasi/pengajuan"
         errors:
           type: array
           items:

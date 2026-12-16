@@ -27,6 +27,8 @@ Tim Backend dan Frontend wajib mengikuti standar penamaan berikut saat melakukan
 | **Jenis Reservasi** | `booking` | **`pengajuan`** |
 | **Jalur Peminjaman** | `booking_online` | **`reservasi_online`** |
 | **Kode Unik Pengajuan** | `kode_booking` (`BKG-...`) | **`kode_reservasi`** (`RSV-...`) |
+| **Kode Antrean** | Posisi antrean yang berubah | **`kode_antrean`** (`ANT-...`), tetap selama siklus antrean |
+| **Kode Pinjaman** | ID internal tanpa referensi pengguna | **`kode_pinjaman`** (`PNJ-...`), dibuat saat serah terima |
 | **Status Pengajuan / Reservasi** | `PENDING`, `ALLOCATED`, `CANCELLED` | **`menunggu`**, **`siap_diambil`**, **`selesai`**, **`batal`**, **`ditolak`**, **`kedaluwarsa`** |
 | **Status Pinjaman** | `ACTIVE`, `OVERDUE`, `RETURNED` | **`aktif`**, **`terlambat`**, **`selesai`** |
 | **Status Denda** | `UNPAID`, `PAID`, `WAIVED` | **`belum_lunas`**, **`lunas`**, **`dibebaskan`** |

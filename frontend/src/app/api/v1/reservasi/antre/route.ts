@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
-import { emitRealtimeEvent } from "@/server/realtime";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
+import { buatKodeTransaksi } from "@/server/kode-transaksi";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const antreSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
@@ -65,12 +67,28 @@ export async function POST(request: NextRequest) {
         return { error: { status: 404, code: "BOOK_NOT_FOUND", title: "Buku Tidak Ditemukan", detail: "Koleksi buku tidak ditemukan." } };
       }
 
+      await kunciBukuSirkulasi(tx, buku_id);
+
       const [jumlahEksemplar, tersediaCount, antreanSaatIni] = await Promise.all([
         tx.eksemplar.count({ where: { buku_id, deleted_at: null } }),
         tx.eksemplar.count({ where: { buku_id, deleted_at: null, status: "tersedia" } }),
         tx.reservasi.count({ where: { buku_id, jenis: "antre", status: "menunggu" } }),
       ]);
       if (tersediaCount > 0) {
+        const eksemplarTersedia = await tx.eksemplar.findFirst({
+          where: { buku_id, deleted_at: null, status: "tersedia" },
+          select: { id: true },
+          orderBy: { kode_barcode: "asc" },
+        });
+        const promoted = eksemplarTersedia
+          ? await promosikanAntreanFIFO(tx, buku_id, eksemplarTersedia.id)
+          : null;
+        if (promoted) {
+          return {
+            error: { status: 409, code: "BOOK_AVAILABLE", title: "Buku Masih Tersedia", detail: "Antrean terdepan sudah mendapat giliran. Silakan ajukan peminjaman buku lain." },
+            promoted,
+          };
+        }
         return { error: { status: 409, code: "BOOK_AVAILABLE", title: "Buku Masih Tersedia", detail: "Masih ada eksemplar yang tersedia. Gunakan tombol Ajukan Peminjaman." } };
       }
 
@@ -79,10 +97,10 @@ export async function POST(request: NextRequest) {
         return { error: { status: 409, code: "QUEUE_FULL", title: "Antrean Penuh", detail: "Kuota antrean untuk buku ini sudah penuh." } };
       }
 
-      const kodeReservasi = `ANT-${Date.now().toString().slice(-6)}-${randomBytes(4).toString("hex").toUpperCase()}`;
       const created = await tx.reservasi.create({
         data: {
-          kode_reservasi: kodeReservasi,
+          kode_reservasi: buatKodeTransaksi("RSV"),
+          kode_antrean: buatKodeTransaksi("ANT"),
           pengguna_id: pengguna.id,
           buku_id,
           jenis: "antre",
@@ -96,7 +114,7 @@ export async function POST(request: NextRequest) {
           pengguna_id: pengguna.id,
           target_peran: "warga",
           judul: "Masuk Antrean Buku",
-          pesan: `Anda masuk antrean #${antreanSaatIni + 1} untuk buku "${buku.judul}" (${kodeReservasi}).`,
+          pesan: `Anda masuk antrean #${antreanSaatIni + 1} untuk buku "${buku.judul}" (${created.kode_antrean}).`,
           tautan: "/profil?tab=antrean",
         },
       });
@@ -114,6 +132,14 @@ export async function POST(request: NextRequest) {
     }, { isolationLevel: "Serializable", timeout: 15_000 });
 
     if (hasilTransaksi.error) {
+      if ("promoted" in hasilTransaksi && hasilTransaksi.promoted) {
+        emitPromosiAntrean(
+          hasilTransaksi.promoted.pengguna_id,
+          hasilTransaksi.promoted.id,
+          hasilTransaksi.promoted.eksemplar_id
+        );
+        invalidateCatalogCache();
+      }
       return problemResponse(
         hasilTransaksi.error.status,
         hasilTransaksi.error.code,

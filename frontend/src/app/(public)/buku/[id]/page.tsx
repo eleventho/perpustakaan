@@ -20,9 +20,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth, type AuthUser } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/toast";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
+import { ALASAN_LAPORAN_OPTIONS, type AlasanLaporanKey } from "@/lib/review-report";
 import type { BookDetailItem, BookItem } from "@/types/library";
 
 interface LocalReview {
@@ -53,6 +60,7 @@ import {
   Heart,
   LoaderCircle,
   X,
+  Flag,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -90,6 +98,10 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   const [newReviewRating, setNewReviewRating] = React.useState(5);
   const [isSubmittingReview, setIsSubmittingReview] = React.useState(false);
   const [visibleReviewCount, setVisibleReviewCount] = React.useState(3);
+  const [reportTarget, setReportTarget] = React.useState<LocalReview | null>(null);
+  const [reportReason, setReportReason] = React.useState<AlasanLaporanKey | null>(null);
+  const [reportDescription, setReportDescription] = React.useState("");
+  const [isSubmittingReport, setIsSubmittingReport] = React.useState(false);
   const [carouselIndex, setCarouselIndex] = React.useState(0);
   const [showCompactMobileHeader, setShowCompactMobileHeader] = React.useState(false);
   const mobileHeaderSentinelRef = React.useRef<HTMLDivElement>(null);
@@ -127,7 +139,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
           buku_id: detail.id,
           pengguna_id: u.pengguna_id,
           pengguna_nama: u.nama_pengulas,
-          pengguna_avatar: null,
+          pengguna_avatar: u.foto_pengulas ?? null,
           rating: u.rating,
           tanggal: new Date(u.tanggal).toLocaleDateString("id-ID", {
             day: "numeric",
@@ -174,11 +186,11 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   if (isLoadingBook || !book) {
     return (
       <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
-        <div className="hidden md:block">
+        <div className="hidden lg:block">
           <UtilityBar />
           <Header />
         </div>
-        <Link href="/" aria-label="Kembali ke halaman publik" className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm md:hidden">
+        <Link href="/" aria-label="Kembali ke halaman publik" className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm lg:hidden">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <main className="flex-1 pt-3 pb-24 lg:py-10">
@@ -462,13 +474,13 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <UtilityBar />
         <Header />
       </div>
 
       {showCompactMobileHeader && (
-        <header className="fixed inset-x-0 top-0 z-[75] border-b border-border bg-card/95 pt-[env(safe-area-inset-top)] shadow-xs backdrop-blur-sm md:hidden">
+        <header className="fixed inset-x-0 top-0 z-[75] border-b border-border bg-card/95 pt-[env(safe-area-inset-top)] shadow-xs backdrop-blur-sm lg:hidden">
           <div className="mx-auto flex h-14 w-full items-center gap-4 px-4">
             <Link href="/" aria-label="Kembali ke beranda" className="flex h-11 w-9 shrink-0 items-center justify-center text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -483,14 +495,14 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
           <Link
             href="/"
             aria-label="Kembali ke halaman publik"
-            className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm md:hidden"
+            className="fixed left-3 top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm lg:hidden"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <button
             type="button"
             onClick={handleFavoriteClick}
-            className="fixed right-3 top-3 z-50 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:hidden"
+            className="fixed right-3 top-3 z-50 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm transition-colors hover:bg-card active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
             aria-label={isFavorited ? "Hapus dari favorit" : "Tambah ke favorit"}
             aria-pressed={isFavorited}
           >
@@ -508,7 +520,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       )}
 
       <main className="relative min-w-0 w-full flex-1 pb-24 md:py-8">
-        <div ref={mobileHeaderSentinelRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-16 h-px w-px md:hidden" />
+        <div ref={mobileHeaderSentinelRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-16 h-px w-px lg:hidden" />
         <div className="mx-auto min-w-0 w-full overflow-x-clip px-3 space-y-0 sm:px-6 lg:w-[min(calc(100%-48px),1280px)] lg:px-0 lg:space-y-8">
           {/* =========================================================================
               1. BREADCRUMB NAVIGATION (Di Luar dan Tepat di Atas Container Pertama)
@@ -550,7 +562,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               <div className="min-w-0 space-y-4 lg:col-span-5 xl:col-span-4">
                 <Dialog open={isCoverFullscreenOpen} onOpenChange={setIsCoverFullscreenOpen}>
                   <div className="relative left-1/2 w-[calc(100%+24px)] max-w-[440px] -translate-x-1/2 bg-muted/20 md:left-auto md:mx-auto md:w-full md:max-w-[360px] md:translate-x-0 lg:max-w-[280px] lg:overflow-hidden lg:rounded-xl lg:border lg:border-border/80 lg:shadow-md xl:max-w-[310px]">
-                    <div className="relative mx-auto aspect-[5/5] w-[calc(100%-24px)] max-w-[400px] overflow-hidden md:aspect-[2/3] md:w-full md:max-w-none">
+                    <div className="relative mx-auto aspect-[5/5] w-[calc(100%-24px)] max-w-[400px] overflow-hidden lg:aspect-[2/3] lg:w-full lg:max-w-none">
                       <BookCover
                         src={galleryImages[activeImageIndex]}
                         judul={book.judul}
@@ -580,10 +592,10 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                       <button
                         type="button"
                         aria-label="Tutup tampilan sampul"
-                        className="absolute left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:left-auto md:right-6 md:top-6"
+                        className="absolute left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:left-auto lg:right-6 lg:top-6"
                       >
-                        <ArrowLeft className="h-5 w-5 md:hidden" aria-hidden="true" />
-                        <X className="hidden h-5 w-5 md:block" aria-hidden="true" />
+                        <ArrowLeft className="h-5 w-5 lg:hidden" aria-hidden="true" />
+                        <X className="hidden h-5 w-5 lg:block" aria-hidden="true" />
                       </button>
                     </DialogClose>
                     <div className="absolute left-1/2 top-1/2 w-[min(calc(100vw_-_1.5rem),45dvh)] -translate-x-1/2 -translate-y-1/2 md:w-[min(calc(100vw_-_3rem),55dvh)] lg:w-[min(calc(100vw_-_4rem),60dvh)]">
@@ -1108,13 +1120,40 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          className="text-muted-foreground hover:text-foreground p-1 rounded focus:outline-none"
-                          aria-label="Menu opsi ulasan"
-                        >
-                          <MoreVertical className="h-4 w-4" />
-                        </button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className="text-muted-foreground hover:text-foreground hover:bg-muted p-1.5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                              aria-label="Menu opsi ulasan"
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48">
+                            {user?.id === rev.pengguna_id ? (
+                              <DropdownMenuItem asChild className="cursor-pointer text-xs font-medium">
+                                <Link href="/profil?tab=ulasan">Kelola Ulasan Saya</Link>
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  if (!user) {
+                                    router.push(`/masuk?redirect=${encodeURIComponent(`/buku/${id}`)}`);
+                                    return;
+                                  }
+                                  setReportTarget(rev);
+                                  setReportReason(null);
+                                  setReportDescription("");
+                                }}
+                                className="flex items-center gap-2 cursor-pointer text-xs font-medium text-destructive focus:text-destructive"
+                              >
+                                <Flag className="h-3.5 w-3.5" />
+                                <span>Laporkan Ulasan</span>
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
 
                       {/* Isi Teks Ulasan */}
@@ -1268,7 +1307,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
           if (open || !isSubmittingReview) setIsWriteReviewOpen(open);
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Tulis Ulasan Buku</DialogTitle>
             <DialogDescription>
@@ -1337,9 +1376,9 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
       {/* DIALOG KONFIRMASI PENGAJUAN / ANTRE BUKU */}
       <Dialog open={actionType !== null} onOpenChange={(open) => !open && setActionType(null)}>
-        <DialogContent className="!left-0 !top-auto !bottom-0 !z-[90] !flex !h-auto !max-h-[88dvh] !w-full !max-w-none !translate-x-0 !translate-y-0 !flex-col !gap-4 !overflow-y-auto !overscroll-contain !rounded-t-2xl !rounded-b-none !border-x-0 !border-b-0 !px-4 !pt-3 !pb-[max(1rem,env(safe-area-inset-bottom))] sm:!left-1/2 sm:!top-1/2 sm:!bottom-auto sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:!max-h-[85dvh] sm:!w-[calc(100%-2rem)] sm:!max-w-md sm:!rounded-xl sm:!border sm:!p-6">
+        <DialogContent showCloseButton={false} className="!left-0 !top-auto !bottom-0 !z-[90] !flex !h-auto !max-h-[88dvh] !w-full !max-w-none !translate-x-0 !translate-y-0 !flex-col !gap-4 !overflow-y-auto !overscroll-contain !rounded-t-2xl !rounded-b-none !border-x-0 !border-b-0 !px-4 !pt-3 !pb-[max(1rem,env(safe-area-inset-bottom))] sm:!left-1/2 sm:!top-1/2 sm:!bottom-auto sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:!max-h-[85dvh] sm:!w-[calc(100%-2rem)] sm:!max-w-md sm:!rounded-xl sm:!border sm:!p-6">
           <div aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30 sm:hidden" />
-          <DialogHeader className="shrink-0 pr-8">
+          <DialogHeader className="shrink-0">
             <DialogTitle>
               {actionType === "booking" ? "Ajukan Peminjaman" : "Antrean Buku"}
             </DialogTitle>
@@ -1399,8 +1438,152 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
         </DialogContent>
       </Dialog>
 
-      {!isWriteReviewOpen && actionType === null && (
-        <div className="fixed inset-x-0 bottom-0 z-[70] mx-auto w-full border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(0,0,0,0.16)] md:hidden">
+      {/* DIALOG LAPORKAN ULASAN */}
+      <Dialog
+        open={reportTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !isSubmittingReport) {
+            setReportTarget(null);
+            setReportReason(null);
+            setReportDescription("");
+          }
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="!left-0 !top-auto !bottom-0 !z-[90] !flex !h-auto !max-h-[88dvh] !w-full !max-w-none !translate-x-0 !translate-y-0 !flex-col !gap-4 !overflow-y-auto !overscroll-contain !rounded-t-2xl !rounded-b-none !border-x-0 !border-b-0 !px-4 !pt-3 !pb-[max(1rem,env(safe-area-inset-bottom))] sm:!left-1/2 sm:!top-1/2 sm:!bottom-auto sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:!max-h-[85dvh] sm:!w-[calc(100%-2rem)] sm:!max-w-md sm:!rounded-xl sm:!border sm:!p-6"
+        >
+          <div aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30 sm:hidden" />
+          <DialogHeader className="shrink-0">
+            <DialogTitle>Laporkan Ulasan Ini</DialogTitle>
+            <DialogDescription>
+              Pilih alasan mengapa ulasan oleh <strong>{reportTarget?.pengguna_nama}</strong> perlu ditinjau admin.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!reportTarget || !reportReason || isSubmittingReport) return;
+              setIsSubmittingReport(true);
+              try {
+                const res = await fetch(`/api/v1/ulasan/${reportTarget.id}/laporan`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    alasan: reportReason,
+                    deskripsi: reportDescription.trim() || undefined,
+                  }),
+                });
+                const json = await res.json().catch(() => null);
+                if (!res.ok) {
+                  toast({
+                    message: json?.detail || "Gagal mengirim laporan ulasan.",
+                    variant: "error",
+                  });
+                  return;
+                }
+                toast({
+                  message: "Laporan berhasil dikirim dan akan ditinjau oleh Admin.",
+                  variant: "success",
+                });
+                setReportTarget(null);
+                setReportReason(null);
+                setReportDescription("");
+              } catch {
+                toast({
+                  message: "Gagal terhubung ke server.",
+                  variant: "error",
+                });
+              } finally {
+                setIsSubmittingReport(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <fieldset className="space-y-2">
+              <legend className="text-xs font-semibold text-heading mb-1.5">
+                Pilih Alasan
+              </legend>
+              <div className="space-y-1.5">
+                {ALASAN_LAPORAN_OPTIONS.map((opt) => {
+                  const isSelected = reportReason === opt.value;
+                  return (
+                    <label
+                      key={opt.value}
+                      className={cn(
+                        "flex items-start gap-2.5 rounded-lg border p-2.5 text-xs transition-colors cursor-pointer",
+                        isSelected
+                          ? "border-primary bg-primary-soft/50 text-heading font-medium"
+                          : "border-border bg-card hover:bg-muted/40 text-foreground"
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="report-reason"
+                        value={opt.value}
+                        checked={isSelected}
+                        onChange={() => setReportReason(opt.value)}
+                        className="mt-0.5 h-4 w-4 accent-primary shrink-0"
+                      />
+                      <span className="leading-relaxed">{opt.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            {reportReason && (
+              <div className="space-y-1.5">
+                <label htmlFor="report-description" className="text-xs font-semibold text-heading block">
+                  Deskripsikan Alasan {reportReason === "lainnya" ? "(Wajib)" : "(Opsional)"}
+                </label>
+                <textarea
+                  id="report-description"
+                  rows={3}
+                  required={reportReason === "lainnya"}
+                  minLength={reportReason === "lainnya" ? 5 : undefined}
+                  maxLength={500}
+                  value={reportDescription}
+                  onChange={(e) => setReportDescription(e.target.value)}
+                  disabled={isSubmittingReport}
+                  placeholder="Tuliskan keterangan tambahan untuk membantu admin meninjau ulasan ini..."
+                  className="w-full rounded-lg border border-border bg-background p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none leading-relaxed"
+                />
+              </div>
+            )}
+
+            <DialogFooter className="!flex-col sticky bottom-0 -mx-4 -mb-[max(1rem,env(safe-area-inset-bottom))] mt-auto shrink-0 gap-2 border-t border-border bg-card px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:!flex-row sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:bg-transparent sm:p-0">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isSubmittingReport}
+                onClick={() => {
+                  setReportTarget(null);
+                  setReportReason(null);
+                  setReportDescription("");
+                }}
+                className="min-h-11"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={!reportReason || isSubmittingReport}
+                loading={isSubmittingReport}
+                loadingText="Mengirim..."
+                className="min-h-11 font-semibold"
+              >
+                Laporkan
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {!isWriteReviewOpen && actionType === null && reportTarget === null && (
+        <div className="fixed inset-x-0 bottom-0 z-[70] mx-auto w-full border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(0,0,0,0.16)] lg:hidden">
           <div className="mx-auto flex w-full max-w-lg">
             {book.eksemplar_tersedia > 0 ? (
               <Button type="button" onClick={() => handleActionClick("booking")} className="h-12 min-h-11 w-full gap-2 px-4 text-xs font-semibold">

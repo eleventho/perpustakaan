@@ -57,9 +57,9 @@ export async function GET(request: NextRequest) {
     }
 
     const items = await prisma.ulasan.findMany({
-      where: { buku_id: bukuId },
+      where: { buku_id: bukuId, disembunyikan: false },
       include: {
-        pengguna: { select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true } },
+        pengguna: { select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true, foto_url: true } },
       },
       orderBy: { created_at: "desc" },
     });
@@ -75,6 +75,7 @@ export async function GET(request: NextRequest) {
         id: u.id,
         pengguna_id: u.pengguna_id,
         nama_pengulas: u.pengguna.nama_lengkap,
+        foto_pengulas: u.pengguna.foto_url ?? null,
         kelas_atau_unit: u.pengguna.kelas_atau_jabatan,
         rating: u.rating,
         komentar: u.komentar,
@@ -92,6 +93,19 @@ export async function POST(request: NextRequest) {
     const sesi = await ambilSesiAktif();
     if (!sesi) {
       return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk untuk mengirim ulasan.");
+    }
+
+    const penggunaCheck = await prisma.pengguna.findUnique({
+      where: { id: sesi.pengguna.id },
+      select: { blokir_ulasan_hingga: true },
+    });
+    if (penggunaCheck?.blokir_ulasan_hingga && penggunaCheck.blokir_ulasan_hingga > new Date()) {
+      return problemResponse(
+        403,
+        "REVIEW_RESTRICTED",
+        "Akses Ulasan Dibatasi",
+        `Akses menulis ulasan Anda dibatasi sementara hingga ${penggunaCheck.blokir_ulasan_hingga.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}.`
+      );
     }
 
     const body = await request.json();
@@ -122,7 +136,7 @@ export async function POST(request: NextRequest) {
         komentar,
       },
       include: {
-        pengguna: { select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true } },
+        pengguna: { select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true, foto_url: true } },
       },
     });
 
@@ -132,6 +146,7 @@ export async function POST(request: NextRequest) {
           id: ulasan.id,
           pengguna_id: ulasan.pengguna_id,
           nama_pengulas: ulasan.pengguna.nama_lengkap,
+          foto_pengulas: ulasan.pengguna.foto_url ?? null,
           kelas_atau_unit: ulasan.pengguna.kelas_atau_jabatan,
           rating: ulasan.rating,
           komentar: ulasan.komentar,

@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
-import { promosikanAntreanFIFO } from "@/server/fifo";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
+import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const batalSchema = z.object({
   status: z.enum(["batal", "ditolak"]).default("ditolak"),
@@ -34,23 +36,29 @@ export async function POST(
       );
     }
 
-    const reservasi = await prisma.reservasi.findUnique({
-      where: { id },
-      include: { buku: true },
-    });
-
-    if (!reservasi || !["menunggu", "siap_diambil"].includes(reservasi.status)) {
-      return problemResponse(404, "NOT_FOUND", "Reservasi Tidak Aktif", "Reservasi tidak ditemukan atau sudah selesai.");
-    }
-
     const { status, alasan, eksemplar_rusak } = parsed.data;
 
-    await prisma.$transaction(async (tx) => {
+    const hasil = await prisma.$transaction(async (tx) => {
+      const awal = await tx.reservasi.findUnique({ where: { id } });
+      if (!awal) {
+        return { error: { status: 404, code: "NOT_FOUND", title: "Reservasi Tidak Aktif", detail: "Reservasi tidak ditemukan atau sudah selesai." } };
+      }
+
+      await kunciBukuSirkulasi(tx, awal.buku_id);
+      const reservasi = await tx.reservasi.findUnique({
+        where: { id },
+        include: { buku: true },
+      });
+      if (!reservasi || !["menunggu", "siap_diambil"].includes(reservasi.status)) {
+        return { error: { status: 404, code: "NOT_FOUND", title: "Reservasi Tidak Aktif", detail: "Reservasi tidak ditemukan atau sudah selesai." } };
+      }
+
       await tx.reservasi.update({
         where: { id: reservasi.id },
         data: { status, alasan_batal: alasan },
       });
 
+      let promoted = null;
       if (reservasi.status === "siap_diambil" && reservasi.eksemplar_id) {
         if (eksemplar_rusak) {
           await tx.eksemplar.update({
@@ -58,7 +66,7 @@ export async function POST(
             data: { status: "rusak" },
           });
         } else {
-          await promosikanAntreanFIFO(tx, reservasi.buku_id, reservasi.eksemplar_id);
+          promoted = await promosikanAntreanFIFO(tx, reservasi.buku_id, reservasi.eksemplar_id);
         }
       }
 
@@ -80,10 +88,29 @@ export async function POST(
         tabel: "reservasi",
         entitas_id: reservasi.id,
       });
-    });
+      return { reservasi, promoted };
+    }, { isolationLevel: "Serializable" });
+
+    if ("error" in hasil && hasil.error) {
+      return problemResponse(hasil.error.status, hasil.error.code, hasil.error.title, hasil.error.detail);
+    }
+
+    if (hasil.promoted) {
+      emitPromosiAntrean(hasil.promoted.pengguna_id, hasil.promoted.id, hasil.promoted.eksemplar_id);
+    }
+    emitRealtimeEvent({ topic: "reservasi", action: "updated", pengguna_id: hasil.reservasi.pengguna_id, entity_id: hasil.reservasi.id });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: hasil.reservasi.pengguna_id, target_peran: "warga" });
+    emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
+    if (hasil.reservasi.eksemplar_id) {
+      emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: hasil.reservasi.eksemplar_id });
+    }
+    invalidateCatalogCache();
 
     return NextResponse.json({ ok: true });
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      return problemResponse(409, "CONCURRENT_REQUEST", "Reservasi Berubah", "Status reservasi berubah. Muat ulang halaman dan coba kembali.");
+    }
     console.error("Batal/tolak reservasi error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memproses pembatalan reservasi.");
   }
