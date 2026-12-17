@@ -71,6 +71,167 @@ paths:
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
 
+  /auth/ganti-password:
+    post:
+      summary: Ganti Kata Sandi
+      description: Mengubah kata sandi pengguna yang sedang masuk setelah memvalidasi kata sandi saat ini dan kebijakan keamanan.
+      operationId: gantiPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password_lama, password_baru]
+              properties:
+                password_lama:
+                  type: string
+                password_baru:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Kata sandi berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  wajib_ganti_password:
+                    type: boolean
+                    example: false
+        '400':
+          description: Kata sandi saat ini salah atau kata sandi baru sama dengan yang lama
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil:
+    patch:
+      summary: Perbarui Informasi Kontak
+      description: Memperbarui email dan/atau nomor telepon. Perubahan alamat email menghapus status verifikasi sebelumnya.
+      operationId: perbaruiProfil
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                email:
+                  type: [string, 'null']
+                  format: email
+                nomor_telepon:
+                  type: [string, 'null']
+                  description: 9 sampai 15 digit; tanda tambah dan spasi diperbolehkan.
+      responses:
+        '200':
+          description: Informasi kontak berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      email:
+                        type: [string, 'null']
+                        format: email
+                      email_terverifikasi_pada:
+                        type: [string, 'null']
+                        format: date-time
+                      nomor_telepon:
+                        type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          description: Alamat email sudah digunakan oleh akun lain
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil/notifikasi:
+    get:
+      summary: Ambil Preferensi Notifikasi Email
+      description: Mengambil preferensi email warga. Notifikasi dalam aplikasi tetap aktif dan pengiriman email belum tersedia.
+      operationId: ambilPreferensiNotifikasi
+      responses:
+        '200':
+          description: Preferensi notifikasi berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PreferensiNotifikasi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+    patch:
+      summary: Simpan Preferensi Notifikasi Email
+      description: Menyimpan pilihan kategori notifikasi email untuk warga yang sedang masuk.
+      operationId: simpanPreferensiNotifikasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferensiNotifikasi'
+      responses:
+        '200':
+          description: Preferensi notifikasi berhasil disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PreferensiNotifikasi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil/pelanggaran:
+    get:
+      summary: Ambil Riwayat Denda dan Pengajuan Tidak Diambil
+      description: Mengambil jumlah Pengajuan Tidak Diambil dalam 30 hari terakhir, riwayat catatan tersebut, dan denda warga.
+      operationId: ambilPelanggaranProfil
+      responses:
+        '200':
+          description: Riwayat pelanggaran berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PelanggaranProfilResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
   # ============================================================================
   # 2. KATALOG & DETAIL BUKU
   # ============================================================================
@@ -201,7 +362,7 @@ paths:
       summary: Ajukan Peminjaman Eksemplar Tersedia
       description: |
         Mengajukan peminjaman untuk buku yang memiliki eksemplar berstatus 'tersedia'.
-        Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan.
+        Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan. `durasi_hari` mencatat permintaan warga, bukan persetujuan akhir.
       operationId: createPengajuan
       requestBody:
         required: true
@@ -213,6 +374,11 @@ paths:
               properties:
                 buku_id:
                   type: string
+                durasi_hari:
+                  type: integer
+                  minimum: 1
+                  maximum: 14
+                  default: 7
       responses:
         '201':
           description: Pengajuan peminjaman berhasil dibuat
@@ -235,7 +401,7 @@ paths:
       summary: Masuk Antrean Online (FIFO)
       description: |
         Mengantre judul buku yang tidak memiliki eksemplar berstatus tersedia.
-        Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman.
+        Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman dengan durasi permintaan tetap tersimpan.
       operationId: createAntrean
       requestBody:
         required: true
@@ -247,6 +413,11 @@ paths:
               properties:
                 buku_id:
                   type: string
+                durasi_hari:
+                  type: integer
+                  minimum: 1
+                  maximum: 14
+                  default: 7
       responses:
         '201':
           description: Berhasil masuk ke nomor antrean
@@ -558,7 +729,7 @@ paths:
       summary: Konfirmasi Peminjaman Buku di Meja Admin
       description: |
         Menyelesaikan transaksi peminjaman (baik alur Pengajuan Peminjaman Online maupun Pinjam Langsung Offline).
-        Admin dapat menyesuaikan durasi pinjam hari (default 7 hari) via tombol stepper -/+.
+        Admin dapat menyetujui durasi yang diminta warga atau mengubahnya. Jika tidak ada reservasi, gunakan durasi standar dari kebijakan.
       operationId: staffKonfirmasiPinjam
       requestBody:
         required: true
@@ -620,7 +791,7 @@ paths:
   /staff/denda/{id}/bayar:
     post:
       summary: Pelunasan Denda Keterlambatan di Meja Admin
-      description: Admin memverifikasi pelunasan denda tunai/qris, membuka kembali kelayakan pinjam warga.
+      description: Admin hanya dapat melunasi denda setelah pinjaman diselesaikan melalui pengembalian atau konfirmasi kondisi rusak/hilang. Setiap pinjaman memiliki satu catatan denda final.
       operationId: staffPelunasanDenda
       parameters:
         - name: id
@@ -645,6 +816,8 @@ paths:
           $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
 
 components:
   # ============================================================================
@@ -662,6 +835,75 @@ components:
           type: string
           format: password
           example: "Bilik2026!"
+
+    PreferensiNotifikasi:
+      type: object
+      required:
+        - email_pengajuan_antrean
+        - email_peminjaman_pengembalian
+        - email_denda_pelanggaran
+        - email_pengumuman
+        - email_koleksi_baru
+        - email_aktivitas_literasi
+      properties:
+        email_pengajuan_antrean:
+          type: boolean
+        email_peminjaman_pengembalian:
+          type: boolean
+        email_denda_pelanggaran:
+          type: boolean
+        email_pengumuman:
+          type: boolean
+        email_koleksi_baru:
+          type: boolean
+        email_aktivitas_literasi:
+          type: boolean
+
+    PelanggaranProfilResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            jumlah_pengajuan_tidak_diambil_30_hari:
+              type: integer
+            batas_pengajuan_tidak_diambil:
+              type: integer
+            pengajuan_tidak_diambil:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  tercatat_pada:
+                    type: string
+                    format: date-time
+                  kode_reservasi:
+                    type: string
+                  judul_buku:
+                    type: string
+            total_denda_belum_lunas:
+              type: integer
+            denda:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  nominal:
+                    type: integer
+                  jumlah_hari_terlambat:
+                    type: integer
+                  status:
+                    type: string
+                    enum: [belum_lunas, lunas, dibebaskan]
+                  created_at:
+                    type: string
+                    format: date-time
+                  judul_buku:
+                    type: string
 
     AuthResponse:
       type: object
@@ -837,6 +1079,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        durasi_hari:
+          type: integer
+          minimum: 1
+          maximum: 14
+          default: 7
         sisa_waktu_teks:
           type: string
           nullable: true
@@ -1092,8 +1339,9 @@ components:
           enum: [reservasi_online, langsung_offline]
         durasi_hari:
           type: integer
-          default: 7
-          description: Durasi pinjam yang disetujui admin (default 7 hari, diubah via stepper)
+          minimum: 1
+          maximum: 30
+          description: Durasi pinjam yang disetujui admin; jika tidak dikirim, gunakan durasi permintaan reservasi atau kebijakan standar.
 
     StaffTransaksiPinjamResult:
       type: object
@@ -1224,6 +1472,13 @@ components:
 
     ProblemConflict:
       description: Penolakan aturan bisnis sirkulasi (kuota penuh, ada denda, dll)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ProblemInternalError:
+      description: Kesalahan server internal
       content:
         application/problem+json:
           schema:

@@ -76,7 +76,7 @@ export function LainnyaGrid({
 
   return (
     <section aria-labelledby="lainnya-heading" className="space-y-4">
-      <div className="flex items-center justify-between border-b border-border pb-2.5">
+      <div className="flex items-center justify-between pb-2.5">
         <h2 id="lainnya-heading" className="text-lg sm:text-xl font-bold tracking-tight text-heading">
           Lainnya
         </h2>

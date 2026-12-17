@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
@@ -9,10 +10,12 @@ import {
   Clock,
   Heart,
   User,
-  Settings,
   ShieldAlert,
   Star,
   LogOut,
+  Bell,
+  ShieldCheck,
+  AlertTriangle,
 } from "lucide-react";
 
 export type ProfileTab =
@@ -23,12 +26,13 @@ export type ProfileTab =
   | "ulasan"
   | "favorit"
   | "data-pribadi"
-  | "pengaturan"
+  | "notifikasi"
+  | "keamanan"
+  | "pelanggaran"
   | "blokir";
 
 interface ProfileSidebarProps {
   activeTab: ProfileTab;
-  onSelectTab: (tab: ProfileTab) => void;
   hasBlockingRecord?: boolean;
   onLogout?: () => void;
 }
@@ -46,7 +50,6 @@ interface MenuSection {
 
 export function ProfileSidebar({
   activeTab,
-  onSelectTab,
   hasBlockingRecord = false,
   onLogout,
 }: ProfileSidebarProps) {
@@ -71,7 +74,9 @@ export function ProfileSidebar({
       title: "AKUN",
       items: [
         { id: "data-pribadi", label: "Data Pribadi", icon: User },
-        { id: "pengaturan", label: "Pengaturan Akun", icon: Settings },
+        { id: "notifikasi", label: "Notifikasi", icon: Bell },
+        { id: "keamanan", label: "Keamanan & Masuk", icon: ShieldCheck },
+        { id: "pelanggaran", label: "Pelanggaran", icon: AlertTriangle },
       ],
     },
     ...(hasBlockingRecord || activeTab === "blokir"
@@ -100,10 +105,10 @@ export function ProfileSidebar({
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
-            <button
+            <Link
               key={item.id}
-              type="button"
-              onClick={() => onSelectTab(item.id)}
+              href={`/profil?tab=${item.id}`}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors shrink-0",
                 isActive
@@ -113,7 +118,7 @@ export function ProfileSidebar({
             >
               <Icon className="h-4 w-4 shrink-0" />
               <span>{item.label}</span>
-            </button>
+            </Link>
           );
         })}
         {onLogout && (
@@ -140,10 +145,10 @@ export function ProfileSidebar({
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
-                  <button
+                  <Link
                     key={item.id}
-                    type="button"
-                    onClick={() => onSelectTab(item.id)}
+                    href={`/profil?tab=${item.id}`}
+                    aria-current={isActive ? "page" : undefined}
                     className={cn(
                       "w-full flex items-center gap-3 px-3 py-2.5 min-h-[40px] rounded-lg text-xs transition-all text-left",
                       isActive
@@ -158,7 +163,7 @@ export function ProfileSidebar({
                       )}
                     />
                     <span className="truncate">{item.label}</span>
-                  </button>
+                  </Link>
                 );
               })}
             </div>

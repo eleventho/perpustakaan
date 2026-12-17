@@ -8,11 +8,16 @@ import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 import { buatKodeTransaksi } from "@/server/kode-transaksi";
 import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
+import {
+  durasiHariKonfirmasiSchema,
+  tentukanDurasiHariPinjaman,
+} from "@/server/durasi-pinjaman";
+import { metric } from "@vercel/functions";
 
 const konfirmasiSchema = z.object({
   pengguna_id: z.string().min(1),
   kode_barcode: z.string().trim().min(1),
-  durasi_hari: z.number().int().min(1).max(30).default(7),
+  durasi_hari: durasiHariKonfirmasiSchema,
 });
 
 export async function POST(request: NextRequest) {
@@ -76,12 +81,13 @@ export async function POST(request: NextRequest) {
       }
 
       let reservasiTerkaitId: string | null = null;
+      let durasiHariDiminta: number | null = null;
       let jalur = "langsung_offline";
 
       if (eksemplar.status === "direservasi") {
         const resv = await tx.reservasi.findFirst({
           where: { eksemplar_id: eksemplar.id, status: "siap_diambil" },
-          select: { id: true, pengguna_id: true },
+          select: { id: true, pengguna_id: true, durasi_hari: true },
         });
         if (!resv || resv.pengguna_id !== warga.id) {
           return {
@@ -94,6 +100,7 @@ export async function POST(request: NextRequest) {
           };
         }
         reservasiTerkaitId = resv.id;
+        durasiHariDiminta = resv.durasi_hari;
         jalur = "reservasi_online";
       } else {
         const resvLain = await tx.reservasi.findFirst({
@@ -105,8 +112,20 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      const kebijakan =
+        durasi_hari === undefined && durasiHariDiminta === null
+          ? await tx.kebijakanSistem.findUnique({
+              where: { id: "default" },
+              select: { durasi_pinjam_hari: true },
+            })
+          : null;
+      const durasiDisetujui = tentukanDurasiHariPinjaman({
+        durasi_hari_disetujui: durasi_hari,
+        durasi_hari_diminta: durasiHariDiminta,
+        durasi_standar_hari: kebijakan?.durasi_pinjam_hari ?? 7,
+      });
       const tanggalPinjam = new Date();
-      const tanggalJatuhTempo = new Date(tanggalPinjam.getTime() + durasi_hari * 24 * 60 * 60 * 1000);
+      const tanggalJatuhTempo = new Date(tanggalPinjam.getTime() + durasiDisetujui * 24 * 60 * 60 * 1000);
 
       await tx.eksemplar.update({
         where: { id: eksemplar.id },
@@ -148,13 +167,18 @@ export async function POST(request: NextRequest) {
         pengguna_id: auth.pengguna.id,
         konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
         aksi: "konfirmasi_pinjam",
-        pesan_commit: `Serah terima ${eksemplar.kode_barcode} ke ${warga.nomor_induk} (${created.kode_pinjaman}, ${durasi_hari} hari)`,
+        pesan_commit: `Serah terima ${eksemplar.kode_barcode} ke ${warga.nomor_induk} (${created.kode_pinjaman}, ${durasiDisetujui} hari)`,
         tabel: "pinjaman",
         entitas_id: created.id,
-        data_baru: { kode_pinjaman: created.kode_pinjaman, kode_barcode: eksemplar.kode_barcode },
+        data_baru: {
+          kode_pinjaman: created.kode_pinjaman,
+          kode_barcode: eksemplar.kode_barcode,
+          durasi_hari_diminta: durasiHariDiminta,
+          durasi_hari_disetujui: durasiDisetujui,
+        },
       });
 
-      return { data: created };
+      return { data: { ...created, durasi_hari: durasiDisetujui } };
     }, { isolationLevel: "Serializable" });
 
     if (hasilTransaksi.error) {
@@ -175,6 +199,9 @@ export async function POST(request: NextRequest) {
     }
     const pinjaman = hasilTransaksi.data;
 
+    metric("sirkulasi.pinjaman.durasi_hari", pinjaman.durasi_hari, {
+      jalur: pinjaman.jalur,
+    });
     emitRealtimeEvent({ topic: "pinjaman", action: "created", pengguna_id: pinjaman.pengguna_id, entity_id: pinjaman.id });
     emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: pinjaman.eksemplar_id });
     emitRealtimeEvent({ topic: "reservasi", action: "updated", pengguna_id: pinjaman.pengguna_id });

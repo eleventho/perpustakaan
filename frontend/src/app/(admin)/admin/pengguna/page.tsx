@@ -11,7 +11,27 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Users, Search, Plus, KeyRound, Lock, Unlock, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Users,
+  Search,
+  Plus,
+  KeyRound,
+  Lock,
+  Unlock,
+  ShieldAlert,
+  ShieldCheck,
+  MoreHorizontal,
+  Trash2,
+  RotateCcw,
+  Eye,
+} from "lucide-react";
 
 interface AdminUserRow {
   id: string;
@@ -45,6 +65,10 @@ export default function ManajemenPenggunaPage() {
   const [pendingBlockUserId, setPendingBlockUserId] = React.useState<string | null>(null);
   const [isSubmittingReset, setIsSubmittingReset] = React.useState(false);
   const [isSubmittingAdd, setIsSubmittingAdd] = React.useState(false);
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
+  const [bulkAction, setBulkAction] = React.useState<"reset_password" | "blokir" | "buka_blokir" | "hapus" | null>(null);
+  const [bulkConfirmation, setBulkConfirmation] = React.useState("");
+  const [isSubmittingBulk, setIsSubmittingBulk] = React.useState(false);
 
   const loadUsers = React.useCallback(async () => {
     setIsLoading(true);
@@ -174,6 +198,85 @@ export default function ManajemenPenggunaPage() {
     return true;
   });
 
+  const selectedUsers = filteredUsers.filter((user) => selectedIds.has(user.id));
+  const selectedAllNormal =
+    selectedUsers.length > 0 &&
+    selectedUsers.every((user) => user.status_blokir === "normal");
+  const selectedAllBlocked =
+    selectedUsers.length > 0 &&
+    selectedUsers.every((user) => user.status_blokir !== "normal");
+  const selectableFilteredIds = filteredUsers
+    .filter((user) => !user.is_admin_master)
+    .map((user) => user.id);
+  const allSelectableFilteredSelected =
+    selectableFilteredIds.length > 0 &&
+    selectableFilteredIds.every((id) => selectedIds.has(id));
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllDisplayed = () => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (allSelectableFilteredSelected) {
+        selectableFilteredIds.forEach((id) => next.delete(id));
+      } else {
+        selectableFilteredIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const openBulkAction = (action: "reset_password" | "blokir" | "buka_blokir" | "hapus") => {
+    setBulkAction(action);
+    setBulkConfirmation("");
+  };
+
+  const submitBulkAction = async () => {
+    if (!bulkAction || selectedIds.size === 0 || isSubmittingBulk) return;
+    const requiredText =
+      bulkAction === "reset_password"
+        ? "reset sandi"
+        : bulkAction === "hapus"
+          ? "hapus pengguna"
+          : bulkAction === "blokir"
+            ? "blokir pengguna"
+            : "buka blokir";
+    if (bulkConfirmation.trim().toLowerCase() !== requiredText) {
+      setNotification(`Ketikan "${requiredText}" untuk melanjutkan.`);
+      return;
+    }
+    setIsSubmittingBulk(true);
+    try {
+      const res = await fetch("/api/v1/admin/pengguna", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: bulkAction, ids: [...selectedIds] }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotification(data?.detail || "Gagal memproses aksi massal.");
+        return;
+      }
+      setNotification(`${data.diproses ?? selectedIds.size} pengguna berhasil diproses.`);
+      setSelectedIds(new Set());
+      setBulkAction(null);
+      setBulkConfirmation("");
+      await loadUsers();
+    } catch (error) {
+      console.error("Aksi massal pengguna gagal:", error);
+      setNotification("Gagal terhubung ke server saat memproses aksi massal.");
+    } finally {
+      setIsSubmittingBulk(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
@@ -224,10 +327,47 @@ export default function ManajemenPenggunaPage() {
         </div>
       </div>
 
+      {selectedIds.size > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="mr-auto text-xs font-medium text-muted-foreground">
+            {selectedIds.size} pengguna dipilih
+          </span>
+          <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => openBulkAction("reset_password")}>
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset Sandi
+          </Button>
+          {selectedAllNormal && (
+            <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => openBulkAction("blokir")}>
+              <Lock className="h-3.5 w-3.5" />
+              Blokir
+            </Button>
+          )}
+          {selectedAllBlocked && (
+            <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => openBulkAction("buka_blokir")}>
+              <Unlock className="h-3.5 w-3.5" />
+              Buka Blokir
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="destructive" className="gap-1.5" onClick={() => openBulkAction("hapus")}>
+            <Trash2 className="h-3.5 w-3.5" />
+            Hapus
+          </Button>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <table className="w-full text-left text-xs border-collapse">
           <thead className="bg-muted/70 text-muted-foreground border-b border-border">
             <tr>
+              <th className="w-10 py-3 px-3">
+                <input
+                  type="checkbox"
+                  checked={allSelectableFilteredSelected}
+                  onChange={toggleAllDisplayed}
+                  aria-label="Pilih semua pengguna yang ditampilkan"
+                  className="h-4 w-4 accent-primary"
+                />
+              </th>
               <th className="py-3 px-4 font-semibold">Pengguna</th>
               <th className="py-3 px-4 font-semibold">Nomor Induk</th>
               <th className="py-3 px-4 font-semibold">Peran</th>
@@ -239,13 +379,24 @@ export default function ManajemenPenggunaPage() {
           <tbody className="divide-y divide-border">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                <td colSpan={7} className="py-8 text-center text-muted-foreground">
                   Memuat data...
                 </td>
               </tr>
             ) : (
               filteredUsers.map((item) => (
                 <tr key={item.id} className="hover:bg-muted/40">
+                  <td className="py-3 px-3">
+                    {!item.is_admin_master && (
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(item.id)}
+                        onChange={() => toggleSelected(item.id)}
+                        aria-label={`Pilih ${item.nama_lengkap}`}
+                        className="h-4 w-4 accent-primary"
+                      />
+                    )}
+                  </td>
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-2.5">
                       <UserAvatar nama={item.nama_lengkap} size={32} />
@@ -279,43 +430,43 @@ export default function ManajemenPenggunaPage() {
                     )}
                   </td>
                   <td className="py-3 px-4 text-right">
-                    <div className="flex justify-end gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setResetTarget(item);
-                          setResetPasswordVal("");
-                        }}
-                        className="h-7 text-[11px] gap-1 px-2"
-                      >
-                        <KeyRound className="h-3 w-3" />
-                        <span>Reset Sandi</span>
-                      </Button>
-                      {!item.is_admin_master && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleToggleBlock(item)}
-                          disabled={pendingBlockUserId !== null}
-                          loading={pendingBlockUserId === item.id}
-                          loadingText="Memproses..."
-                          className="h-7 text-[11px] gap-1 px-2"
-                        >
-                          {item.status_blokir !== "normal" ? (
-                            <>
-                              <Unlock className="h-3 w-3" />
-                              <span>Buka</span>
-                            </>
-                          ) : (
-                            <>
-                              <Lock className="h-3 w-3" />
-                              <span>Blokir</span>
-                            </>
-                          )}
-                        </Button>
-                      )}
-                    </div>
+                    {!item.is_admin_master && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0">
+                            <MoreHorizontal className="h-4 w-4" />
+                            <span className="sr-only">Aksi untuk {item.nama_lengkap}</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => setNotification(`Detail ${item.nama_lengkap}: ${item.nomor_induk}, ${item.kelas_atau_jabatan}`)}>
+                            <Eye className="mr-2 h-4 w-4" />
+                            Lihat detail
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setResetTarget(item);
+                              setResetPasswordVal("Warga@1992");
+                            }}
+                          >
+                            <KeyRound className="mr-2 h-4 w-4" />
+                            Reset sandi
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={pendingBlockUserId !== null}
+                            onSelect={() => handleToggleBlock(item)}
+                          >
+                            {item.status_blokir === "normal" ? (
+                              <Lock className="mr-2 h-4 w-4" />
+                            ) : (
+                              <Unlock className="mr-2 h-4 w-4" />
+                            )}
+                            {item.status_blokir === "normal" ? "Blokir" : "Buka blokir"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </td>
                 </tr>
               ))
@@ -396,6 +547,52 @@ export default function ManajemenPenggunaPage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(bulkAction)} onOpenChange={(open) => { if (!open && !isSubmittingBulk) { setBulkAction(null); setBulkConfirmation(""); } }}>
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {bulkAction === "reset_password"
+                ? "Konfirmasi Reset Sandi Massal"
+                : bulkAction === "hapus"
+                  ? "Konfirmasi Hapus Pengguna"
+                  : bulkAction === "blokir"
+                    ? "Konfirmasi Blokir Pengguna"
+                    : "Konfirmasi Buka Blokir"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-xs text-muted-foreground">
+              {selectedIds.size} pengguna terpilih akan diproses.
+            </p>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium">Ketikan perintah untuk konfirmasi</span>
+              <input
+                value={bulkConfirmation}
+                onChange={(event) => setBulkConfirmation(event.target.value)}
+                placeholder={
+                  bulkAction === "reset_password"
+                    ? "reset sandi"
+                    : bulkAction === "hapus"
+                      ? "hapus pengguna"
+                      : bulkAction === "blokir"
+                        ? "blokir pengguna"
+                        : "buka blokir"
+                }
+                className="w-full rounded-md border border-border px-3 py-2 text-xs"
+              />
+            </label>
+            <DialogFooter>
+              <Button type="button" variant="outline" size="sm" onClick={() => setBulkAction(null)} disabled={isSubmittingBulk}>
+                Batal
+              </Button>
+              <Button type="button" size="sm" variant={bulkAction === "hapus" ? "destructive" : "default"} onClick={submitBulkAction} loading={isSubmittingBulk} loadingText="Memproses...">
+                Jalankan
+              </Button>
+            </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
 

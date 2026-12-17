@@ -5,7 +5,6 @@ import { UserAvatar } from "@/components/media/user-avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
 import {
   Upload,
   Trash2,
@@ -31,7 +30,6 @@ export function TabDataPribadi({
 }: TabDataPribadiProps) {
   const { user, refreshSession } = useAuth();
   const { toast } = useToast();
-  const [activeSubTab, setActiveSubTab] = React.useState<"pribadi" | "kontak">("pribadi");
 
   // State Avatar Foto Profil
   const [currentFoto, setCurrentFoto] = React.useState<string | null>(
@@ -60,8 +58,12 @@ export function TabDataPribadi({
     setPrevUserEmail(user?.email);
     setEmail(user?.email || "");
   }
-  const [telepon, setTelepon] = React.useState("");
-  const [alamat, setAlamat] = React.useState("");
+  const [nomorTelepon, setNomorTelepon] = React.useState(user?.nomor_telepon || "");
+  const [prevNomorTelepon, setPrevNomorTelepon] = React.useState(user?.nomor_telepon);
+  if (user?.nomor_telepon !== prevNomorTelepon) {
+    setPrevNomorTelepon(user?.nomor_telepon);
+    setNomorTelepon(user?.nomor_telepon || "");
+  }
 
   const showToast = React.useCallback(
     (msg: string, variant: "success" | "error" | "info" = "success") => {
@@ -217,7 +219,10 @@ export function TabDataPribadi({
       const res = await fetch("/api/v1/profil", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() || null }),
+        body: JSON.stringify({
+          email: email.trim() || null,
+          nomor_telepon: nomorTelepon.trim() || null,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -228,7 +233,7 @@ export function TabDataPribadi({
       showToast("Informasi kontak berhasil disimpan.");
     } catch (error) {
       console.error("Penyimpanan kontak gagal:", error);
-      showToast("Gagal terhubung ke server saat menyimpan email.", "error");
+      showToast("Gagal terhubung ke server saat menyimpan kontak.", "error");
     } finally {
       setIsSavingContact(false);
     }
@@ -236,219 +241,166 @@ export function TabDataPribadi({
 
   return (
     <div className="space-y-6">
-      {/* Header Halaman (Clean tanpa filler subtitle) */}
-      <div>
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
+      <form
+        onSubmit={handleSaveContact}
+        aria-label="Data Pribadi"
+        className="space-y-6 border-0 bg-transparent p-0 shadow-none lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-8 lg:shadow-xs"
+      >
+        <h2 className="hidden text-xl font-bold tracking-tight text-heading sm:text-2xl lg:block">
           Data Pribadi
         </h2>
-      </div>
 
-      {/* Card Utama */}
-      <div className="bg-card rounded-xl border border-border shadow-xs overflow-hidden">
-        {/* Sub-tab Navigasi */}
-        <div className="flex border-b border-border px-6 pt-2">
-          <button
-            type="button"
-            onClick={() => setActiveSubTab("pribadi")}
-            className={cn(
-              "px-4 py-3 text-xs sm:text-sm font-semibold transition-colors border-b-2 -mb-px",
-              activeSubTab === "pribadi"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-heading"
-            )}
-          >
-            Informasi Pribadi
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSubTab("kontak")}
-            className={cn(
-              "px-4 py-3 text-xs sm:text-sm font-semibold transition-colors border-b-2 -mb-px",
-              activeSubTab === "kontak"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-heading"
-            )}
-          >
-            Informasi Kontak
-          </button>
-        </div>
+        <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
+          <UserAvatar
+            src={currentFoto || "/images/defaults/avatar.webp"}
+            nama={initialNama}
+            size={160}
+            className="h-40 w-40 border-border bg-background shadow-sm"
+          />
 
-        {/* Tab 1: Informasi Pribadi */}
-        {activeSubTab === "pribadi" && (
-          <div className="p-6 sm:p-8 space-y-8">
-            {/* Bagian Foto Profil */}
-            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 pb-6 border-b border-border">
-              <div className="relative h-24 w-24 shrink-0 rounded-full overflow-hidden border border-border/40 bg-background shadow-sm">
-                <UserAvatar
-                  src={currentFoto || "/images/defaults/avatar.webp"}
-                  nama={initialNama}
-                  size={96}
-                  className="h-full w-full object-cover"
-                />
-              </div>
-
-              <div className="space-y-3 text-center sm:text-left">
-                <div>
-                  <h3 className="text-sm font-bold text-heading">Foto Profil</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Format JPG, PNG, atau WEBP. Maksimal 2 MB.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={handleFileChange}
-                    aria-label="Unggah foto profil baru"
-                  />
-                  <Button
-                    ref={uploadButtonRef}
-                    type="button"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isSavingFoto}
-                    loading={fotoAction === "upload"}
-                    loadingText="Mengunggah..."
-                    className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5 rounded-lg px-3.5 min-h-[38px]"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Ganti Foto</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isSavingFoto}
-                    loading={fotoAction === "delete"}
-                    loadingText="Menghapus..."
-                    onClick={handleRemoveFoto}
-                    className="border-border text-muted-foreground hover:text-destructive hover:bg-danger-bg text-xs font-semibold gap-1.5 rounded-lg px-3.5 min-h-[38px]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Hapus Foto</span>
-                  </Button>
-                </div>
-              </div>
+          <div className="space-y-3 text-center sm:text-left">
+            <div>
+              <h3 className="text-sm font-bold text-heading">Foto Profil</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Format JPG, PNG, atau WEBP. Maksimal 2 MB.
+              </p>
             </div>
-
-            {/* Field Identitas (Data Sekolah, Disabled Murni Tanpa Gembok) */}
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                {/* Nama Lengkap */}
-                <div className="space-y-1.5 sm:col-span-2">
-                  <label htmlFor="field-nama" className="text-xs font-semibold text-heading">
-                    Nama Lengkap
-                  </label>
-                  <input
-                    id="field-nama"
-                    type="text"
-                    disabled
-                    value={initialNama}
-                    className="w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-xs sm:text-sm text-muted-foreground cursor-not-allowed select-none"
-                  />
-                </div>
-
-                {/* NIS */}
-                <div className="space-y-1.5">
-                  <label htmlFor="field-nis" className="text-xs font-semibold text-heading">
-                    Nomor Induk Siswa (NIS)
-                  </label>
-                  <input
-                    id="field-nis"
-                    type="text"
-                    disabled
-                    value={initialIdentitas}
-                    className="w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-xs sm:text-sm font-mono text-muted-foreground cursor-not-allowed select-none"
-                  />
-                </div>
-
-                {/* Kelas */}
-                <div className="space-y-1.5">
-                  <label htmlFor="field-kelas" className="text-xs font-semibold text-heading">
-                    Kelas / Rombel
-                  </label>
-                  <input
-                    id="field-kelas"
-                    type="text"
-                    disabled
-                    value={initialKelas}
-                    className="w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-xs sm:text-sm text-muted-foreground cursor-not-allowed select-none"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 2: Informasi Kontak */}
-        {activeSubTab === "kontak" && (
-          <form onSubmit={handleSaveContact} className="p-6 sm:p-8 space-y-6">
-            <div className="space-y-5">
-              {/* Alamat Email */}
-              <div className="space-y-1.5">
-                <label htmlFor="field-email" className="text-xs font-semibold text-heading">
-                  Alamat Email
-                </label>
-                <input
-                  id="field-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs sm:text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Perubahan email memerlukan konfirmasi melalui tautan verifikasi.
-                </p>
-              </div>
-
-              {/* Nomor Telepon */}
-              <div className="space-y-1.5">
-                <label htmlFor="field-telepon" className="text-xs font-semibold text-heading">
-                  Nomor Telepon / WhatsApp
-                </label>
-                <input
-                  id="field-telepon"
-                  type="tel"
-                  value={telepon}
-                  onChange={(e) => setTelepon(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs sm:text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-
-              {/* Alamat Domisili */}
-              <div className="space-y-1.5">
-                <label htmlFor="field-alamat" className="text-xs font-semibold text-heading">
-                  Alamat Domisili
-                </label>
-                <textarea
-                  id="field-alamat"
-                  rows={3}
-                  value={alamat}
-                  onChange={(e) => setAlamat(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs sm:text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
-                />
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-border flex justify-end">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleFileChange}
+                aria-label="Unggah foto profil baru"
+              />
               <Button
-                type="submit"
-                loading={isSavingContact}
-                loadingText="Menyimpan..."
-                className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs sm:text-sm font-semibold rounded-lg px-6 min-h-[42px]"
+                ref={uploadButtonRef}
+                type="button"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isSavingFoto}
+                loading={fotoAction === "upload"}
+                loadingText="Mengunggah..."
+                className="min-h-11 gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
               >
-                Simpan Perubahan
+                <Upload className="h-3.5 w-3.5" />
+                <span>Ganti Foto</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isSavingFoto}
+                loading={fotoAction === "delete"}
+                loadingText="Menghapus..."
+                onClick={handleRemoveFoto}
+                className="min-h-11 gap-1.5 rounded-lg border-border px-3.5 text-xs font-semibold text-muted-foreground hover:bg-danger-bg hover:text-destructive"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Hapus Foto</span>
               </Button>
             </div>
-          </form>
-        )}
-      </div>
+          </div>
+        </div>
+
+        <h2 className="text-xl font-bold tracking-tight text-heading sm:text-2xl lg:hidden">
+          Data Pribadi
+        </h2>
+
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <label htmlFor="field-nama" className="text-xs font-semibold text-heading">
+                Nama Lengkap
+              </label>
+              <input
+                id="field-nama"
+                type="text"
+                readOnly
+                value={initialNama}
+                className="min-h-11 w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-sm text-muted-foreground"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="field-nis" className="text-xs font-semibold text-heading">
+                Nomor Induk
+              </label>
+              <input
+                id="field-nis"
+                type="text"
+                readOnly
+                value={initialIdentitas}
+                className="min-h-11 w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 font-mono text-sm text-muted-foreground"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="field-kelas" className="text-xs font-semibold text-heading">
+                Kelas / Jabatan
+              </label>
+              <input
+                id="field-kelas"
+                type="text"
+                readOnly
+                value={initialKelas}
+                className="min-h-11 w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-sm text-muted-foreground"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-5">
+          <h3 className="text-base font-bold text-heading">Informasi Kontak</h3>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="field-email" className="text-xs font-semibold text-heading">
+                Alamat Email
+              </label>
+              <input
+                id="field-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                aria-describedby="field-email-hint"
+                className="min-h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm text-foreground transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <p id="field-email-hint" className="text-xs text-muted-foreground">
+                Email harus diverifikasi sebelum menerima notifikasi email.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="field-telepon" className="text-xs font-semibold text-heading">
+                Nomor Telepon
+              </label>
+              <input
+                id="field-telepon"
+                name="nomor_telepon"
+                type="tel"
+                autoComplete="tel"
+                value={nomorTelepon}
+                onChange={(event) => setNomorTelepon(event.target.value)}
+                aria-describedby="field-telepon-hint"
+                className="min-h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm text-foreground transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <p id="field-telepon-hint" className="text-xs text-muted-foreground">
+                Masukkan 9 sampai 15 digit. Tanda + dan spasi diperbolehkan.
+              </p>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              loading={isSavingContact}
+              loadingText="Menyimpan..."
+              className="min-h-11 rounded-lg bg-primary px-6 text-xs font-semibold text-primary-foreground hover:bg-primary-hover sm:text-sm"
+            >
+              Simpan Informasi Kontak
+            </Button>
+          </div>
+        </div>
+      </form>
 
       {/* Native HTML Dialog: Penyesuaian & Crop Foto Sebelum Menyimpan */}
       <dialog

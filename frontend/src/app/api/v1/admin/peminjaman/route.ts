@@ -112,7 +112,7 @@ export async function GET(request: NextRequest) {
         tanggal_pinjam: p.tanggal_pinjam.toISOString(),
         tanggal_jatuh_tempo: p.tanggal_jatuh_tempo.toISOString(),
         tanggal_kembali: p.tanggal_kembali?.toISOString() ?? null,
-        denda_total: p.denda.reduce((s, d) => s + d.nominal, 0),
+        denda_total: p.denda?.nominal ?? 0,
       })),
       ajuan_perpanjangan: ajuanPerpanjangan.map((a) => ({
         id: a.id,

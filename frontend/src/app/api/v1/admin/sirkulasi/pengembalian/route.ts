@@ -7,21 +7,13 @@ import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
+import { metric } from "@vercel/functions";
+import { hitungBlokKeterlambatan24Jam } from "@/server/denda-keterlambatan";
 
 const kembaliSchema = z.object({
   kode_barcode: z.string().trim().min(1),
   kondisi: z.enum(["baik", "rusak", "hilang"]).default("baik"),
 });
-
-function awalHariWibMs(date: Date): number {
-  const dateKey = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-  return new Date(`${dateKey}T00:00:00+07:00`).getTime();
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -67,13 +59,9 @@ export async function POST(request: NextRequest) {
       });
       const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
       const waktuKembali = new Date();
-      const msPerDay = 24 * 60 * 60 * 1000;
-      const hariTerlambat = Math.max(
-        0,
-        Math.floor(
-          (awalHariWibMs(waktuKembali) - awalHariWibMs(pinjaman.tanggal_jatuh_tempo)) /
-            msPerDay
-        )
+      const hariTerlambat = hitungBlokKeterlambatan24Jam(
+        pinjaman.tanggal_jatuh_tempo,
+        waktuKembali
       );
       const dendaNominal = hariTerlambat * tarifPerHari;
 
@@ -97,17 +85,32 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      let dendaCreated = null;
+      let dendaFinal = null;
       if (dendaNominal > 0) {
-        dendaCreated = await tx.denda.create({
-          data: {
-            pengguna_id: pinjaman.pengguna_id,
-            pinjaman_id: pinjaman.id,
-            jumlah_hari_terlambat: hariTerlambat,
-            nominal: dendaNominal,
-            status: "belum_lunas",
-          },
+        const dendaAktif = await tx.denda.findUnique({
+          where: { pinjaman_id: pinjaman.id },
         });
+        if (!dendaAktif) {
+          dendaFinal = await tx.denda.create({
+            data: {
+              pengguna_id: pinjaman.pengguna_id,
+              pinjaman_id: pinjaman.id,
+              jumlah_hari_terlambat: hariTerlambat,
+              nominal: dendaNominal,
+              status: "belum_lunas",
+            },
+          });
+        } else if (dendaAktif.status === "belum_lunas") {
+          dendaFinal = await tx.denda.update({
+            where: { id: dendaAktif.id },
+            data: {
+              jumlah_hari_terlambat: hariTerlambat,
+              nominal: dendaNominal,
+            },
+          });
+        } else {
+          dendaFinal = dendaAktif;
+        }
       }
 
       let promoted = null;
@@ -146,18 +149,18 @@ export async function POST(request: NextRequest) {
         data: {
           hari_terlambat: hariTerlambat,
           denda_nominal: dendaNominal,
-          denda: dendaCreated,
+          denda: dendaFinal,
           antrean_dipromosikan: !!promoted,
           promoted,
           realtime: {
             pengguna_id: pinjaman.pengguna_id,
             pinjaman_id: pinjaman.id,
-            denda_id: dendaCreated?.id ?? null,
+            denda_id: dendaFinal?.id ?? null,
             notifikasi_id: notifikasi.id,
           },
         },
       };
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", timeout: 15_000 });
 
     if (hasilTransaksi.error) {
       return problemResponse(
@@ -168,6 +171,13 @@ export async function POST(request: NextRequest) {
       );
     }
     const { promoted, realtime, ...hasil } = hasilTransaksi.data;
+
+    if (realtime.denda_id) {
+      metric("sirkulasi.denda.final_ditetapkan", 1, {
+        outcome: "success",
+        kondisi,
+      });
+    }
 
     if (promoted) {
       emitPromosiAntrean(promoted.pengguna_id, promoted.id, promoted.eksemplar_id);
@@ -213,7 +223,15 @@ export async function POST(request: NextRequest) {
         "Status eksemplar baru saja berubah. Muat ulang transaksi dan coba kembali."
       );
     }
-    console.error("Pengembalian error:", err);
+    console.error("Pengembalian error:", {
+      name: err instanceof Error ? err.name : typeof err,
+      message: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack : undefined,
+      code:
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code?: unknown }).code)
+          : undefined,
+    });
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memproses pengembalian buku.");
   }
 }

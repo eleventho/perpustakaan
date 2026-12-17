@@ -24,6 +24,22 @@ async function jalankanPromosiAntreanFIFO(
 ) {
   await kunciBukuSirkulasi(tx, buku_id);
 
+  const pinjamanAktif = await tx.pinjaman.findFirst({
+    where: {
+      eksemplar_id,
+      status: { in: ["aktif", "terlambat"] },
+    },
+    select: { id: true },
+  });
+  if (pinjamanAktif) {
+    metric("sirkulasi.antrean.promosi_ditolak", 1, {
+      alasan: "pinjaman_aktif",
+    });
+    throw new Error(
+      `Eksemplar ${eksemplar_id} masih memiliki pinjaman aktif dan tidak dapat dipromosikan.`
+    );
+  }
+
   const kandidatList = await tx.reservasi.findMany({
     where: {
       buku_id,

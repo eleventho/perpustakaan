@@ -39,7 +39,7 @@ const CATEGORIES: Array<{
   {
     id: "peminjaman",
     label: "Cara Pinjam & Pengajuan",
-    ringkas: "Ajukan buku tersedia, ambil dalam 24 jam di Meja Sirkulasi.",
+    ringkas: "Ajukan buku tersedia, lalu ambil sebelum tenggat di Profil.",
     icon: BookOpen,
   },
   {
@@ -81,7 +81,7 @@ const FAQ_ITEMS: FaqItem[] = [
     kategoriLabel: "Cara Pinjam",
     pertanyaan: "Bagaimana cara meminjam buku melalui BILIK?",
     jawaban:
-      "Masuk dengan akun warga Anda, pilih buku yang berstatus Tersedia di katalog, lalu tekan tombol Ajukan Peminjaman. Setelah pengajuan dibuat, datang ke Meja Sirkulasi dalam waktu maksimal 24 jam dengan membawa kartu identitas/NIS untuk pemindaian barcode eksemplar oleh Admin.",
+      "Masuk dengan akun warga Anda, pilih buku yang berstatus Tersedia di katalog, lalu tekan tombol Ajukan Peminjaman. Setelah pengajuan dibuat, datang ke Meja Sirkulasi sebelum tenggat yang tercantum di Profil dengan membawa kartu identitas/NIS untuk pemindaian barcode eksemplar oleh Admin.",
   },
   {
     id: "faq-2",
@@ -95,7 +95,7 @@ const FAQ_ITEMS: FaqItem[] = [
     id: "faq-3",
     kategori: "peminjaman",
     kategoriLabel: "Cara Pinjam",
-    pertanyaan: "Apa yang terjadi jika pengajuan tidak diambil lewat dari 24 jam?",
+    pertanyaan: "Apa yang terjadi jika pengajuan melewati batas waktu pengambilan?",
     jawaban:
       "Pengajuan otomatis berstatus kedaluwarsa. Eksemplar yang sempat disisihkan untuk Anda akan langsung dilepas kembali ke katalog atau dipromosikan ke anggota pertama di Antrean Buku.",
   },
@@ -105,7 +105,7 @@ const FAQ_ITEMS: FaqItem[] = [
     kategoriLabel: "Antrean Buku",
     pertanyaan: "Bagaimana cara kerja Antrean Buku (FIFO)?",
     jawaban:
-      "Jika semua eksemplar buku sedang dipinjam, Anda dapat menekan tombol Masuk Antrean. Saat ada eksemplar yang kembali dalam kondisi Normal/Baik, sistem otomatis mempromosikan pengantre teratas (First-In First-Out) dan mengirimkan notifikasi agar buku diambil dalam 24 jam.",
+      "Jika semua eksemplar buku sedang dipinjam, Anda dapat menekan tombol Masuk Antrean. Saat ada eksemplar yang kembali dalam kondisi Normal/Baik, sistem otomatis mempromosikan pengantre teratas (First-In First-Out) dan mengirimkan notifikasi dengan tenggat pengambilan yang berlaku.",
   },
   {
     id: "faq-5",
@@ -302,7 +302,7 @@ export function FaqCenter() {
           </h2>
           <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm text-muted-foreground list-disc pl-5">
             <li>Kuota maksimal 1 pinjaman aktif atau 1 pengajuan aktif per warga.</li>
-            <li>Durasi pinjam standar 7 hari kalender; batas ambil pengajuan online 24 jam.</li>
+            <li>Durasi pinjam standar 7 hari kalender; tenggat pengajuan tercantum pada Profil.</li>
             <li>Denda keterlambatan Rp500 per hari kalender hingga buku dikembalikan.</li>
             <li>Akun diblokir membatalkan seluruh antrean dan pengajuan aktif secara otomatis.</li>
           </ul>

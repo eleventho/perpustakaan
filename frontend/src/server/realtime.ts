@@ -76,7 +76,7 @@ async function broadcastViaSupabaseHttp(payload: RealtimeEventPayload) {
   if (channels.size === 0) return;
 
   try {
-    await fetch(`${supabaseUrl}/realtime/v1/api/broadcast`, {
+    const response = await fetch(`${supabaseUrl}/realtime/v1/api/broadcast`, {
       method: "POST",
       headers: {
         apikey: serviceKey,
@@ -91,8 +91,15 @@ async function broadcastViaSupabaseHttp(payload: RealtimeEventPayload) {
         })),
       }),
     });
-  } catch {
-    // Best-effort: fallback polling & SSE lokal tetap menjaga konsistensi
+    if (!response.ok) {
+      console.error(
+        "[REALTIME] Broadcast Supabase gagal",
+        response.status,
+        await response.text().catch(() => "")
+      );
+    }
+  } catch (error) {
+    console.error("[REALTIME] Broadcast Supabase tidak dapat dijalankan", error);
   }
 }
 

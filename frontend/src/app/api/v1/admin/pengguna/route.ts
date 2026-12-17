@@ -7,6 +7,8 @@ import { problemResponse } from "@/server/errors";
 import { validatePasswordPolicy } from "@/server/password-policy";
 import { catatAuditCommit } from "@/server/audit";
 import { KodePeran } from "@prisma/client";
+import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
+import { emitPromosiAntrean } from "@/server/realtime";
 
 const createUserSchema = z.object({
   nomor_induk: z.string().trim().min(3),
@@ -16,6 +18,25 @@ const createUserSchema = z.object({
   password: z.string().min(8),
   peran: z.enum(["warga", "admin"]).default("warga"),
 });
+
+const bulkUserSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("reset_password"),
+    ids: z.array(z.string().min(1)).min(1).max(100),
+  }),
+  z.object({
+    action: z.literal("blokir"),
+    ids: z.array(z.string().min(1)).min(1).max(100),
+  }),
+  z.object({
+    action: z.literal("buka_blokir"),
+    ids: z.array(z.string().min(1)).min(1).max(100),
+  }),
+  z.object({
+    action: z.literal("hapus"),
+    ids: z.array(z.string().min(1)).min(1).max(100),
+  }),
+]);
 
 export async function GET(request: NextRequest) {
   try {
@@ -177,5 +198,128 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("Admin pengguna POST error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal mendaftarkan akun (pastikan Nomor Induk/Email belum terdaftar).");
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const auth = await requireAdmin();
+    if ("error" in auth) {
+      return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
+    }
+
+    const body = await request.json();
+    const parsed = bulkUserSchema.safeParse(body);
+    if (!parsed.success) {
+      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "Perintah massal pengguna tidak valid.");
+    }
+
+    const ids = [...new Set(parsed.data.ids)];
+    const targets = await prisma.pengguna.findMany({
+      where: { id: { in: ids }, deleted_at: null },
+      select: { id: true, is_admin_master: true, status_blokir: true },
+    });
+    if (targets.some((target) => target.is_admin_master)) {
+      return problemResponse(403, "IMMUTABLE_MASTER", "Akun Terlindungi", "Akun Admin Master tidak dapat diproses massal.");
+    }
+    if (targets.length !== ids.length) {
+      return problemResponse(404, "USER_NOT_FOUND", "Pengguna Tidak Ditemukan", "Ada pengguna yang tidak ditemukan.");
+    }
+
+    if (parsed.data.action === "blokir" && targets.some((target) => target.status_blokir !== "normal")) {
+      return problemResponse(409, "MIXED_BLOCK_STATUS", "Status Tidak Seragam", "Semua pengguna yang dipilih harus berstatus normal untuk diblokir.");
+    }
+    if (parsed.data.action === "buka_blokir" && targets.some((target) => target.status_blokir === "normal")) {
+      return problemResponse(409, "MIXED_BLOCK_STATUS", "Status Tidak Seragam", "Semua pengguna yang dipilih harus sedang diblokir untuk dibuka blokirnya.");
+    }
+
+    if (parsed.data.action === "reset_password") {
+      const passwordHash = await bcrypt.hash("Warga@1992", 10);
+      await prisma.$transaction(async (tx) => {
+        await tx.pengguna.updateMany({
+          where: { id: { in: ids }, deleted_at: null, is_admin_master: false },
+          data: { password_hash: passwordHash, wajib_ganti_password: true },
+        });
+        await catatAuditCommit(tx, {
+          pengguna_id: auth.pengguna.id,
+          konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+          aksi: "reset_password_massal",
+          pesan_commit: `Mereset kata sandi massal ${ids.length} pengguna ke kata sandi default`,
+          tabel: "pengguna",
+          entitas_id: ids.join(","),
+        });
+      });
+      return NextResponse.json({ ok: true, diproses: ids.length });
+    }
+
+    if (parsed.data.action === "hapus") {
+      const [activeTransactions, activeReservations, unpaidFines] = await Promise.all([
+        prisma.pinjaman.count({ where: { pengguna_id: { in: ids }, status: { in: ["aktif", "terlambat"] } } }),
+        prisma.reservasi.count({ where: { pengguna_id: { in: ids }, status: { in: ["menunggu", "siap_diambil"] } } }),
+        prisma.denda.count({ where: { pengguna_id: { in: ids }, status: "belum_lunas" } }),
+      ]);
+      if (activeTransactions || activeReservations || unpaidFines) {
+        return problemResponse(409, "USER_HAS_ACTIVE_DATA", "Pengguna Masih Memiliki Data Aktif", "Pengguna terpilih memiliki pinjaman, pengajuan, atau denda aktif sehingga tidak dapat dihapus.");
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.pengguna.updateMany({
+          where: { id: { in: ids }, deleted_at: null, is_admin_master: false },
+          data: { deleted_at: new Date() },
+        });
+        await catatAuditCommit(tx, {
+          pengguna_id: auth.pengguna.id,
+          konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+          aksi: "hapus_pengguna_massal",
+          pesan_commit: `Menghapus ${ids.length} pengguna`,
+          tabel: "pengguna",
+          entitas_id: ids.join(","),
+        });
+      });
+      return NextResponse.json({ ok: true, diproses: ids.length });
+    }
+
+    const nextStatus = parsed.data.action === "blokir" ? "blokir_sementara" : "normal";
+    const promotions: Array<{ id: string; pengguna_id: string; eksemplar_id: string | null }> = [];
+    await prisma.$transaction(async (tx) => {
+      await tx.pengguna.updateMany({
+        where: { id: { in: ids }, deleted_at: null, is_admin_master: false },
+        data: { status_blokir: nextStatus, ...(nextStatus === "normal" ? { blokir_hingga: null } : {}) },
+      });
+      if (nextStatus !== "normal") {
+        const reservations = await tx.reservasi.findMany({
+          where: { pengguna_id: { in: ids }, status: { in: ["menunggu", "siap_diambil"] } },
+        });
+        for (const bukuId of [...new Set(reservations.map((reservation) => reservation.buku_id))]) {
+          await kunciBukuSirkulasi(tx, bukuId);
+        }
+        await tx.reservasi.updateMany({
+          where: { pengguna_id: { in: ids }, status: { in: ["menunggu", "siap_diambil"] } },
+          data: { status: "batal", alasan_batal: "Akun diblokir oleh Admin." },
+        });
+        for (const reservation of reservations) {
+          if (reservation.status === "siap_diambil" && reservation.eksemplar_id) {
+            const promoted = await promosikanAntreanFIFO(tx, reservation.buku_id, reservation.eksemplar_id);
+            if (promoted) promotions.push(promoted);
+          }
+        }
+      }
+      await catatAuditCommit(tx, {
+        pengguna_id: auth.pengguna.id,
+        konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+        aksi: parsed.data.action === "blokir" ? "blokir_pengguna_massal" : "buka_blokir_massal",
+        pesan_commit: `${parsed.data.action === "blokir" ? "Memblokir" : "Membuka blokir"} ${ids.length} pengguna`,
+        tabel: "pengguna",
+        entitas_id: ids.join(","),
+      });
+    });
+    for (const promoted of promotions) {
+      if (promoted.eksemplar_id) {
+        emitPromosiAntrean(promoted.pengguna_id, promoted.id, promoted.eksemplar_id);
+      }
+    }
+    return NextResponse.json({ ok: true, diproses: ids.length });
+  } catch (err) {
+    console.error("Bulk pengguna PATCH error:", err);
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memproses aksi massal pengguna.");
   }
 }

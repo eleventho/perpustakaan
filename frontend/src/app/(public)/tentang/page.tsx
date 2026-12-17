@@ -48,7 +48,7 @@ export default function AboutLibraryPage() {
               </div>
               <h2 className="text-lg font-bold text-foreground">Terdigitalisasi</h2>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Sirkulasi daring melalui antrean FIFO, pengajuan peminjaman 24 jam,
+                Sirkulasi daring melalui antrean FIFO, pengajuan peminjaman dengan tenggat yang tercantum,
                 notifikasi keterlambatan, dan pencatatan riwayat literasi secara
                 transparan.
               </p>

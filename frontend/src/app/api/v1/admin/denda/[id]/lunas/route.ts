@@ -5,6 +5,7 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { metric } from "@vercel/functions";
 
 const lunasSchema = z.object({
   status: z.enum(["lunas", "dibebaskan"]).default("lunas"),
@@ -14,9 +15,13 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const mulai = performance.now();
+  let hasil: "berhasil" | "ditolak" | "tidak_berwenang" | "gagal" = "gagal";
+
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
+      hasil = "tidak_berwenang";
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
@@ -25,9 +30,22 @@ export async function POST(
     const parsed = lunasSchema.safeParse(body);
     const targetStatus = parsed.success ? parsed.data.status : "lunas";
 
-    const denda = await prisma.denda.findUnique({ where: { id } });
+    const denda = await prisma.denda.findUnique({
+      where: { id },
+      include: { pinjaman: { select: { status: true } } },
+    });
     if (!denda || denda.status !== "belum_lunas") {
+      hasil = "ditolak";
       return problemResponse(404, "NOT_FOUND", "Denda Tidak Ditemukan", "Denda tidak ditemukan atau sudah diselesaikan.");
+    }
+    if (denda.pinjaman.status !== "selesai") {
+      hasil = "ditolak";
+      return problemResponse(
+        409,
+        "PINJAMAN_BELUM_DIKEMBALIKAN",
+        "Pinjaman Belum Diselesaikan",
+        "Denda hanya dapat diselesaikan setelah buku dikembalikan atau kondisi rusak/hilang dikonfirmasi petugas."
+      );
     }
 
     const notifikasi = await prisma.$transaction(async (tx) => {
@@ -70,10 +88,15 @@ export async function POST(
       target_peran: "warga",
       entity_id: notifikasi.id,
     });
+    metric("sirkulasi.denda.diselesaikan", 1, { status: targetStatus });
+    hasil = "berhasil";
 
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("Denda lunas error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memperbarui status denda.");
+  } finally {
+    metric("sirkulasi.denda.pelunasan.runs", 1, { outcome: hasil });
+    metric("sirkulasi.denda.pelunasan.duration_ms", performance.now() - mulai, { outcome: hasil });
   }
 }

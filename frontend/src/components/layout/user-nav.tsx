@@ -12,6 +12,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth, type AuthUser } from "@/lib/auth-context";
+import { usePreferensiAscii } from "@/lib/ambient-ascii-setting";
+import { Switch } from "@/components/ui/switch";
 import {
   User,
   BookOpen,
@@ -29,6 +31,7 @@ interface UserNavProps {
 
 export function UserNav({ user }: UserNavProps) {
   const { logout } = useAuth();
+  const { enabled: asciiEnabled, setEnabled: setAsciiEnabled } = usePreferensiAscii();
 
   return (
     <DropdownMenu>
@@ -117,6 +120,20 @@ export function UserNav({ user }: UserNavProps) {
             <span>Kelola Profil Akun</span>
           </Link>
         </DropdownMenuItem>
+
+        <DropdownMenuSeparator />
+
+        <div className="flex min-h-11 items-center justify-between gap-3 px-2 py-1.5">
+          <label htmlFor="ascii-animation-desktop" className="text-sm font-medium text-heading cursor-pointer">
+            Animasi ASCII
+          </label>
+          <Switch
+            id="ascii-animation-desktop"
+            checked={asciiEnabled}
+            onCheckedChange={setAsciiEnabled}
+            aria-label="Animasi ASCII beranda"
+          />
+        </div>
 
         <DropdownMenuSeparator />
 

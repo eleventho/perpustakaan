@@ -33,6 +33,8 @@ export interface AuthUser {
   nama_lengkap: string;
   nama: string;
   email: string | null;
+  nomor_telepon: string | null;
+  email_terverifikasi_pada: string | null;
   kelas_atau_jabatan: string;
   kelas_atau_unit: string;
   peran_list: ("warga" | "admin" | "admin_master")[];
@@ -82,6 +84,10 @@ function mapApiUser(raw: Record<string, unknown>): AuthUser {
     nama_lengkap: String(raw.nama_lengkap || ""),
     nama: String(raw.nama_lengkap || ""),
     email: raw.email ? String(raw.email) : null,
+    nomor_telepon: raw.nomor_telepon ? String(raw.nomor_telepon) : null,
+    email_terverifikasi_pada: raw.email_terverifikasi_pada
+      ? String(raw.email_terverifikasi_pada)
+      : null,
     kelas_atau_jabatan: String(raw.kelas_atau_jabatan || ""),
     kelas_atau_unit: String(raw.kelas_atau_jabatan || ""),
     peran_list: peranList,

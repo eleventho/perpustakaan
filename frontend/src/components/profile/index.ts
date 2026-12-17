@@ -9,4 +9,5 @@ export { TabAntreanBuku } from "./tab-antrean-buku";
 export { TabBukuFavorit } from "./tab-buku-favorit";
 export { TabUlasanAnda } from "./tab-ulasan-anda";
 export { TabPengaturanAkun } from "./tab-pengaturan-akun";
+export { TabPelanggaran } from "./tab-pelanggaran";
 export { TabDaftarBlokir } from "./tab-daftar-blokir";

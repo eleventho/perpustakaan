@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  AlertTriangle,
+  Bell,
   BookMarked,
   BookOpen,
   ChevronRight,
@@ -31,8 +33,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth-context";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
+import { usePreferensiAscii } from "@/lib/ambient-ascii-setting";
 import type { BookItem } from "@/types/library";
 import type { UserLoanItem, UserQueueItem } from "@/types/profile";
 
@@ -48,6 +52,7 @@ import {
   TabUlasanAnda,
   TabPengaturanAkun,
   TabDaftarBlokir,
+  TabPelanggaran,
 } from "@/components/profile";
 import type { ProfileTab } from "@/components/profile";
 
@@ -59,7 +64,9 @@ const VALID_TABS: ProfileTab[] = [
   "ulasan",
   "favorit",
   "data-pribadi",
-  "pengaturan",
+  "notifikasi",
+  "keamanan",
+  "pelanggaran",
   "blokir",
 ];
 
@@ -71,12 +78,15 @@ const TAB_LABELS: Record<ProfileTab, string> = {
   ulasan: "Ulasan Anda",
   favorit: "Favorit",
   "data-pribadi": "Data Pribadi",
-  pengaturan: "Pengaturan Akun",
+  notifikasi: "Notifikasi",
+  keamanan: "Keamanan & Masuk",
+  pelanggaran: "Pelanggaran",
   blokir: "Daftar Blokir",
 };
 
 export default function ProfilPage() {
   const { user, isLoading: authLoading, logout, refreshSession } = useAuth();
+  const { enabled: asciiEnabled, setEnabled: setAsciiEnabled } = usePreferensiAscii();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -85,16 +95,29 @@ export default function ProfilPage() {
   const [favorites, setFavorites] = React.useState<BookItem[]>([]);
   const [isLoadingLoans, setIsLoadingLoans] = React.useState(true);
   const [isLoadingFavorites, setIsLoadingFavorites] = React.useState(false);
+  const [accountRefreshKey, setAccountRefreshKey] = React.useState(0);
   const loansLoadedRef = React.useRef(false);
   const favoritesLoadedRef = React.useRef(false);
+  const [isMobileHeaderScrolled, setIsMobileHeaderScrolled] = React.useState(false);
 
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = React.useState(false);
 
+  React.useEffect(() => {
+    const updateHeaderState = () => setIsMobileHeaderScrolled(window.scrollY > 8);
+    const frame = window.requestAnimationFrame(updateHeaderState);
+    window.addEventListener("scroll", updateHeaderState, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", updateHeaderState);
+    };
+  }, []);
+
   const rawTab = searchParams.get("tab");
   const isMobileHub = !rawTab;
+  const normalizedTab = rawTab === "pengaturan" ? "data-pribadi" : rawTab;
   const activeTab: ProfileTab =
-    rawTab && VALID_TABS.includes(rawTab as ProfileTab)
-      ? (rawTab as ProfileTab)
+    normalizedTab && VALID_TABS.includes(normalizedTab as ProfileTab)
+      ? (normalizedTab as ProfileTab)
       : "dashboard";
   const rawLoanSubtab = searchParams.get("subtab");
   const initialLoanSubtab =
@@ -107,6 +130,13 @@ export default function ProfilPage() {
       router.replace("/masuk?next=/profil");
     }
   }, [authLoading, user, router]);
+
+  React.useEffect(() => {
+    if (rawTab !== "pengaturan") return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", "data-pribadi");
+    router.replace(`/profil?${params.toString()}`, { scroll: false });
+  }, [rawTab, router, searchParams]);
 
   const fetchPinjamanData = React.useCallback(async () => {
     if (!user) return;
@@ -261,6 +291,9 @@ export default function ProfilPage() {
     onSync: () => {
       if (loansLoadedRef.current) fetchPinjamanData();
       if (favoritesLoadedRef.current) fetchFavoritesData();
+      if (activeTab === "pelanggaran") {
+        setAccountRefreshKey((current) => current + 1);
+      }
       refreshSession();
     },
   });
@@ -301,12 +334,55 @@ export default function ProfilPage() {
         )
       )}
       {activeTab === "data-pribadi" && (
-        <TabDataPribadi
-          initialNama={user.nama_lengkap}
-          initialIdentitas={user.nomor_induk}
-          initialKelas={user.kelas_atau_jabatan}
-          initialFotoUrl={user.foto_url || null}
-        />
+        <div className="space-y-6">
+          <TabDataPribadi
+            initialNama={user.nama_lengkap}
+            initialIdentitas={user.nomor_induk}
+            initialKelas={user.kelas_atau_jabatan}
+            initialFotoUrl={user.foto_url || null}
+          />
+          <nav aria-label="Pengaturan akun" className="space-y-1 lg:hidden">
+            <Link
+              href="/profil?tab=notifikasi"
+              className="flex min-h-12 cursor-pointer items-center justify-between rounded-lg px-3 py-3 text-base font-medium text-heading transition-colors hover:bg-muted/50 active:bg-muted"
+            >
+              <span className="flex items-center gap-3">
+                <Bell className="h-5 w-5 text-foreground/80" aria-hidden="true" />
+                Notifikasi
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/profil?tab=keamanan"
+              className="flex min-h-12 cursor-pointer items-center justify-between rounded-lg px-3 py-3 text-base font-medium text-heading transition-colors hover:bg-muted/50 active:bg-muted"
+            >
+              <span className="flex items-center gap-3">
+                <ShieldCheck className="h-5 w-5 text-foreground/80" aria-hidden="true" />
+                Keamanan &amp; Masuk
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/profil?tab=pelanggaran"
+              className="flex min-h-12 cursor-pointer items-center justify-between rounded-lg px-3 py-3 text-base font-medium text-heading transition-colors hover:bg-muted/50 active:bg-muted"
+            >
+              <span className="flex items-center gap-3">
+                <AlertTriangle className="h-5 w-5 text-foreground/80" aria-hidden="true" />
+                Pelanggaran
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          </nav>
+        </div>
+      )}
+      {activeTab === "notifikasi" && (
+        <TabPengaturanAkun bagian="notifikasi" />
+      )}
+      {activeTab === "keamanan" && (
+        <TabPengaturanAkun bagian="keamanan" />
+      )}
+      {activeTab === "pelanggaran" && (
+        <TabPelanggaran refreshKey={accountRefreshKey} />
       )}
       {activeTab === "riwayat" && <TabRiwayatMembaca />}
       {activeTab === "ulasan" && <TabUlasanAnda />}
@@ -353,7 +429,6 @@ export default function ProfilPage() {
           />
         )
       )}
-      {activeTab === "pengaturan" && <TabPengaturanAkun />}
       {activeTab === "blokir" && <TabDaftarBlokir isBlocked={user.is_blocked} />}
     </>
   );
@@ -372,7 +447,13 @@ export default function ProfilPage() {
         {isMobileHub ? (
           <>
             {/* Header Halaman */}
-            <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-4 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)]">
+            <header
+              className={
+                isMobileHeaderScrolled
+                  ? "sticky top-0 z-30 flex h-14 items-center border-b border-border/60 bg-card/85 px-4 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.12)] backdrop-blur-md transition-[background-color,border-color,box-shadow]"
+                  : "sticky top-0 z-30 flex h-14 items-center bg-transparent px-4 pt-[env(safe-area-inset-top,0px)] transition-[background-color,border-color,box-shadow]"
+              }
+            >
               <h1 className="text-lg font-bold tracking-tight text-heading">Akun</h1>
             </header>
 
@@ -387,8 +468,8 @@ export default function ProfilPage() {
                   <UserAvatar
                     src={user.foto_url || "/images/defaults/avatar.webp"}
                     nama={user.nama_lengkap}
-                    size={64}
-                    className="h-16 w-16 border border-border/40 shadow-sm"
+                    size={80}
+                    className="h-20 w-20 border border-border/40 shadow-sm"
                   />
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="truncate text-base font-bold text-heading">
@@ -511,6 +592,18 @@ export default function ProfilPage() {
                   </Link>
                 </div>
 
+                <div className="my-1 flex min-h-[52px] items-center justify-between gap-3 rounded-lg px-3 py-2.5">
+                  <label htmlFor="ascii-animation-mobile" className="text-sm font-medium text-heading cursor-pointer">
+                    Animasi ASCII
+                  </label>
+                  <Switch
+                    id="ascii-animation-mobile"
+                    checked={asciiEnabled}
+                    onCheckedChange={setAsciiEnabled}
+                    aria-label="Animasi ASCII beranda"
+                  />
+                </div>
+
                 {/* Divider Tipis -> Keluar (Konfirmasi) */}
                 <div className="my-2 border-t border-border" />
 
@@ -532,17 +625,35 @@ export default function ProfilPage() {
         ) : (
           <>
             {/* Mobile Sub-page Header: Panah Kembali di Pojok Kiri Atas */}
-            <header className="sticky top-0 z-30 flex h-14 items-center bg-card px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06)]">
+            <header
+              className={
+                isMobileHeaderScrolled
+                  ? "sticky top-0 z-30 flex h-14 items-center border-b border-border/60 bg-card/85 px-2 pt-[env(safe-area-inset-top,0px)] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.12)] backdrop-blur-md transition-[background-color,border-color,box-shadow]"
+                  : "sticky top-0 z-30 flex h-14 items-center bg-transparent px-2 pt-[env(safe-area-inset-top,0px)] transition-[background-color,border-color,box-shadow]"
+              }
+            >
               <div className="flex min-w-0 items-center gap-1">
                 <Link
-                  href="/profil"
-                  aria-label="Kembali ke Akun"
+                  href={
+                    activeTab === "notifikasi" ||
+                    activeTab === "keamanan" ||
+                    activeTab === "pelanggaran"
+                      ? "/profil?tab=data-pribadi"
+                      : "/profil"
+                  }
+                  aria-label={
+                    activeTab === "notifikasi" ||
+                    activeTab === "keamanan" ||
+                    activeTab === "pelanggaran"
+                      ? "Kembali ke Data Pribadi"
+                      : "Kembali ke Akun"
+                  }
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted active:scale-95"
                 >
                   <ArrowLeft className="h-5 w-5" />
                 </Link>
                 <h1 className="truncate text-base font-bold text-heading">
-                  {activeTab === "data-pribadi" || activeTab === "pengaturan"
+                  {activeTab === "data-pribadi"
                     ? "Akun"
                     : TAB_LABELS[activeTab]}
                 </h1>
@@ -558,32 +669,6 @@ export default function ProfilPage() {
                     : "flex-1 px-4 py-4 pb-24 space-y-4"
               }
             >
-              {(activeTab === "data-pribadi" || activeTab === "pengaturan") && (
-                <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/40 p-1">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectTab("data-pribadi")}
-                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
-                      activeTab === "data-pribadi"
-                        ? "bg-card text-primary shadow-xs"
-                        : "text-muted-foreground hover:text-heading"
-                    }`}
-                  >
-                    Data Pribadi
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectTab("pengaturan")}
-                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
-                      activeTab === "pengaturan"
-                        ? "bg-card text-primary shadow-xs"
-                        : "text-muted-foreground hover:text-heading"
-                    }`}
-                  >
-                    Keamanan &amp; Sandi
-                  </button>
-                </div>
-              )}
               {renderTabContent()}
             </main>
 
@@ -630,7 +715,6 @@ export default function ProfilPage() {
           <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 items-start">
             <ProfileSidebar
               activeTab={activeTab}
-              onSelectTab={handleSelectTab}
               onLogout={logout}
             />
 

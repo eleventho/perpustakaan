@@ -1,372 +1,446 @@
 "use client";
 
 import * as React from "react";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { Shield, Bell, Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { useToast } from "@/components/ui/toast";
+import { useAuth } from "@/lib/auth-context";
+import {
+  PREFERENSI_NOTIFIKASI_DEFAULT,
+  type PreferensiNotifikasi,
+} from "@/types/profile";
 
-export function TabPengaturanAkun() {
-  const [subTab, setSubTab] = React.useState<"keamanan" | "notifikasi">("keamanan");
+const DAFTAR_NOTIFIKASI: {
+  kunci: keyof PreferensiNotifikasi;
+  judul: string;
+  keterangan: string;
+}[] = [
+  {
+    kunci: "email_pengajuan_antrean",
+    judul: "Pengajuan dan antrean",
+    keterangan: "Status pengajuan, giliran antrean, dan batas pengambilan.",
+  },
+  {
+    kunci: "email_peminjaman_pengembalian",
+    judul: "Peminjaman dan pengembalian",
+    keterangan: "Konfirmasi peminjaman, pengingat jatuh tempo, dan pengembalian.",
+  },
+  {
+    kunci: "email_denda_pelanggaran",
+    judul: "Denda dan pelanggaran",
+    keterangan: "Informasi denda, pengajuan tidak diambil, dan pemblokiran.",
+  },
+  {
+    kunci: "email_pengumuman",
+    judul: "Pengumuman perpustakaan",
+    keterangan: "Jadwal operasional dan informasi layanan perpustakaan.",
+  },
+  {
+    kunci: "email_koleksi_baru",
+    judul: "Koleksi terbaru",
+    keterangan: "Informasi buku baru yang masuk ke katalog.",
+  },
+  {
+    kunci: "email_aktivitas_literasi",
+    judul: "Aktivitas literasi",
+    keterangan: "Pembaruan ulasan dan pencapaian literasi.",
+  },
+];
 
-  // State form ubah password
-  const [oldPassword, setOldPassword] = React.useState("");
-  const [newPassword, setNewPassword] = React.useState("");
-  const [confirmPassword, setConfirmPassword] = React.useState("");
-  const [isSubmittingPassword, setIsSubmittingPassword] = React.useState(false);
-  const [showOld, setShowOld] = React.useState(false);
-  const [showNew, setShowNew] = React.useState(false);
-  const [showConfirm, setShowConfirm] = React.useState(false);
+function isPreferensiNotifikasi(value: unknown): value is PreferensiNotifikasi {
+  if (!value || typeof value !== "object") return false;
+  const data = value as Record<string, unknown>;
+  return DAFTAR_NOTIFIKASI.every(({ kunci }) => typeof data[kunci] === "boolean");
+}
 
-  // State notifikasi (5 checkbox)
-  const [notifications, setNotifications] = React.useState({
-    pengembalian: true,
-    peminjaman: true,
-    booking: true,
-    pengumuman: false,
-    koleksi: false,
-  });
+export function TabPengaturanAkun({
+  bagian,
+}: {
+  bagian: "notifikasi" | "keamanan";
+}) {
+  const { user, refreshSession } = useAuth();
+  const { toast } = useToast();
+  const [preferensi, setPreferensi] = React.useState<PreferensiNotifikasi>(
+    PREFERENSI_NOTIFIKASI_DEFAULT
+  );
+  const [isLoadingNotifikasi, setIsLoadingNotifikasi] = React.useState(true);
+  const [isSavingNotifikasi, setIsSavingNotifikasi] = React.useState(false);
+  const [errorNotifikasi, setErrorNotifikasi] = React.useState<string | null>(null);
 
-  // Toast feedback with proper cleanup
-  const [toastMsg, setToastMsg] = React.useState<string | null>(null);
-  const toastTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const [passwordLama, setPasswordLama] = React.useState("");
+  const [passwordBaru, setPasswordBaru] = React.useState("");
+  const [konfirmasiPassword, setKonfirmasiPassword] = React.useState("");
+  const konfirmasiPasswordRef = React.useRef<HTMLInputElement | null>(null);
+  const [isSavingPassword, setIsSavingPassword] = React.useState(false);
+  const [tampilkanPasswordLama, setTampilkanPasswordLama] = React.useState(false);
+  const [tampilkanPasswordBaru, setTampilkanPasswordBaru] = React.useState(false);
+  const [tampilkanKonfirmasi, setTampilkanKonfirmasi] = React.useState(false);
 
-  const showToast = React.useCallback((msg: string) => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-    }
-    setToastMsg(msg);
-    toastTimerRef.current = setTimeout(() => {
-      setToastMsg(null);
-      toastTimerRef.current = null;
-    }, 3500);
+  const muatPreferensi = React.useCallback(() => {
+    void fetch("/api/v1/profil/notifikasi", { cache: "no-store" })
+      .then(async (response) => {
+        const json = await response.json().catch(() => null);
+        if (!response.ok || !isPreferensiNotifikasi(json?.data)) {
+          throw new Error(
+            typeof json?.detail === "string"
+              ? json.detail
+              : "Gagal memuat preferensi notifikasi."
+          );
+        }
+        setPreferensi(json.data);
+        setErrorNotifikasi(null);
+      })
+      .catch((error: unknown) => {
+        console.error("Pemuatan preferensi notifikasi gagal:", error);
+        setErrorNotifikasi(
+          error instanceof Error ? error.message : "Gagal memuat preferensi notifikasi."
+        );
+      })
+      .finally(() => setIsLoadingNotifikasi(false));
   }, []);
 
   React.useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) {
-        clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
+    if (bagian === "notifikasi") void muatPreferensi();
+  }, [bagian, muatPreferensi]);
 
-  // Handler ubah password
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmittingPassword) return;
-    if (newPassword !== confirmPassword) {
-      showToast("Kata sandi baru dan konfirmasi tidak cocok.");
+  const simpanPreferensi = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isSavingNotifikasi) return;
+    setIsSavingNotifikasi(true);
+    try {
+      const response = await fetch("/api/v1/profil/notifikasi", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(preferensi),
+      });
+      const json = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast({
+          message:
+            typeof json?.detail === "string"
+              ? json.detail
+              : "Gagal menyimpan preferensi notifikasi.",
+          variant: "error",
+        });
+        return;
+      }
+      toast({ message: "Preferensi notifikasi berhasil disimpan.", variant: "success" });
+    } catch (error) {
+      console.error("Penyimpanan preferensi notifikasi gagal:", error);
+      toast({
+        message: "Gagal terhubung ke server saat menyimpan preferensi.",
+        variant: "error",
+      });
+    } finally {
+      setIsSavingNotifikasi(false);
+    }
+  };
+
+  const ubahPassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isSavingPassword) return;
+    if (passwordBaru !== konfirmasiPassword) {
+      toast({ message: "Kata sandi baru dan konfirmasi tidak cocok.", variant: "error" });
+      konfirmasiPasswordRef.current?.focus();
       return;
     }
 
-    setIsSubmittingPassword(true);
+    setIsSavingPassword(true);
     try {
-      const res = await fetch("/api/v1/auth/ganti-password", {
+      const response = await fetch("/api/v1/auth/ganti-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          password_lama: oldPassword,
-          password_baru: newPassword,
+          password_lama: passwordLama,
+          password_baru: passwordBaru,
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.detail || "Gagal memperbarui kata sandi.");
+      const json = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast({
+          message:
+            typeof json?.detail === "string"
+              ? json.detail
+              : "Gagal memperbarui kata sandi.",
+          variant: "error",
+        });
         return;
       }
 
-      setOldPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      showToast("Kata sandi berhasil diperbarui.");
+      setPasswordLama("");
+      setPasswordBaru("");
+      setKonfirmasiPassword("");
+      await refreshSession();
+      toast({ message: "Kata sandi berhasil diperbarui.", variant: "success" });
     } catch (error) {
       console.error("Perubahan kata sandi gagal:", error);
-      showToast("Gagal terhubung ke server saat memperbarui kata sandi.");
+      toast({
+        message: "Gagal terhubung ke server saat memperbarui kata sandi.",
+        variant: "error",
+      });
     } finally {
-      setIsSubmittingPassword(false);
+      setIsSavingPassword(false);
     }
   };
 
-  // Handler simpan notifikasi
-  const handleSaveNotifications = (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      localStorage.setItem("bilik_notification_prefs", JSON.stringify(notifications));
-    } catch {
-      // Ignored
-    }
-    showToast("Preferensi notifikasi berhasil disimpan.");
-  };
-
-  const toggleNotif = (key: keyof typeof notifications) => {
-    setNotifications((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
+  const statusEmail = user?.email_terverifikasi_pada
+    ? `Email terverifikasi pada ${new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "medium",
+        timeZone: "Asia/Jakarta",
+      }).format(new Date(user.email_terverifikasi_pada))}.`
+    : user?.email
+      ? "Email belum diverifikasi. Verifikasi melalui kode OTP belum tersedia."
+      : "Tambahkan alamat email di bagian Data Pribadi untuk menyiapkan verifikasi.";
 
   return (
     <div className="space-y-6">
-      {/* Toast (Accessible Live Region) */}
-      {toastMsg && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl bg-heading px-4 py-3 text-card shadow-lg border border-border/20 text-xs sm:text-sm animate-in fade-in duration-200"
-        >
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{toastMsg}</span>
-        </div>
-      )}
-
-      {/* Header (Clean tanpa filler subtitle) */}
-      <div>
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-heading">
-          Pengaturan Akun
+      {bagian === "notifikasi" ? (
+        <section aria-labelledby="notifikasi-heading" className="space-y-3">
+        <h2 id="notifikasi-heading" className="hidden text-xl font-bold tracking-tight text-heading lg:block">
+          Notifikasi
         </h2>
-      </div>
+        <form
+          onSubmit={simpanPreferensi}
+          aria-labelledby="notifikasi-email-heading"
+          className="space-y-5 border-0 bg-transparent p-0 shadow-none lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-8 lg:shadow-xs"
+        >
+          <div>
+            <h3 id="notifikasi-email-heading" className="text-base font-semibold text-heading">
+              Notifikasi Email
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Pilih informasi perpustakaan yang ingin diterima melalui email.
+            </p>
+          </div>
 
-      {/* Card Utama */}
-      <div className="bg-card rounded-xl border border-border shadow-xs overflow-hidden">
-        {/* Sub-tab Headers */}
-        <div className="flex border-b border-border px-6 pt-2">
-          <button
-            type="button"
-            onClick={() => setSubTab("keamanan")}
-            className={cn(
-              "px-4 py-3 text-xs sm:text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2",
-              subTab === "keamanan"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-heading"
-            )}
-          >
-            <Shield className="h-4 w-4" />
-            <span>Keamanan</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("notifikasi")}
-            className={cn(
-              "px-4 py-3 text-xs sm:text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2",
-              subTab === "notifikasi"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-heading"
-            )}
-          >
-            <Bell className="h-4 w-4" />
-            <span>Notifikasi</span>
-          </button>
-        </div>
+          {isLoadingNotifikasi ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              Memuat preferensi notifikasi...
+            </p>
+          ) : errorNotifikasi ? (
+            <div className="space-y-3" role="alert">
+              <p className="text-sm text-destructive">{errorNotifikasi}</p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsLoadingNotifikasi(true);
+                  setErrorNotifikasi(null);
+                  void muatPreferensi();
+                }}
+                className="min-h-11"
+              >
+                Coba Lagi
+              </Button>
+            </div>
+          ) : (
+            <>
+              <fieldset className="space-y-1">
+                <legend className="sr-only">Jenis notifikasi email</legend>
+                {DAFTAR_NOTIFIKASI.map(({ kunci, judul, keterangan }) => (
+                  <label
+                    key={kunci}
+                    htmlFor={kunci}
+                    className="flex min-h-14 cursor-pointer items-start gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-muted/50 active:bg-muted"
+                  >
+                    <input
+                      id={kunci}
+                      name={kunci}
+                      type="checkbox"
+                      checked={preferensi[kunci]}
+                      onChange={() =>
+                        setPreferensi((sebelumnya) => ({
+                          ...sebelumnya,
+                          [kunci]: !sebelumnya[kunci],
+                        }))
+                      }
+                      className="mt-1 h-5 w-5 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-heading">{judul}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {keterangan}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              <p className="text-xs text-muted-foreground">
+                Layanan email belum aktif. Pilihan ini tersimpan untuk digunakan saat layanan
+                tersedia. Notifikasi dalam aplikasi tetap berjalan.
+              </p>
+              <div className="flex justify-end border-0 pt-4 lg:border-t lg:border-border">
+                <Button
+                  type="submit"
+                  disabled={isSavingNotifikasi}
+                  loading={isSavingNotifikasi}
+                  loadingText="Menyimpan..."
+                  className="min-h-11 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+                >
+                  Simpan Preferensi
+                </Button>
+              </div>
+            </>
+          )}
+        </form>
+      </section>
+      ) : (
+        <section aria-labelledby="sandi-keamanan-heading" className="space-y-3">
+        <h2
+          id="sandi-keamanan-heading"
+          className="hidden text-xl font-bold tracking-tight text-heading lg:block"
+        >
+          Sandi &amp; Keamanan
+        </h2>
+        <div className="space-y-6 border-0 bg-transparent p-0 shadow-none lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-8 lg:shadow-xs">
+          <div className="flex items-start gap-3 rounded-lg bg-muted/50 p-4">
+            <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-heading">Verifikasi Email</h3>
+              <p className="mt-1 break-words text-sm text-muted-foreground">{statusEmail}</p>
+            </div>
+          </div>
 
-        {/* Tab Keamanan: Ubah Kata Sandi */}
-        {subTab === "keamanan" && (
-          <form onSubmit={handleChangePassword} className="p-6 sm:p-8 space-y-6 max-w-lg">
+          <form
+            onSubmit={ubahPassword}
+            aria-labelledby="ubah-sandi-heading"
+            className="max-w-xl space-y-5"
+          >
             <div>
-              <h3 className="text-sm font-bold text-heading">Ubah Kata Sandi</h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Minimal 8 karakter dan berbeda dari kata sandi sebelumnya.
+              <h3 id="ubah-sandi-heading" className="text-base font-semibold text-heading">
+                Ubah Kata Sandi
+              </h3>
+              <p id="aturan-kata-sandi" className="mt-1 text-sm text-muted-foreground">
+                Gunakan minimal 8 karakter, termasuk huruf besar, huruf kecil, angka, dan
+                karakter khusus.
               </p>
             </div>
 
-            {/* Kata Sandi Lama */}
             <div className="space-y-1.5">
-              <label htmlFor="pwd-old" className="text-xs font-semibold text-heading">
-                Kata Sandi Lama
+              <label htmlFor="password-lama" className="text-sm font-medium text-heading">
+                Kata Sandi Saat Ini <span className="text-muted-foreground">(wajib)</span>
               </label>
-              <div className="relative">
+              <div className="flex gap-2">
                 <input
-                  id="pwd-old"
-                  type={showOld ? "text" : "password"}
+                  id="password-lama"
+                  name="password_lama"
+                  type={tampilkanPasswordLama ? "text" : "password"}
+                  autoComplete="current-password"
                   required
-                  value={oldPassword}
-                  onChange={(e) => setOldPassword(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-card px-3.5 py-2.5 pr-10 text-xs sm:text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  value={passwordLama}
+                  onChange={(event) => setPasswordLama(event.target.value)}
+                  className="min-h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowOld(!showOld)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-heading"
-                  aria-label={showOld ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                  onClick={() => setTampilkanPasswordLama((shown) => !shown)}
+                  aria-pressed={tampilkanPasswordLama}
+                  aria-label={
+                    tampilkanPasswordLama
+                      ? "Sembunyikan kata sandi saat ini"
+                      : "Tampilkan kata sandi saat ini"
+                  }
+                  className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {showOld ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {tampilkanPasswordLama ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>
 
-            {/* Kata Sandi Baru */}
             <div className="space-y-1.5">
-              <label htmlFor="pwd-new" className="text-xs font-semibold text-heading">
-                Kata Sandi Baru
+              <label htmlFor="password-baru" className="text-sm font-medium text-heading">
+                Kata Sandi Baru <span className="text-muted-foreground">(wajib)</span>
               </label>
-              <div className="relative">
+              <div className="flex gap-2">
                 <input
-                  id="pwd-new"
-                  type={showNew ? "text" : "password"}
-                  required
-                  minLength={8}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-card px-3.5 py-2.5 pr-10 text-xs sm:text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNew(!showNew)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-heading"
-                  aria-label={showNew ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                >
-                  {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            {/* Konfirmasi Kata Sandi Baru */}
-            <div className="space-y-1.5">
-              <label htmlFor="pwd-confirm" className="text-xs font-semibold text-heading">
-                Konfirmasi Kata Sandi Baru
-              </label>
-              <div className="relative">
-                <input
-                  id="pwd-confirm"
-                  type={showConfirm ? "text" : "password"}
+                  id="password-baru"
+                  name="password_baru"
+                  type={tampilkanPasswordBaru ? "text" : "password"}
+                  autoComplete="new-password"
+                  aria-describedby="aturan-kata-sandi"
                   required
                   minLength={8}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-card px-3.5 py-2.5 pr-10 text-xs sm:text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  value={passwordBaru}
+                  onChange={(event) => setPasswordBaru(event.target.value)}
+                  className="min-h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowConfirm(!showConfirm)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-heading"
-                  aria-label={showConfirm ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                  onClick={() => setTampilkanPasswordBaru((shown) => !shown)}
+                  aria-pressed={tampilkanPasswordBaru}
+                  aria-label={
+                    tampilkanPasswordBaru
+                      ? "Sembunyikan kata sandi baru"
+                      : "Tampilkan kata sandi baru"
+                  }
+                  className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {tampilkanPasswordBaru ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-border flex justify-end">
+            <div className="space-y-1.5">
+              <label htmlFor="konfirmasi-password" className="text-sm font-medium text-heading">
+                Konfirmasi Kata Sandi Baru{" "}
+                <span className="text-muted-foreground">(wajib)</span>
+              </label>
+              <div className="flex gap-2">
+                <input
+                  ref={konfirmasiPasswordRef}
+                  id="konfirmasi-password"
+                  name="konfirmasi_password"
+                  type={tampilkanKonfirmasi ? "text" : "password"}
+                  autoComplete="new-password"
+                  aria-describedby="aturan-kata-sandi"
+                  required
+                  minLength={8}
+                  value={konfirmasiPassword}
+                  onChange={(event) => setKonfirmasiPassword(event.target.value)}
+                  className="min-h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <button
+                  type="button"
+                  onClick={() => setTampilkanKonfirmasi((shown) => !shown)}
+                  aria-pressed={tampilkanKonfirmasi}
+                  aria-label={
+                    tampilkanKonfirmasi
+                      ? "Sembunyikan konfirmasi kata sandi"
+                      : "Tampilkan konfirmasi kata sandi"
+                  }
+                  className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {tampilkanKonfirmasi ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-end border-t border-border pt-4">
               <Button
                 type="submit"
-                loading={isSubmittingPassword}
-                loadingText="Menyimpan..."
-                className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs sm:text-sm font-semibold rounded-lg px-6 min-h-[42px]"
+                loading={isSavingPassword}
+                loadingText="Memperbarui..."
+                className="min-h-11 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
               >
                 Perbarui Kata Sandi
               </Button>
             </div>
           </form>
-        )}
-
-        {/* Tab Notifikasi: 5 Checkbox + Simpan */}
-        {subTab === "notifikasi" && (
-          <form onSubmit={handleSaveNotifications} className="p-6 sm:p-8 space-y-6 max-w-lg">
-            <div>
-              <h3 className="text-sm font-bold text-heading">Notifikasi Email</h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Preferensi pemberitahuan akun melalui email terdaftar.
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              {/* 1. Pengingat Pengembalian */}
-              <label className="flex items-start gap-3 cursor-pointer group">
-                <input
-                  type="checkbox"
-                  checked={notifications.pengembalian}
-                  onChange={() => toggleNotif("pengembalian")}
-                  className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary accent-primary"
-                />
-                <div>
-                  <span className="text-xs sm:text-sm font-semibold text-heading group-hover:text-primary transition-colors">
-                    Pengingat Pengembalian Buku
-                  </span>
-                  <p className="text-xs text-muted-foreground">
-                    Kirimkan pengingat 1 hari sebelum batas pengembalian berakhir.
-                  </p>
-                </div>
-              </label>
-
-              {/* 2. Informasi Peminjaman */}
-              <label className="flex items-start gap-3 cursor-pointer group">
-                <input
-                  type="checkbox"
-                  checked={notifications.peminjaman}
-                  onChange={() => toggleNotif("peminjaman")}
-                  className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary accent-primary"
-                />
-                <div>
-                  <span className="text-xs sm:text-sm font-semibold text-heading group-hover:text-primary transition-colors">
-                    Informasi Peminjaman
-                  </span>
-                  <p className="text-xs text-muted-foreground">
-                    Konfirmasi dan status peminjaman buku fisik secara real-time.
-                  </p>
-                </div>
-              </label>
-
-              {/* 3. Informasi Pengajuan */}
-              <label className="flex items-start gap-3 cursor-pointer group">
-                <input
-                  type="checkbox"
-                  checked={notifications.booking}
-                  onChange={() => toggleNotif("booking")}
-                  className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary accent-primary"
-                />
-                <div>
-                  <span className="text-xs sm:text-sm font-semibold text-heading group-hover:text-primary transition-colors">
-                    Informasi Pengajuan
-                  </span>
-                  <p className="text-xs text-muted-foreground">
-                    Pemberitahuan saat pengajuan siap diambil di Meja Sirkulasi.
-                  </p>
-                </div>
-              </label>
-
-              {/* 4. Pengumuman Perpustakaan */}
-              <label className="flex items-start gap-3 cursor-pointer group">
-                <input
-                  type="checkbox"
-                  checked={notifications.pengumuman}
-                  onChange={() => toggleNotif("pengumuman")}
-                  className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary accent-primary"
-                />
-                <div>
-                  <span className="text-xs sm:text-sm font-semibold text-heading group-hover:text-primary transition-colors">
-                    Pengumuman Perpustakaan
-                  </span>
-                  <p className="text-xs text-muted-foreground">
-                    Jadwal operasional, kebijakan sirkulasi, dan info perpustakaan.
-                  </p>
-                </div>
-              </label>
-
-              {/* 5. Informasi Koleksi Terbaru */}
-              <label className="flex items-start gap-3 cursor-pointer group">
-                <input
-                  type="checkbox"
-                  checked={notifications.koleksi}
-                  onChange={() => toggleNotif("koleksi")}
-                  className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary accent-primary"
-                />
-                <div>
-                  <span className="text-xs sm:text-sm font-semibold text-heading group-hover:text-primary transition-colors">
-                    Informasi Koleksi Terbaru
-                  </span>
-                  <p className="text-xs text-muted-foreground">
-                    Pemberitahuan ketika buku baru ditambahkan ke katalog.
-                  </p>
-                </div>
-              </label>
-            </div>
-
-            <div className="pt-4 border-t border-border flex justify-end">
-              <Button
-                type="submit"
-                className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs sm:text-sm font-semibold rounded-lg px-6 min-h-[42px]"
-              >
-                Simpan Perubahan
-              </Button>
-            </div>
-          </form>
-        )}
-      </div>
+        </div>
+      </section>
+      )}
     </div>
   );
 }

@@ -8,9 +8,12 @@ import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { buatKodeTransaksi } from "@/server/kode-transaksi";
 import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { invalidateCatalogCache } from "@/server/catalog";
+import { durasiHariReservasiSchema } from "@/server/durasi-pinjaman";
+import { metric } from "@vercel/functions";
 
 const antreSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
+  durasi_hari: durasiHariReservasiSchema,
 });
 
 export async function POST(request: NextRequest) {
@@ -23,10 +26,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = antreSchema.safeParse(body);
     if (!parsed.success) {
-      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "buku_id wajib diisi.");
+      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "buku_id wajib diisi dan durasi_hari harus berupa bilangan bulat 1 sampai 14.");
     }
 
-    const { buku_id } = parsed.data;
+    const { buku_id, durasi_hari } = parsed.data;
     const penggunaId = sesi.pengguna.id;
     const buku = await prisma.buku.findUnique({
       where: { id: buku_id },
@@ -105,6 +108,7 @@ export async function POST(request: NextRequest) {
           buku_id,
           jenis: "antre",
           status: "menunggu",
+          durasi_hari,
         },
         include: { buku: true },
       });
@@ -126,6 +130,7 @@ export async function POST(request: NextRequest) {
         pesan_commit: `${pengguna.nomor_induk} masuk antrean buku ${buku.judul}`,
         tabel: "reservasi",
         entitas_id: created.id,
+        data_baru: { kode_antrean: created.kode_antrean, durasi_hari },
       });
 
       return { data: created, posisiAntrean: antreanSaatIni + 1 };
@@ -149,6 +154,9 @@ export async function POST(request: NextRequest) {
     }
     const { data: reservasi, posisiAntrean } = hasilTransaksi;
 
+    metric("sirkulasi.reservasi.durasi_diminta_hari", durasi_hari, {
+      jenis: "antre",
+    });
     emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: penggunaId, entity_id: reservasi.id });
     emitRealtimeEvent({ topic: "notifikasi", action: "created", pengguna_id: penggunaId, target_peran: "warga" });
 

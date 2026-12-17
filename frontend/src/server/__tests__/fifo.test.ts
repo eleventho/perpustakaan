@@ -8,6 +8,7 @@ type KandidatAntrean = {
   created_at: Date;
   kode_reservasi: string;
   kode_antrean: string | null;
+  durasi_hari: number;
   buku: { judul: string };
   pengguna: {
     id: string;
@@ -18,7 +19,10 @@ type KandidatAntrean = {
   };
 };
 
-function buatTransaksiMock(kandidatList: KandidatAntrean[]) {
+function buatTransaksiMock(
+  kandidatList: KandidatAntrean[],
+  pinjamanAktif = false
+) {
   const reservasi = {
     findMany: vi.fn().mockResolvedValue(kandidatList),
     count: vi.fn().mockResolvedValue(0),
@@ -37,7 +41,12 @@ function buatTransaksiMock(kandidatList: KandidatAntrean[]) {
     reservasi,
     kebijakanSistem: { findFirst: vi.fn().mockResolvedValue({ batas_pengambilan_jam: 24 }) },
     denda: { count: vi.fn().mockResolvedValue(0) },
-    pinjaman: { count: vi.fn().mockResolvedValue(0) },
+    pinjaman: {
+      count: vi.fn().mockResolvedValue(0),
+      findFirst: vi
+        .fn()
+        .mockResolvedValue(pinjamanAktif ? { id: "pinjaman-aktif" } : null),
+    },
     eksemplar,
     notifikasi: {
       create: vi.fn().mockResolvedValue({}),
@@ -58,6 +67,7 @@ function buatKandidat(
     created_at: new Date("2026-12-16T10:00:00.000Z"),
     kode_reservasi: `ANT-20261216-${id.replace(/-/g, "").slice(0, 24).toUpperCase()}`,
     kode_antrean: null,
+    durasi_hari: 7,
     buku: { judul: "Contoh Buku" },
     pengguna: {
       id: `warga-${id}`,
@@ -137,6 +147,21 @@ describe("Promosi antrean FIFO", () => {
     });
   });
 
+  it("mempertahankan durasi yang diminta ketika antrean dipromosikan", async () => {
+    const kandidat = buatKandidat("00000000-0000-0000-0000-000000000005", {
+      durasi_hari: 14,
+    });
+    const { tx } = buatTransaksiMock([kandidat]);
+
+    const hasil = await promosikanAntreanFIFO(tx, "buku-1", "eksemplar-1");
+
+    expect(hasil).toMatchObject({
+      jenis: "pengajuan",
+      status: "siap_diambil",
+      durasi_hari: 14,
+    });
+  });
+
   it("mengembalikan eksemplar ke stok umum bila tidak ada antrean", async () => {
     const { tx, eksemplar } = buatTransaksiMock([]);
 
@@ -145,6 +170,17 @@ describe("Promosi antrean FIFO", () => {
       where: { id: "eksemplar-1" },
       data: { status: "tersedia" },
     });
+  });
+
+  it("menolak promosi eksemplar yang masih memiliki pinjaman aktif atau terlambat", async () => {
+    const kandidat = buatKandidat("00000000-0000-0000-0000-000000000004");
+    const { tx, reservasi, eksemplar } = buatTransaksiMock([kandidat], true);
+
+    await expect(
+      promosikanAntreanFIFO(tx, "buku-1", "eksemplar-1")
+    ).rejects.toThrow("masih memiliki pinjaman aktif");
+    expect(reservasi.update).not.toHaveBeenCalled();
+    expect(eksemplar.update).not.toHaveBeenCalled();
   });
 
   it("membentuk kode historis yang stabil dengan tanggal WIB", () => {

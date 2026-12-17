@@ -96,39 +96,44 @@ enum AlasanLaporanUlasan {
 }
 
 model Pengguna {
-  id                      String       @id @default(uuid())
-  nomor_induk             String       @unique
-  nama_lengkap            String
-  email                   String?      @unique
-  foto_url                String?
-  kelas_atau_jabatan      String
-  password_hash           String
-  wajib_ganti_password    Boolean      @default(false)
-  peran                   KodePeran[]  @default([warga])
-  is_admin_master         Boolean      @default(false)
-  status_blokir           StatusBlokir @default(normal)
-  blokir_hingga           DateTime?
-  no_show_count           Int          @default(0)
-  jumlah_blokir_sementara Int          @default(0)
-  blokir_ulasan_hingga    DateTime?
-  deleted_at              DateTime?
-  created_at              DateTime     @default(now())
+  id                           String       @id @default(uuid())
+  nomor_induk                  String       @unique
+  nama_lengkap                 String
+  email                        String?      @unique
+  nomor_telepon                String?
+  email_terverifikasi_pada     DateTime?
+  foto_url                     String?
+  kelas_atau_jabatan           String
+  password_hash                String
+  wajib_ganti_password         Boolean      @default(false)
+  peran                        KodePeran[]  @default([warga])
+  is_admin_master              Boolean      @default(false)
+  status_blokir                StatusBlokir @default(normal)
+  blokir_hingga                DateTime?
+  no_show_count                Int          @default(0)
+  no_show_blokir_terakhir_pada DateTime?
+  jumlah_blokir_sementara      Int          @default(0)
+  blokir_ulasan_hingga         DateTime?
+  deleted_at                   DateTime?
+  created_at                   DateTime     @default(now())
 
-  sesi              Sesi[]
-  reservasi         Reservasi[]
-  pinjaman          Pinjaman[]           @relation("PinjamanWarga")
-  pinjaman_diproses Pinjaman[]           @relation("PinjamanPetugas")
-  perpanjangan      AjuanPerpanjangan[]
-  denda             Denda[]
-  favorit           Favorit[]
-  ulasan            Ulasan[]
-  notifikasi        Notifikasi[]
-  opname_sesi       OpnameSesi[]
-  log_audit         LogAudit[]
-  catatan_admin     CatatanAdmin[]
-  kunjungan_tamu    KunjunganTamu[]      @relation("KunjunganPengunjung")
-  kunjungan_dicatat KunjunganTamu[]      @relation("KunjunganAdmin")
-  laporan_ulasan    LaporanUlasan[]      @relation("PelaporUlasan")
+  sesi                  Sesi[]
+  reservasi             Reservasi[]
+  pinjaman              Pinjaman[]             @relation("PinjamanWarga")
+  pinjaman_diproses     Pinjaman[]             @relation("PinjamanPetugas")
+  perpanjangan          AjuanPerpanjangan[]
+  denda                 Denda[]
+  favorit               Favorit[]
+  ulasan                Ulasan[]
+  notifikasi            Notifikasi[]
+  preferensi_notifikasi PreferensiNotifikasi?
+  pelanggaran_pengajuan PelanggaranPengajuan[]
+  opname_sesi           OpnameSesi[]
+  log_audit             LogAudit[]
+  catatan_admin         CatatanAdmin[]
+  kunjungan_tamu        KunjunganTamu[]        @relation("KunjunganPengunjung")
+  kunjungan_dicatat     KunjunganTamu[]        @relation("KunjunganAdmin")
+  laporan_ulasan        LaporanUlasan[]        @relation("PelaporUlasan")
 
   @@map("pengguna")
 }
@@ -147,10 +152,10 @@ model Sesi {
 }
 
 model Kategori {
-  id    String @id @default(uuid())
-  nama  String
-  slug  String @unique
-  buku  Buku[]
+  id   String @id @default(uuid())
+  nama String
+  slug String @unique
+  buku Buku[]
 
   @@map("kategori")
 }
@@ -205,14 +210,16 @@ model Reservasi {
   eksemplar_id   String?
   jenis          JenisReservasi
   status         StatusReservasi
+  durasi_hari    Int             @default(7)
   waktu_tenggat  DateTime?
   alasan_batal   String?
   created_at     DateTime        @default(now())
 
-  pengguna  Pengguna   @relation(fields: [pengguna_id], references: [id])
-  buku      Buku       @relation(fields: [buku_id], references: [id])
-  eksemplar Eksemplar? @relation(fields: [eksemplar_id], references: [id])
-  pinjaman  Pinjaman[]
+  pengguna              Pengguna              @relation(fields: [pengguna_id], references: [id])
+  buku                  Buku                  @relation(fields: [buku_id], references: [id])
+  eksemplar             Eksemplar?            @relation(fields: [eksemplar_id], references: [id])
+  pinjaman              Pinjaman[]
+  pelanggaran_pengajuan PelanggaranPengajuan?
 
   @@index([pengguna_id, status])
   @@index([buku_id, jenis, status, created_at(sort: Asc)])
@@ -237,7 +244,7 @@ model Pinjaman {
   eksemplar    Eksemplar           @relation(fields: [eksemplar_id], references: [id])
   reservasi    Reservasi?          @relation(fields: [reservasi_id], references: [id])
   perpanjangan AjuanPerpanjangan[]
-  denda        Denda[]
+  denda        Denda?
 
   @@index([tanggal_pinjam(sort: Desc), id(sort: Desc)])
   @@index([status, tanggal_pinjam(sort: Desc), id(sort: Desc)])
@@ -247,7 +254,7 @@ model Pinjaman {
 
 model AjuanPerpanjangan {
   id                    String                  @id @default(uuid())
-  pinjaman_id           String
+  pinjaman_id           String                  @unique
   pengguna_id           String
   durasi_hari_diminta   Int
   durasi_hari_disetujui Int?
@@ -267,7 +274,7 @@ model AjuanPerpanjangan {
 model Denda {
   id                    String      @id @default(uuid())
   pengguna_id           String
-  pinjaman_id           String
+  pinjaman_id           String      @unique
   jumlah_hari_terlambat Int
   nominal               Int
   status                StatusDenda @default(belum_lunas)
@@ -345,6 +352,34 @@ model Notifikasi {
   pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
 
   @@map("notifikasi")
+}
+
+model PreferensiNotifikasi {
+  pengguna_id                   String   @id
+  email_pengajuan_antrean       Boolean  @default(true)
+  email_peminjaman_pengembalian Boolean  @default(true)
+  email_denda_pelanggaran       Boolean  @default(true)
+  email_pengumuman              Boolean  @default(false)
+  email_koleksi_baru            Boolean  @default(false)
+  email_aktivitas_literasi      Boolean  @default(false)
+  diperbarui_pada               DateTime @updatedAt
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+
+  @@map("preferensi_notifikasi")
+}
+
+model PelanggaranPengajuan {
+  id            String   @id @default(uuid())
+  pengguna_id   String
+  reservasi_id  String   @unique
+  tercatat_pada DateTime @default(now())
+
+  pengguna  Pengguna  @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+  reservasi Reservasi @relation(fields: [reservasi_id], references: [id], onDelete: Cascade)
+
+  @@index([pengguna_id, tercatat_pada(sort: Desc)])
+  @@map("pelanggaran_pengajuan")
 }
 
 model OpnameSesi {

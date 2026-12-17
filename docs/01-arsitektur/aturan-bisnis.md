@@ -13,11 +13,12 @@
    - 1 pengajuan peminjaman siap diambil (`siap_diambil`), ATAU
    - 1 posisi antrean FIFO (`menunggu`).
 2. **Durasi Peminjaman Standar:**
-   - Default **7 hari kalender**.
-   - Dapat disesuaikan secara manual oleh Admin saat konfirmasi di meja sirkulasi.
+   - Warga dapat mengajukan durasi peminjaman saat mengajukan buku atau masuk antrean. Pilihan awal adalah **7 hari kalender** dan permintaan warga dibatasi 1 sampai 14 hari.
+   - Durasi yang dipilih adalah permintaan, bukan persetujuan otomatis. Saat serah terima, Admin dapat menyetujui durasi itu atau mengubahnya dalam rentang kebijakan 1 sampai 30 hari.
+   - Tanggal jatuh tempo dihitung dari waktu serah terima memakai durasi yang disetujui Admin. Promosi antrean hanya memulai tenggat pengambilan, bukan masa pinjam.
 3. **Tarif Denda Keterlambatan Pengembalian:**
    - **Rp500 / hari / buku**, bersifat akumulatif berdasarkan selisih hari kalender (zona waktu `Asia/Jakarta`, hari libur tetap terhitung).
-   - Terlambat mengambil pengajuan (*no-show* melewati 24 jam) **TIDAK dikenakan denda uang**, melainkan dikenakan mekanisme poin pelanggaran dan pemblokiran.
+   - Pengajuan yang tidak diambil setelah melewati batas waktu pengambilan **TIDAK dikenakan denda uang**, melainkan dicatat sebagai pelanggaran dan dapat memicu pemblokiran.
 4. **Prasyarat Mutlak Bebas Denda:**
    - Warga yang memiliki denda berstatus `belum_lunas` (**nominal > Rp0**, termasuk keterlambatan 1 hari sebesar Rp500) **dilarang** mengajukan peminjaman baru, meminjam langsung di meja, atau masuk antrean FIFO sampai denda dikonfirmasi lunas oleh petugas.
    - Warga yang memiliki denda atau sedang diblokir **tetap dapat** melihat katalog dan mengelola **Favorit**.
@@ -50,6 +51,7 @@
 3. **Promosi Otomatis Atomik:**
    - Ketika eksemplar layak dibebaskan atau eksemplar baru ditambahkan, sistem mengunci sirkulasi pada judul tersebut lalu memeriksa antrean dari waktu pembuatan dan `id`.
    - Kandidat FIFO terdepan yang layak berubah dari jenis `antre` menjadi `pengajuan`, statusnya menjadi `siap_diambil`, eksemplar menjadi `direservasi`, dan batas pengambilan dimulai. Pengguna dan Admin menerima notifikasi setelah transaksi tersimpan.
+   - Nilai `durasi_hari` yang diminta warga tetap melekat pada reservasi saat dipromosikan. Admin melihat nilai tersebut sebagai durasi awal di meja sirkulasi dan dapat mengubahnya sebelum serah terima.
    - Kandidat yang tidak lagi layak dibatalkan dengan alasan, lalu sistem memeriksa kandidat berikutnya. Jika tidak ada kandidat layak, eksemplar berstatus `tersedia`.
    - Jika eksemplar dikembalikan atau dibatalkan dalam kondisi **`rusak`** atau **`hilang`**, status eksemplar langsung dikunci menjadi `rusak`/`hilang` dan **tidak memicu promosi antrean** pada unit tersebut. Sistem hanya mencari unit lain yang benar-benar `tersedia`; jika tidak ada, antrean tetap menunggu.
 4. **Nomor Referensi Sirkulasi:**
@@ -81,22 +83,23 @@
 
 ---
 
-## 6. Kedaluwarsa 24 Jam (No-Show) & Pemblokiran
+## 6. Kedaluwarsa Pengajuan & Pemblokiran
 
 1. **Batas Pengambilan:** Pengajuan berstatus `siap_diambil` berlaku selama **24 jam**.
 2. **Mekanisme Otomatis:** Jika melewati 24 jam dan tidak diambil:
    - Status pengajuan otomatis berubah menjadi `kedaluwarsa`.
    - Eksemplar dilepaskan dan otomatis dipromosikan ke antrean `#1` (jika ada) atau kembali `tersedia`.
-   - Tidak ada denda uang, tetapi warga mendapat catatan pelanggaran *no-show*.
+   - Tidak ada denda uang, tetapi warga mendapat catatan **Pengajuan Tidak Diambil**.
 3. **Pengingat:** Warga menerima notifikasi *in-app* saat sisa waktu pengambilan masuk ke rentang 18, 12, dan 6 jam. Pengingat berhenti jika pengajuan dibatalkan, diambil, atau kedaluwarsa.
 4. **Sanksi Blokir:**
-   - **3 kali *no-show* dalam 1 bulan** $\rightarrow$ Akun dikenakan **Blokir Sementara selama 7 hari**.
+   - **3 kali Pengajuan Tidak Diambil dalam 30 hari** $\rightarrow$ Akun dikenakan **Blokir Sementara selama 7 hari**.
    - **3 kali terkena Blokir Sementara** $\rightarrow$ Akun dikenakan **Blokir Permanen**, yang hanya dapat dibuka oleh **Admin / Admin Master**.
 
 ---
 
 ## 7. Denda, Pelunasan, & Koreksi
 
-1. **Pelunasan Penuh (V1):** Pembayaran denda dilakukan secara tunai/manual di meja petugas dan dikonfirmasi lunas penuh per transaksi denda (`belum_lunas` $\rightarrow$ `lunas`). Pembayaran cicilan sebagian belum didukung di V1.
-2. **Pembukaan Blokir Otomatis:** Begitu seluruh denda warga berstatus `lunas` atau `dibebaskan`, hambatan pinjam karena denda seketika terbuka.
-3. **CRUD & Koreksi Massal:** Admin berwenang melakukan koreksi nominal atau pembebasan denda (termasuk memilih beberapa warga sekaligus / *batch*), dan setiap konfirmasi wajib menyertakan **catatan commit** ke dalam `log_audit`.
+1. **Satu Denda Final per Pinjaman:** Setiap pinjaman hanya memiliki satu catatan denda. Cron harian dan proses pengembalian memperbarui catatan yang sama; denda tidak dibuat ganda.
+2. **Pelunasan Penuh (V1):** Denda hanya dapat dilunasi atau dibebaskan setelah pinjaman diselesaikan melalui pengembalian buku, termasuk konfirmasi petugas bila buku rusak atau hilang. Pembayaran dilakukan tunai/manual di meja petugas dan harus lunas penuh (`belum_lunas` $\rightarrow$ `lunas`); pembayaran sebagian belum didukung.
+3. **Pembukaan Blokir Otomatis:** Begitu seluruh denda warga berstatus `lunas` atau `dibebaskan`, hambatan pinjam karena denda seketika terbuka.
+4. **CRUD & Koreksi Massal:** Admin berwenang melakukan koreksi nominal atau pembebasan denda (termasuk memilih beberapa warga sekaligus / *batch*), dan setiap konfirmasi wajib menyertakan **catatan commit** ke dalam `log_audit`.

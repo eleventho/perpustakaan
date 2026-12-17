@@ -4,11 +4,90 @@ import { invalidateCatalogCache } from "@/server/catalog";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { tentukanTahapPengingatPengajuan } from "@/lib/pengingat-pengajuan";
 import { catatAuditCommit } from "@/server/audit";
+import { catatPelanggaranPengajuan } from "@/server/pelanggaran-pengajuan";
 
 const JAM_DALAM_MS = 60 * 60 * 1000;
 
+async function prosesBlokirBerakhir(sekarang: Date) {
+  const penggunaDiblokir = await prisma.pengguna.findMany({
+    where: {
+      status_blokir: "blokir_sementara",
+      blokir_hingga: { lte: sekarang },
+    },
+    select: { id: true },
+  });
+  let blokirBerakhir = 0;
+  let blokirPermanen = 0;
+
+  for (const { id } of penggunaDiblokir) {
+    const hasil = await prisma.$transaction(async (tx) => {
+      const pengguna = await tx.pengguna.findUnique({
+        where: { id },
+        select: { jumlah_blokir_sementara: true },
+      });
+      if (!pengguna) return null;
+
+      const menjadiPermanen = pengguna.jumlah_blokir_sementara >= 3;
+      const diperbarui = await tx.pengguna.updateMany({
+        where: {
+          id,
+          status_blokir: "blokir_sementara",
+          blokir_hingga: { lte: sekarang },
+        },
+        data: {
+          status_blokir: menjadiPermanen ? "blokir_permanen" : "normal",
+          blokir_hingga: null,
+        },
+      });
+      if (diperbarui.count === 0) return null;
+
+      const notifikasi = await tx.notifikasi.create({
+        data: {
+          pengguna_id: id,
+          target_peran: "warga",
+          judul: menjadiPermanen
+            ? "Akun Diblokir Permanen"
+            : "Masa Blokir Berakhir",
+          pesan: menjadiPermanen
+            ? "Akun diblokir permanen setelah tiga kali menjalani blokir sementara. Hubungi Admin untuk meminta peninjauan."
+            : "Masa blokir akun telah berakhir. Anda dapat mengajukan peminjaman kembali.",
+          tautan: "/profil?tab=pelanggaran",
+        },
+      });
+
+      return {
+        pengguna_id: id,
+        notifikasi_id: notifikasi.id,
+        menjadiPermanen,
+      };
+    });
+
+    if (!hasil) continue;
+
+    blokirBerakhir += 1;
+    if (hasil.menjadiPermanen) blokirPermanen += 1;
+    emitRealtimeEvent({
+      topic: "pengguna",
+      action: "updated",
+      pengguna_id: hasil.pengguna_id,
+      entity_id: hasil.pengguna_id,
+    });
+    emitRealtimeEvent({
+      topic: "notifikasi",
+      action: "created",
+      pengguna_id: hasil.pengguna_id,
+      target_peran: "warga",
+      entity_id: hasil.notifikasi_id,
+    });
+  }
+
+  return { blokir_berakhir: blokirBerakhir, blokir_permanen: blokirPermanen };
+}
+
 export async function prosesPengingatPengajuan() {
-  const batasPemeriksaan = new Date(Date.now() + 18 * JAM_DALAM_MS);
+  const sekarang = new Date();
+  const blokirSelesai = await prosesBlokirBerakhir(sekarang);
+  const batasPemeriksaan = new Date(sekarang.getTime() + 18 * JAM_DALAM_MS);
   const reservasiAktif = await prisma.reservasi.findMany({
     where: {
       status: "siap_diambil",
@@ -19,6 +98,8 @@ export async function prosesPengingatPengajuan() {
 
   let pengingatTerkirim = 0;
   let reservasiKedaluwarsa = 0;
+  let pelanggaranTercatat = 0;
+  let blokirSementaraDiterapkan = 0;
 
   for (const { id } of reservasiAktif) {
     const hasil = await prisma.$transaction(
@@ -59,8 +140,13 @@ export async function prosesPengingatPengajuan() {
             where: { id },
             data: {
               status: "kedaluwarsa",
-              alasan_batal: "Batas waktu pengambilan 24 jam telah berakhir.",
+              alasan_batal: "Batas waktu pengambilan telah berakhir.",
             },
+          });
+          const pelanggaran = await catatPelanggaranPengajuan(tx, {
+            pengguna_id: reservasi.pengguna_id,
+            reservasi_id: reservasi.id,
+            sekarang: waktuSekarang,
           });
           await catatAuditCommit(tx, {
             konteks_peran: "sistem_cron",
@@ -93,12 +179,14 @@ export async function prosesPengingatPengajuan() {
             eksemplar_id: eksemplarId,
             notifikasi_id: notifikasi.id,
             dipromosikan,
+            pelanggaran,
           };
         }
 
         const tahap = tentukanTahapPengingatPengajuan(
           reservasi.waktu_tenggat,
-          new Date()
+          new Date(),
+          reservasi.created_at
         );
         if (!tahap) return null;
 
@@ -139,6 +227,7 @@ export async function prosesPengingatPengajuan() {
 
     if (hasil.jenis === "kedaluwarsa") {
       reservasiKedaluwarsa += 1;
+      if (hasil.pelanggaran.tercatat) pelanggaranTercatat += 1;
       emitRealtimeEvent({
         topic: "reservasi",
         action: "updated",
@@ -166,6 +255,24 @@ export async function prosesPengingatPengajuan() {
           hasil.dipromosikan.eksemplar_id
         );
       }
+      if (hasil.pelanggaran.blokir_diperbarui) {
+        blokirSementaraDiterapkan += 1;
+        emitRealtimeEvent({
+          topic: "pengguna",
+          action: "updated",
+          pengguna_id: hasil.pengguna_id,
+          entity_id: hasil.pengguna_id,
+        });
+        if (hasil.pelanggaran.notifikasi_id) {
+          emitRealtimeEvent({
+            topic: "notifikasi",
+            action: "created",
+            pengguna_id: hasil.pengguna_id,
+            target_peran: "warga",
+            entity_id: hasil.pelanggaran.notifikasi_id,
+          });
+        }
+      }
     } else {
       pengingatTerkirim += 1;
       emitRealtimeEvent({
@@ -180,5 +287,11 @@ export async function prosesPengingatPengajuan() {
 
   if (reservasiKedaluwarsa > 0) invalidateCatalogCache();
 
-  return { pengingat_terkirim: pengingatTerkirim, reservasi_kedaluwarsa: reservasiKedaluwarsa };
+  return {
+    pengingat_terkirim: pengingatTerkirim,
+    reservasi_kedaluwarsa: reservasiKedaluwarsa,
+    pelanggaran_pengajuan_tercatat: pelanggaranTercatat,
+    blokir_sementara_diterapkan: blokirSementaraDiterapkan,
+    ...blokirSelesai,
+  };
 }

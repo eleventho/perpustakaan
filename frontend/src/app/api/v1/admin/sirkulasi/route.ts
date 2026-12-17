@@ -53,6 +53,7 @@ export async function GET(request: NextRequest) {
                 pengguna_id: eksemplar.reservasi[0].pengguna.id,
                 nama_lengkap: eksemplar.reservasi[0].pengguna.nama_lengkap,
                 nomor_induk: eksemplar.reservasi[0].pengguna.nomor_induk,
+                durasi_hari: eksemplar.reservasi[0].durasi_hari,
                 waktu_tenggat: eksemplar.reservasi[0].waktu_tenggat?.toISOString() ?? null,
               }
             : null,
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const [wargaList, pinjamanAktif, reservasiSiap] = await Promise.all([
+    const [wargaList, pinjamanAktif, reservasiSiap, kebijakan] = await Promise.all([
       prisma.pengguna.findMany({
         where: {
           deleted_at: null,
@@ -121,6 +122,10 @@ export async function GET(request: NextRequest) {
         },
         orderBy: { waktu_tenggat: "asc" },
       }),
+      prisma.kebijakanSistem.findUnique({
+        where: { id: "default" },
+        select: { durasi_pinjam_hari: true },
+      }),
     ]);
 
     return NextResponse.json({
@@ -140,6 +145,7 @@ export async function GET(request: NextRequest) {
               status: w.reservasi[0].status,
               buku_judul: w.reservasi[0].buku.judul,
               kode_barcode: w.reservasi[0].eksemplar?.kode_barcode ?? null,
+              durasi_hari: w.reservasi[0].durasi_hari,
               waktu_tenggat: w.reservasi[0].waktu_tenggat?.toISOString() ?? null,
             }
           : null,
@@ -164,8 +170,10 @@ export async function GET(request: NextRequest) {
         nomor_induk: r.pengguna.nomor_induk,
         judul_buku: r.buku.judul,
         kode_barcode: r.eksemplar?.kode_barcode ?? "-",
+        durasi_hari: r.durasi_hari,
         waktu_tenggat: r.waktu_tenggat?.toISOString() ?? null,
       })),
+      kebijakan: { durasi_pinjam_hari: kebijakan?.durasi_pinjam_hari ?? 7 },
     });
   } catch (err) {
     console.error("Admin sirkulasi GET error:", err);

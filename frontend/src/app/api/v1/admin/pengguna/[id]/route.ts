@@ -118,7 +118,7 @@ export async function PATCH(
                 cancelledCount > 0
                   ? `Akun Anda diblokir pada ${tanggalLabel} karena pelanggaran sistem. Sebanyak ${cancelledCount} antrean atau pengajuan aktif Anda telah dibatalkan otomatis.`
                   : `Akun Anda diblokir pada ${tanggalLabel} karena pelanggaran sistem. Hubungi Admin perpustakaan untuk informasi lebih lanjut.`,
-              tautan: "/profil",
+              tautan: "/profil?tab=pelanggaran",
             },
           });
         } else {

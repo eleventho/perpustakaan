@@ -53,3 +53,37 @@ export interface UserFineItem {
   judul_buku: string;
   created_at: string;
 }
+
+export interface PreferensiNotifikasi {
+  email_pengajuan_antrean: boolean;
+  email_peminjaman_pengembalian: boolean;
+  email_denda_pelanggaran: boolean;
+  email_pengumuman: boolean;
+  email_koleksi_baru: boolean;
+  email_aktivitas_literasi: boolean;
+}
+
+export const PREFERENSI_NOTIFIKASI_DEFAULT: PreferensiNotifikasi = {
+  email_pengajuan_antrean: true,
+  email_peminjaman_pengembalian: true,
+  email_denda_pelanggaran: true,
+  email_pengumuman: false,
+  email_koleksi_baru: false,
+  email_aktivitas_literasi: false,
+};
+
+export interface PelanggaranPengajuanItem {
+  id: string;
+  tercatat_pada: string;
+  kode_reservasi: string;
+  judul_buku: string;
+}
+
+export interface DendaPelanggaranItem {
+  id: string;
+  nominal: number;
+  jumlah_hari_terlambat: number;
+  status: "belum_lunas" | "lunas" | "dibebaskan";
+  created_at: string;
+  judul_buku: string;
+}

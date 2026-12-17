@@ -30,7 +30,9 @@ interface AmbientAsciiBackgroundProps {
   variant?: "fixed" | "contained";
 }
 
-export function AmbientAsciiBackground({ variant = "fixed" }: AmbientAsciiBackgroundProps) {
+export function AmbientAsciiBackground({
+  variant = "fixed",
+}: AmbientAsciiBackgroundProps) {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
 
@@ -305,7 +307,6 @@ export function AmbientAsciiBackground({ variant = "fixed" }: AmbientAsciiBackgr
           : "pointer-events-none fixed inset-0 z-0 flex items-center justify-center overflow-hidden bg-background"
       }
     >
-      {/* Lapisan 2: Animated ASCII Art */}
       <div
         ref={containerRef}
         className={
@@ -315,12 +316,9 @@ export function AmbientAsciiBackground({ variant = "fixed" }: AmbientAsciiBackgr
         }
       >
         <canvas ref={canvasRef} className="block h-full w-full" />
-        {/* Masking gradient atas & bawah agar menyatu dengan latar putih */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[22%] bg-gradient-to-b from-background via-background/40 to-transparent" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[22%] bg-gradient-to-t from-background via-background/40 to-transparent" />
       </div>
-
-      {/* Lapisan 3: Veil glassmorphism tipis + blur agar teks & konten tetap terbaca tajam */}
       <div
         className={
           isContained

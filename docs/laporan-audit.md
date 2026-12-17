@@ -1,5 +1,15 @@
 # Laporan Audit Teknis BILIK
 
+## Pembaruan 17 Desember 2026
+
+- Pembersihan database dummy telah dijalankan dan diverifikasi: data pinjaman, reservasi, perpanjangan, denda, pelanggaran, kunjungan tamu, notifikasi, dan sesi yang dipilih sudah kosong.
+- Eksemplar aktif disetel kembali menjadi `tersedia`.
+- Akun `2425010` adalah satu-satunya akun dengan `is_admin_master = true` dan satu-satunya akun dengan peran `admin_master`.
+- Akun lain sudah menjadi warga, berstatus normal, dan memakai `kelas_atau_jabatan = XII-SIJA`.
+- Sampul Atomic Habits tersedia di bucket `sampul_buku/covers/atomic-habits.webp` dan record buku yang cocok sudah diarahkan ke URL publik Supabase tersebut.
+- Relasi satu denda dan satu perpanjangan per pinjaman sudah memiliki constraint unik di database.
+- Perhitungan denda keterlambatan diperbarui agar memakai kelipatan tepat 24 jam sejak tanggal jatuh tempo, bukan awal hari WIB.
+
 Tanggal audit: 6 Desember 2026
 Pembaruan status: 6 Desember 2026
 Jenis audit: audit source statis dan verifikasi pascaperubahan. Setelah persetujuan pemilik, roster Supabase juga di-reset dalam transaksi database.

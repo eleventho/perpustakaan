@@ -193,7 +193,7 @@ Mendukung dua jalur resmi:
      - `selisih_hari = MAX(0, DATE(NOW() AT TIME ZONE 'Asia/Jakarta') - pinjaman.tanggal_jatuh_tempo)`
    - Jika `selisih_hari > 0`:
      - `nominal_denda = selisih_hari * 500` (Rp500/hari/buku, atau membaca tabel kebijakan sistem).
-     - Insert ke tabel `denda` (`pengguna_id`, `pinjaman_id`, `jumlah_hari_terlambat = selisih_hari`, `nominal = nominal_denda`, `status = 'belum_lunas'`).
+     - Buat atau perbarui satu catatan denda final untuk `pinjaman_id` yang sama (`pengguna_id`, `jumlah_hari_terlambat = selisih_hari`, `nominal = nominal_denda`, `status = 'belum_lunas'`).
    - Update `pinjaman.status = 'selesai'`, `pinjaman.tanggal_kembali = NOW()`.
    - Penanganan kondisi buku:
      - Jika `kondisi_kembali == 'baik'`: Jalankan **Sub-rutin Promosi Antrean FIFO** untuk `buku_id` tersebut. Jika tidak ada antrean `#1`, set `eksemplar.status = 'tersedia'`.
@@ -211,6 +211,7 @@ Mendukung dua jalur resmi:
 
 #### E. Manajemen Denda: Pelunasan, Koreksi, & Pembebasan (`POST /api/v1/admin/denda/*`)
 1. **Pelunasan Penuh V1 (`POST /api/v1/admin/denda/{id}/lunas`):**
+   - Hanya dapat dilakukan setelah pinjaman berstatus `selesai`, termasuk setelah petugas mengonfirmasi buku rusak atau hilang. Sebelum itu, API menolak dengan `409 PINJAMAN_BELUM_DIKEMBALIKAN`.
    - Mengubah `denda.status` dari `belum_lunas` $\rightarrow$ `lunas` (pembayaran tunai penuh di meja; cicilan belum didukung di V1).
    - Begitu seluruh denda milik warga berstatus `lunas`/`dibebaskan`, hambatan pinjam karena denda otomatis terbuka.
 2. **Koreksi / Pembebasan Tunggal & Massal/Batch (`POST /api/v1/admin/denda/batch-koreksi`):**

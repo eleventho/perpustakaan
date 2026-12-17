@@ -275,7 +275,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
   // Handler Aksi Pengajuan Peminjaman / Antre Buku
   const handleActionClick = (type: "booking" | "antre") => {
-    if (type === "booking" && durationType === "custom") {
+    if (durationType === "custom") {
       const requestedDuration = Number(customDays);
       if (
         customDays.trim() === "" ||
@@ -334,7 +334,10 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buku_id: book.id }),
+        body: JSON.stringify({
+          buku_id: book.id,
+          durasi_hari: selectedDuration,
+        }),
       });
 
       const data = await res.json();
@@ -357,7 +360,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       toast({
         message:
           confirmedAction === "booking"
-            ? `Pengajuan peminjaman "${book.judul}" berhasil diajukan. Ambil buku di meja sirkulasi dalam 24 jam.`
+            ? `Pengajuan peminjaman "${book.judul}" berhasil diajukan. Lihat batas pengambilan di Profil.`
             : `Berhasil masuk antrean buku "${book.judul}". Anda akan otomatis dipromosikan saat buku siap diambil.`,
         variant: "success",
       });
@@ -1384,7 +1387,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             </DialogTitle>
             <DialogDescription>
               {actionType === "booking"
-                ? "Buku yang disetujui perlu diambil di meja sirkulasi dalam 24 jam."
+                ? "Buku yang disetujui perlu diambil sebelum batas waktu yang tercantum pada pengajuan."
                 : "Antrean mengikuti urutan FIFO. Anda akan dihubungi saat buku tersedia."}
             </DialogDescription>
           </DialogHeader>

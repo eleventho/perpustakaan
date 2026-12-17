@@ -6,11 +6,14 @@ import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
+import { metric } from "@vercel/functions";
 
 export async function POST(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const startedAt = performance.now();
+
   try {
     const sesi = await ambilSesiAktif();
     if (!sesi) {
@@ -55,12 +58,13 @@ export async function POST(
         entitas_id: reservasi.id,
       });
       return { reservasi, promoted };
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", timeout: 15_000 });
 
     if ("error" in hasil && hasil.error) {
       return problemResponse(hasil.error.status, hasil.error.code, hasil.error.title, hasil.error.detail);
     }
 
+    metric("sirkulasi.reservasi.dibatalkan", 1, { outcome: "success" });
     if (hasil.promoted) {
       emitPromosiAntrean(hasil.promoted.pengguna_id, hasil.promoted.id, hasil.promoted.eksemplar_id);
     }
@@ -76,9 +80,13 @@ export async function POST(
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (isTransactionConflict(err)) {
+      metric("sirkulasi.reservasi.dibatalkan", 1, { outcome: "conflict" });
       return problemResponse(409, "CONCURRENT_REQUEST", "Reservasi Berubah", "Status reservasi berubah. Muat ulang halaman dan coba kembali.");
     }
+    metric("sirkulasi.reservasi.dibatalkan", 1, { outcome: "error" });
     console.error("Batal reservasi error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal membatalkan reservasi.");
+  } finally {
+    metric("sirkulasi.reservasi.pembatalan.duration_ms", performance.now() - startedAt);
   }
 }

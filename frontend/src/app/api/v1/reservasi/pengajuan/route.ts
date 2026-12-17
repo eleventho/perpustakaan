@@ -8,9 +8,12 @@ import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 import { buatKodeTransaksi } from "@/server/kode-transaksi";
 import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
+import { durasiHariReservasiSchema } from "@/server/durasi-pinjaman";
+import { metric } from "@vercel/functions";
 
 const pengajuanSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
+  durasi_hari: durasiHariReservasiSchema,
 });
 
 export async function POST(request: NextRequest) {
@@ -23,10 +26,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = pengajuanSchema.safeParse(body);
     if (!parsed.success) {
-      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "buku_id wajib diisi.");
+      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "buku_id wajib diisi dan durasi_hari harus berupa bilangan bulat 1 sampai 14.");
     }
 
-    const { buku_id } = parsed.data;
+    const { buku_id, durasi_hari } = parsed.data;
     const penggunaId = sesi.pengguna.id;
     const [buku, kebijakan] = await Promise.all([
       prisma.buku.findUnique({
@@ -109,6 +112,7 @@ export async function POST(request: NextRequest) {
           eksemplar_id: eksemplarTersedia.id,
           jenis: "pengajuan",
           status: "siap_diambil",
+          durasi_hari,
           waktu_tenggat: waktuTenggat,
         },
         include: { buku: true, eksemplar: true },
@@ -154,7 +158,11 @@ export async function POST(request: NextRequest) {
         pesan_commit: `${pengguna.nomor_induk} mengajukan peminjaman ${eksemplarTersedia.kode_barcode}`,
         tabel: "reservasi",
         entitas_id: reservasi.id,
-        data_baru: { kode_reservasi: kodeReservasi, kode_barcode: eksemplarTersedia.kode_barcode },
+        data_baru: {
+          kode_reservasi: kodeReservasi,
+          kode_barcode: eksemplarTersedia.kode_barcode,
+          durasi_hari,
+        },
       });
 
       return { data: reservasi };
@@ -178,6 +186,9 @@ export async function POST(request: NextRequest) {
     }
     const result = hasilTransaksi.data;
 
+    metric("sirkulasi.reservasi.durasi_diminta_hari", durasi_hari, {
+      jenis: "pengajuan",
+    });
     emitRealtimeEvent({ topic: "reservasi", action: "created", pengguna_id: penggunaId, entity_id: result.id });
     emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: result.eksemplar_id ?? undefined });
     invalidateCatalogCache();

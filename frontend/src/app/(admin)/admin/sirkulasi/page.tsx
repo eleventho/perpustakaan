@@ -33,6 +33,7 @@ interface WargaSirkulasi {
     status: string;
     buku_judul: string;
     kode_barcode: string | null;
+    durasi_hari: number;
     waktu_tenggat: string | null;
   } | null;
 }
@@ -51,6 +52,7 @@ interface EksemplarScan {
     pengguna_id: string;
     nama_lengkap: string;
     nomor_induk: string;
+    durasi_hari: number;
   } | null;
   pinjaman_aktif: {
     id: string;
@@ -97,6 +99,7 @@ function MejaSirkulasiContent() {
   const [barcodeInput, setBarcodeInput] = React.useState("");
   const [scannedCopy, setScannedCopy] = React.useState<EksemplarScan | null>(null);
   const [durasiHari, setDurasiHari] = React.useState(7);
+  const [durasiStandarHari, setDurasiStandarHari] = React.useState(7);
   const [isSubmittingLoan, setIsSubmittingLoan] = React.useState(false);
 
   // Tab 2: Pengembalian
@@ -112,6 +115,11 @@ function MejaSirkulasiContent() {
     if (res.ok) {
       const data = await res.json();
       const loadedWarga: WargaSirkulasi[] = data.warga || [];
+      const durasiStandar =
+        typeof data.kebijakan?.durasi_pinjam_hari === "number"
+          ? data.kebijakan.durasi_pinjam_hari
+          : 7;
+      setDurasiStandarHari(durasiStandar);
       setWargaList(loadedWarga);
       setPinjamanAktif(data.pinjaman_aktif || []);
 
@@ -120,6 +128,7 @@ function MejaSirkulasiContent() {
         if (matched) {
           deepLinkAppliedRef.current = true;
           setSelectedWarga(matched);
+          setDurasiHari(matched.reservasi_aktif?.durasi_hari ?? durasiStandar);
           setActiveTab("peminjaman");
           if (
             matched.reservasi_aktif &&
@@ -140,6 +149,11 @@ function MejaSirkulasiContent() {
       .then((data) => {
         if (cancelled || !data) return;
         const loadedWarga: WargaSirkulasi[] = data.warga || [];
+        const durasiStandar =
+          typeof data.kebijakan?.durasi_pinjam_hari === "number"
+            ? data.kebijakan.durasi_pinjam_hari
+            : 7;
+        setDurasiStandarHari(durasiStandar);
         setWargaList(loadedWarga);
         setPinjamanAktif(data.pinjaman_aktif || []);
 
@@ -148,6 +162,7 @@ function MejaSirkulasiContent() {
           if (matched) {
             deepLinkAppliedRef.current = true;
             setSelectedWarga(matched);
+            setDurasiHari(matched.reservasi_aktif?.durasi_hari ?? durasiStandar);
             setActiveTab("peminjaman");
             if (
               matched.reservasi_aktif &&
@@ -167,7 +182,7 @@ function MejaSirkulasiContent() {
   useRealtimeSync({
     enabled: true,
     konteks: "admin",
-    topics: ["reservasi", "pinjaman", "eksemplar", "denda"],
+    topics: ["reservasi", "pinjaman", "eksemplar", "denda", "pengguna"],
     onSync: () => {
       loadSirkulasiData(wargaQuery);
     },
@@ -366,6 +381,7 @@ function MejaSirkulasiContent() {
                     type="button"
                     onClick={() => {
                       setSelectedWarga(w);
+                      setDurasiHari(w.reservasi_aktif?.durasi_hari ?? durasiStandarHari);
                       if (w.reservasi_aktif?.kode_barcode) {
                         setBarcodeInput(w.reservasi_aktif.kode_barcode);
                       }
@@ -380,7 +396,9 @@ function MejaSirkulasiContent() {
                         {w.nomor_induk} · {w.kelas_atau_jabatan}
                       </div>
                     </div>
-                    {w.denda_aktif > 0 ? (
+                    {w.status_blokir !== "normal" ? (
+                      <Badge variant="destructive" className="text-[10px]">Diblokir</Badge>
+                    ) : w.denda_aktif > 0 ? (
                       <Badge variant="destructive" className="text-[10px]">Denda</Badge>
                     ) : w.pinjaman_aktif_count > 0 ? (
                       <Badge variant="secondary" className="text-[10px]">Meminjam</Badge>
@@ -402,7 +420,10 @@ function MejaSirkulasiContent() {
               <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-heading">{selectedWarga.nama_lengkap}</span>
-                  {selectedWarga.denda_aktif === 0 && selectedWarga.status_blokir === "normal" ? (
+                  {selectedWarga.denda_aktif === 0 &&
+                  selectedWarga.status_blokir === "normal" &&
+                  selectedWarga.pinjaman_aktif_count === 0 &&
+                  !selectedWarga.reservasi_aktif ? (
                     <span className="text-emerald-600 font-semibold flex items-center gap-1">
                       <ShieldCheck className="h-3.5 w-3.5" />
                       Memenuhi Syarat

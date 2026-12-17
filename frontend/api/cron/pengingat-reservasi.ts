@@ -15,6 +15,22 @@ export const POST = handleSchedule(async (metadata) => {
     metric("reservasi.pengingat.expired", ringkasan.reservasi_kedaluwarsa, {
       outcome: "success",
     });
+    metric(
+      "sirkulasi.pelanggaran_pengajuan.tercatat",
+      ringkasan.pelanggaran_pengajuan_tercatat,
+      { outcome: "success" }
+    );
+    metric(
+      "sirkulasi.pelanggaran_pengajuan.blokir_sementara",
+      ringkasan.blokir_sementara_diterapkan,
+      { outcome: "success" }
+    );
+    metric("sirkulasi.blokir.berakhir", ringkasan.blokir_berakhir, {
+      outcome: "success",
+    });
+    metric("sirkulasi.blokir.permanen", ringkasan.blokir_permanen, {
+      outcome: "success",
+    });
     metric("reservasi.pengingat.runs", 1, { outcome: "success" });
     console.info("Pengingat reservasi selesai", {
       schedule: metadata.name,

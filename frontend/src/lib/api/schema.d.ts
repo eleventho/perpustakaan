@@ -64,6 +64,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/ganti-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ganti Kata Sandi
+         * @description Mengubah kata sandi pengguna yang sedang masuk setelah memvalidasi kata sandi saat ini dan kebijakan keamanan.
+         */
+        post: operations["gantiPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profil": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Perbarui Informasi Kontak
+         * @description Memperbarui email dan/atau nomor telepon. Perubahan alamat email menghapus status verifikasi sebelumnya.
+         */
+        patch: operations["perbaruiProfil"];
+        trace?: never;
+    };
+    "/profil/notifikasi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ambil Preferensi Notifikasi Email
+         * @description Mengambil preferensi email warga. Notifikasi dalam aplikasi tetap aktif dan pengiriman email belum tersedia.
+         */
+        get: operations["ambilPreferensiNotifikasi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Simpan Preferensi Notifikasi Email
+         * @description Menyimpan pilihan kategori notifikasi email untuk warga yang sedang masuk.
+         */
+        patch: operations["simpanPreferensiNotifikasi"];
+        trace?: never;
+    };
+    "/profil/pelanggaran": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ambil Riwayat Denda dan Pengajuan Tidak Diambil
+         * @description Mengambil jumlah Pengajuan Tidak Diambil dalam 30 hari terakhir, riwayat catatan tersebut, dan denda warga.
+         */
+        get: operations["ambilPelanggaranProfil"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kategori": {
         parameters: {
             query?: never;
@@ -177,7 +261,7 @@ export interface paths {
         /**
          * Ajukan Peminjaman Eksemplar Tersedia
          * @description Mengajukan peminjaman untuk buku yang memiliki eksemplar berstatus 'tersedia'.
-         *     Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan.
+         *     Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan. `durasi_hari` mencatat permintaan warga, bukan persetujuan akhir.
          */
         post: operations["createPengajuan"];
         delete?: never;
@@ -198,7 +282,7 @@ export interface paths {
         /**
          * Masuk Antrean Online (FIFO)
          * @description Mengantre judul buku yang tidak memiliki eksemplar berstatus tersedia.
-         *     Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman.
+         *     Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman dengan durasi permintaan tetap tersimpan.
          */
         post: operations["createAntrean"];
         delete?: never;
@@ -438,7 +522,7 @@ export interface paths {
         /**
          * Konfirmasi Peminjaman Buku di Meja Admin
          * @description Menyelesaikan transaksi peminjaman (baik alur Pengajuan Peminjaman Online maupun Pinjam Langsung Offline).
-         *     Admin dapat menyesuaikan durasi pinjam hari (default 7 hari) via tombol stepper -/+.
+         *     Admin dapat menyetujui durasi yang diminta warga atau mengubahnya. Jika tidak ada reservasi, gunakan durasi standar dari kebijakan.
          */
         post: operations["staffKonfirmasiPinjam"];
         delete?: never;
@@ -502,6 +586,38 @@ export interface components {
              * @example Bilik2026!
              */
             password: string;
+        };
+        PreferensiNotifikasi: {
+            email_pengajuan_antrean: boolean;
+            email_peminjaman_pengembalian: boolean;
+            email_denda_pelanggaran: boolean;
+            email_pengumuman: boolean;
+            email_koleksi_baru: boolean;
+            email_aktivitas_literasi: boolean;
+        };
+        PelanggaranProfilResponse: {
+            data?: {
+                jumlah_pengajuan_tidak_diambil_30_hari?: number;
+                batas_pengajuan_tidak_diambil?: number;
+                pengajuan_tidak_diambil?: {
+                    id?: string;
+                    /** Format: date-time */
+                    tercatat_pada?: string;
+                    kode_reservasi?: string;
+                    judul_buku?: string;
+                }[];
+                total_denda_belum_lunas?: number;
+                denda?: {
+                    id?: string;
+                    nominal?: number;
+                    jumlah_hari_terlambat?: number;
+                    /** @enum {string} */
+                    status?: "belum_lunas" | "lunas" | "dibebaskan";
+                    /** Format: date-time */
+                    created_at?: string;
+                    judul_buku?: string;
+                }[];
+            };
         };
         AuthResponse: {
             /** @example true */
@@ -590,6 +706,8 @@ export interface components {
             total_antrean?: number | null;
             /** Format: date-time */
             waktu_tenggat?: string | null;
+            /** @default 7 */
+            durasi_hari: number;
             /** @example 16 jam tersisa */
             sisa_waktu_teks?: string | null;
         };
@@ -720,11 +838,8 @@ export interface components {
             eksemplar_id: string;
             /** @enum {string} */
             jalur: "reservasi_online" | "langsung_offline";
-            /**
-             * @description Durasi pinjam yang disetujui admin (default 7 hari, diubah via stepper)
-             * @default 7
-             */
-            durasi_hari: number;
+            /** @description Durasi pinjam yang disetujui admin; jika tidak dikirim, gunakan durasi permintaan reservasi atau kebijakan standar. */
+            durasi_hari?: number;
         };
         StaffTransaksiPinjamResult: {
             id?: string;
@@ -822,6 +937,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
+        /** @description Kesalahan server internal */
+        ProblemInternalError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetails"];
+            };
+        };
     };
     parameters: never;
     requestBodies: never;
@@ -899,6 +1023,175 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemUnauthorized"];
+        };
+    };
+    gantiPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password_lama: string;
+                    password_baru: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Kata sandi berhasil diperbarui */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example true */
+                        ok?: boolean;
+                        /** @example false */
+                        wajib_ganti_password?: boolean;
+                    };
+                };
+            };
+            /** @description Kata sandi saat ini salah atau kata sandi baru sama dengan yang lama */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    perbaruiProfil: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email?: string | null;
+                    /** @description 9 sampai 15 digit; tanda tambah dan spasi diperbolehkan. */
+                    nomor_telepon?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Informasi kontak berhasil diperbarui */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: string;
+                            /** Format: email */
+                            email?: string | null;
+                            /** Format: date-time */
+                            email_terverifikasi_pada?: string | null;
+                            nomor_telepon?: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description Alamat email sudah digunakan oleh akun lain */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    ambilPreferensiNotifikasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preferensi notifikasi berhasil diambil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["PreferensiNotifikasi"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    simpanPreferensiNotifikasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferensiNotifikasi"];
+            };
+        };
+        responses: {
+            /** @description Preferensi notifikasi berhasil disimpan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["PreferensiNotifikasi"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    ambilPelanggaranProfil: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Riwayat pelanggaran berhasil diambil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PelanggaranProfilResponse"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            500: components["responses"]["ProblemInternalError"];
         };
     };
     getKategori: {
@@ -1028,6 +1321,8 @@ export interface operations {
             content: {
                 "application/json": {
                     buku_id: string;
+                    /** @default 7 */
+                    durasi_hari?: number;
                 };
             };
         };
@@ -1059,6 +1354,8 @@ export interface operations {
             content: {
                 "application/json": {
                     buku_id: string;
+                    /** @default 7 */
+                    durasi_hari?: number;
                 };
             };
         };

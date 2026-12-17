@@ -45,10 +45,12 @@ Secara inti transaksi (`Serializable`), validasi stok/reservasi, pengembalian + 
   - Perbarui endpoint pencarian Sirkulasi dan `POST /api/v1/admin/buku-tamu` agar mencocokkan input kartu terhadap `uid_rfid` maupun `nomor_induk`.
 
 ### B. Penambahan Kolom `durasi_hari` pada Model `Reservasi`
-- **Masalah saat ini:** Pilihan durasi pinjam saat warga menekan *Ajukan Peminjaman* belum tersimpan di model `Reservasi`, sehingga di Meja Sirkulasi durasi masih selalu berawal dari `7` hari.
+- **Kebutuhan:** Durasi yang dipilih warga harus tetap tercatat, termasuk saat warga masuk antrean dan reservasinya dipromosikan FIFO.
 - **Solusi:**
   - Tambahkan kolom `durasi_hari Int @default(7)` pada model `Reservasi` di `frontend/prisma/schema.prisma`.
-  - Simpan `durasi_hari` pada `POST /api/v1/reservasi/pengajuan` dan kembalikan nilainya pada payload `reservasi_aktif` di API Meja Sirkulasi agar UI `durasiHari` otomatis menyesuaikan pilihan warga.
+  - Simpan `durasi_hari` pada `POST /api/v1/reservasi/pengajuan` dan `POST /api/v1/reservasi/antre`. Promosi FIFO memperbarui reservasi yang sama, sehingga nilai durasi tetap tersimpan.
+  - Kembalikan durasi permintaan pada payload reservasi aktif di API Meja Sirkulasi agar `durasiHari` terisi otomatis. Petugas dapat mengubahnya sebelum konfirmasi.
+  - Untuk pinjaman langsung tanpa reservasi, gunakan `durasi_pinjam_hari` dari kebijakan sebagai nilai awal.
 
 ### C. Global *Keyboard Wedge Listener* (Tanpa Klik Kolom Input)
 - **Masalah saat ini:** Halaman Meja Sirkulasi masih mengandalkan petugas mengklik kolom pencarian warga atau kolom scan barcode secara manual sebelum memindai.

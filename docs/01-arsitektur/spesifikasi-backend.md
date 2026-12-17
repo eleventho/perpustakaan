@@ -76,6 +76,8 @@ Seluruh status wajib menggunakan enum Bahasa Indonesia `snake_case` yang konsist
   - `menunggu` $\rightarrow$ jenis `pengajuan`, status `siap_diambil` (dipromosikan otomatis secara atomik saat ada eksemplar layak bebas)
   - `menunggu` $\rightarrow$ `batal` (dibatalkan warga)
   - `kode_antrean` menjadi referensi tetap antrean; posisi antrean dihitung dari `created_at` dan `id`, sehingga tidak dipakai sebagai identitas transaksi.
+- `POST /reservasi/pengajuan` dan `POST /reservasi/antre` menyimpan `durasi_hari` yang diminta warga (default 7, rentang 1–14). Promosi FIFO mengubah jenis dan status reservasi tanpa mengubah durasi tersebut.
+- Saat serah terima, petugas dapat menyetujui durasi permintaan atau mengubahnya (rentang 1–30). Jika tidak ada durasi permintaan, gunakan `durasi_pinjam_hari` dari kebijakan. Hitung `tanggal_jatuh_tempo` dari waktu serah terima.
 
 ### 3.3 Pinjaman (`status_pinjaman`)
 - `kode_pinjaman` diterbitkan ketika serah terima dikonfirmasi dan tetap mengikuti pinjaman hingga selesai.

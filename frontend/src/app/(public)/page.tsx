@@ -3,7 +3,7 @@ import { UtilityBar } from "@/components/layout/utility-bar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
-import { AmbientAsciiBackground } from "@/components/layout/ambient-ascii-background";
+import { HomeAmbientAscii } from "@/components/layout/home-ambient-ascii";
 import { BannerCarousel } from "@/components/home/banner-carousel";
 import { CategoryChips } from "@/components/home/category-chips";
 import { BookRow } from "@/components/home/book-row";
@@ -93,8 +93,8 @@ export default async function HomePage() {
   );
 
   return (
-    <div className="relative flex min-h-screen flex-col text-foreground">
-      <AmbientAsciiBackground />
+    <div className="relative flex min-h-screen flex-col bg-background text-foreground">
+      <HomeAmbientAscii />
 
       <div className="relative z-10 flex min-h-screen flex-col">
         <UtilityBar />
