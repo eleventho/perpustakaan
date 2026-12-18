@@ -1,7 +1,7 @@
 import { metric } from "@vercel/functions";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
-import { requireAdminMaster } from "@/server/auth";
+import { authorizeCronOrMaster } from "@/server/cron-auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
@@ -21,29 +21,6 @@ function getJakartaDateKey(date: Date): string {
 
 function getJakartaDayStartMs(dateKey: string): number {
   return new Date(`${dateKey}T00:00:00+07:00`).getTime();
-}
-
-async function authorizeCronOrMaster(request: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (secret && authHeader === `Bearer ${secret}`) {
-    return { authorized: true as const, actorId: null as string | null };
-  }
-
-  const master = await requireAdminMaster();
-  if ("error" in master) {
-    return {
-      authorized: false as const,
-      response: problemResponse(
-        master.error.status,
-        master.error.code,
-        master.error.title,
-        master.error.detail
-      ),
-    };
-  }
-
-  return { authorized: true as const, actorId: master.pengguna.id };
 }
 
 export async function POST(request: NextRequest) {

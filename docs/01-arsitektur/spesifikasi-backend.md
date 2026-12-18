@@ -146,6 +146,9 @@ Jadwal pengajuan didefinisikan di `frontend/vercel.json`. Untuk pengujian
 lokal, jalankan `vercel dev` dari folder `frontend`; `next dev` tidak
 menjalankan scheduler Vercel. Gunakan hanya database development yang
 terisolasi karena job ini mengubah status reservasi dan ketersediaan buku.
+Wrapper jadwal privat memanggil handler Next.js melalui `VERCEL_URL` dan
+`CRON_SECRET`; simpan `CRON_SECRET` sebagai Secret di environment Production
+Vercel dan jangan menaruh nilainya di repositori.
 
 ---
 
