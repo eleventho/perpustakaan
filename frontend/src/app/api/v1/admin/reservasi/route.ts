@@ -3,6 +3,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { createRequestProfiler } from "@/server/perf";
+import { keteranganWarga } from "@/lib/pengguna";
 
 export async function GET(request: NextRequest) {
   const perf = createRequestProfiler("GET", "/api/v1/admin/reservasi");
@@ -52,7 +53,9 @@ export async function GET(request: NextRequest) {
                 id: true,
                 nama_lengkap: true,
                 nomor_induk: true,
-                kelas_atau_jabatan: true,
+                jabatan: true,
+                kelas: true,
+                jurusan: true,
               },
             },
             buku: { select: { judul: true } },
@@ -73,7 +76,7 @@ export async function GET(request: NextRequest) {
       status: r.status,
       nama_peminjam: r.pengguna.nama_lengkap,
       nomor_induk: r.pengguna.nomor_induk,
-      kelas_atau_jabatan: r.pengguna.kelas_atau_jabatan,
+      keterangan_warga: keteranganWarga(r.pengguna),
       judul_buku: r.buku.judul,
       kode_barcode: r.eksemplar?.kode_barcode ?? null,
       waktu_tenggat: r.waktu_tenggat?.toISOString() ?? null,

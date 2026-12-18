@@ -58,14 +58,14 @@ interface LaporanResponse {
       id: string;
       nama_lengkap: string;
       nomor_induk: string;
-      kelas_atau_jabatan: string;
+      keterangan_warga: string;
       status_blokir: string;
     }>;
     top_peminjam: Array<{
       pengguna_id: string;
       nama_lengkap: string;
       nomor_induk: string;
-      kelas_atau_jabatan: string;
+      keterangan_warga: string;
       total_pinjam: number;
     }>;
   };
@@ -449,7 +449,7 @@ export default function LaporanPage() {
                           <tr key={u.pengguna_id}>
                             <td className="py-2 pr-3 font-mono">{u.nomor_induk}</td>
                             <td className="py-2 pr-3 font-semibold text-heading">{u.nama_lengkap}</td>
-                            <td className="py-2 pr-3 text-muted-foreground">{u.kelas_atau_jabatan}</td>
+                            <td className="py-2 pr-3 text-muted-foreground">{u.keterangan_warga}</td>
                             <td className="py-2 text-right font-bold text-primary">{u.total_pinjam}</td>
                           </tr>
                         ))}
@@ -529,7 +529,7 @@ export default function LaporanPage() {
                         <th className="py-2 pr-3">Nomor Induk</th>
                         <th className="py-2 pr-3">Nama</th>
                         <th className="py-2 pr-3">Buku</th>
-                        <th className="py-2 pr-3 text-right">Terlambat</th>
+                        <th className="py-2 pr-3 text-right">Periode denda</th>
                         <th className="py-2 text-right">Nominal</th>
                       </tr>
                     </thead>
@@ -539,7 +539,7 @@ export default function LaporanPage() {
                           <td className="py-2 pr-3 font-mono">{d.nomor_induk}</td>
                           <td className="py-2 pr-3 font-semibold text-heading">{d.nama_lengkap}</td>
                           <td className="py-2 pr-3 text-muted-foreground">{d.judul_buku}</td>
-                          <td className="py-2 pr-3 text-right">{d.hari_terlambat} hari</td>
+                          <td className="py-2 pr-3 text-right">{d.hari_terlambat}</td>
                           <td className="py-2 text-right font-bold text-destructive">
                             Rp {d.nominal.toLocaleString("id-ID")}
                           </td>

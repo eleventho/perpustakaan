@@ -390,7 +390,7 @@ Alamat email tidak diisi oleh Admin dan dalam kondisi awal harus kosong.
 
 Jangan mewajibkan setiap Warga memiliki email.
 
-# BAGIAN 7 — SISTEM DENDA HARIAN
+# BAGIAN 7 — SISTEM DENDA KETERLAMBATAN
 
 BILIK menggunakan sistem penambahan denda otomatis berdasarkan keterlambatan pengembalian.
 
@@ -398,39 +398,35 @@ BILIK menggunakan sistem penambahan denda otomatis berdasarkan keterlambatan pen
 
 Ketentuan yang telah disepakati:
 
-- Tarif denda harian mengikuti konfigurasi aturan perpustakaan.
-- Rp500 per hari merupakan contoh tarif, bukan nilai yang boleh di-hardcode tanpa memeriksa konfigurasi.
+- Tarif denda per periode 24 jam mengikuti konfigurasi aturan perpustakaan.
+- Rp500 per periode 24 jam merupakan contoh tarif, bukan nilai yang boleh di-hardcode tanpa memeriksa konfigurasi.
 - Tidak ada batas maksimum akumulasi denda.
 - Hari libur dan akhir pekan tetap dihitung.
-- Penghitungan dilakukan setiap pukul 00.00 WIB.
+- Denda pertama dikenakan begitu waktu jatuh tempo terlewati, lalu bertambah setiap 24 jam.
+- Akrual berhenti ketika buku dikembalikan dan dikonfirmasi petugas.
 - Pembayaran harus dilakukan sekaligus lunas.
 - Pelunasan harus dikonfirmasi Admin.
 - Penambahan dan penyelesaian denda dicatat dalam riwayat transaksi dan Audit Log.
 
 ## 7.2. Penambahan denda
 
-Pada setiap pukul 00.00 WIB:
+Backend menghitung denda berdasarkan selisih waktu aktual:
 
-1. Sistem memeriksa peminjaman aktif yang telah melewati jatuh tempo.
-2. Sistem menentukan transaksi yang masih memenuhi syarat pengenaan denda.
-3. Sistem menambahkan tarif harian.
-4. Sistem membuat catatan penambahan denda.
-5. Sistem memperbarui total denda.
-6. Warga menerima notifikasi.
+1. Jika waktu sekarang belum melewati jatuh tempo, denda bernilai nol.
+2. Saat waktu jatuh tempo terlewati, denda pertama dikenakan.
+3. Setiap 24 jam setelahnya, sistem menambah satu tarif.
+4. Saat buku dikembalikan, sistem menghentikan akrual dan menyimpan nilai final.
 
 Contoh:
-- Denda harian: Rp500.
-- Denda sebelumnya: Rp1.000.
-- Penambahan hari ini: Rp500.
-- Total denda: Rp1.500.
+- Tarif per 24 jam: Rp500.
+- Pinjaman baru melewati jatuh tempo: denda Rp500.
+- Setelah 24 jam berikutnya: total denda Rp1.000.
 
 Contoh tersebut hanya ilustrasi.
 
-Gunakan waktu server dengan zona waktu `Asia/Jakarta`.
+Gunakan timestamp jatuh tempo dan waktu server. Zona waktu `Asia/Jakarta` digunakan untuk menampilkan waktu, bukan untuk mengubah batas periode 24 jam.
 
-Pastikan satu transaksi tidak mendapatkan penambahan denda ganda pada tanggal yang sama, termasuk ketika scheduler mengalami retry.
-
-Penambahan denda berhenti ketika pengembalian buku berhasil dikonfirmasi.
+Backend menghitung saldo terkini saat pinjaman dibaca dan saat pengembalian diproses. Jadwal harian merekonsiliasi catatan serta mengirim notifikasi, bukan menentukan jumlah periode denda.
 
 ## 7.3. Notifikasi denda harian
 

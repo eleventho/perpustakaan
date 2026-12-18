@@ -107,13 +107,13 @@ flowchart TB
         A_Switch --> A_Dash
 
         subgraph A_MODUL ["Modul Sidebar Admin"]
-            M_Sirkulasi["Meja Sirkulasi<br/>- Klaim Pengajuan Online<br/>  Scan Kartu + Barcode BK-xxxx<br/>- Pinjam Langsung Offline<br/>  Scan Kartu + Barcode Tersedia<br/>- Pengembalian Buku Fisik<br/>  Pilih Kondisi: Baik/Rusak/Hilang<br/>- Hitung Denda Rp500/hari Otomatis"]:::adminAksi
+            M_Sirkulasi["Meja Sirkulasi<br/>- Klaim Pengajuan Online<br/>  Scan Kartu + Barcode BK-xxxx<br/>- Pinjam Langsung Offline<br/>  Scan Kartu + Barcode Tersedia<br/>- Pengembalian Buku Fisik<br/>  Pilih Kondisi: Baik/Rusak/Hilang<br/>- Denda Rp500 saat terlambat, lalu tiap 24 jam"]:::adminAksi
             M_Perpanjangan["Konfirmasi Perpanjangan<br/>- Lihat Alasan Warga<br/>- Setujui / Ubah Hari via Stepper<br/>- Tolak dengan Alasan + Commit"]:::adminAksi
             M_Katalog["Koleksi & Eksemplar<br/>- CRUD Master Buku & Kategori<br/>- CRUD Eksemplar Fisik<br/>- Cetak Label Barcode BK-xxxx"]:::adminAksi
             M_Opname["Stock Opname Fast-Scan<br/>- Buat Sesi Baru<br/>- Pindai Barcode Beruntun<br/>- Tinjau Selisih / Diff<br/>- Commit Opname + Pesan"]:::adminAksi
             M_Denda["Denda & Pelunasan<br/>- Konfirmasi Lunas Tunai<br/>- Koreksi Nominal Tunggal/Batch<br/>- Pembebasan Denda + Commit"]:::adminAksi
             M_Anggota["Keanggotaan & Blokir<br/>- CRUD Akun Warga<br/>- Buka Blokir Permanen<br/>- Soft Delete Lulus/Pindah<br/>- Hard Delete Salah Buat"]:::adminAksi
-            M_Kebijakan["Pengaturan Kebijakan Sistem<br/>- Tarif Denda per Hari<br/>- Durasi Pinjam Default<br/>- Kuota Maks Buku Aktif<br/>- Batas Pengambilan 24 Jam<br/>- Kapasitas Antrean FIFO"]:::adminAksi
+            M_Kebijakan["Pengaturan Kebijakan Sistem<br/>- Tarif Denda per 24 Jam<br/>- Durasi Pinjam Default<br/>- Kuota Maks Buku Aktif<br/>- Batas Pengambilan 24 Jam<br/>- Kapasitas Antrean FIFO"]:::adminAksi
             M_AuditLog["Audit Log & Commit History<br/>- Kronologi Seluruh Transaksi<br/>- Filter Aktor, Aksi, Tanggal<br/>- Read-Only / Immutable"]:::adminAksi
             M_Master["KHUSUS Admin Master<br/>- Tambah / Cabut Akun Admin<br/>- Proteksi Kekebalan Master"]:::adminAksi
         end

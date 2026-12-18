@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { keteranganWarga } from "@/lib/pengguna";
 import {
   ALASAN_LAPORAN_LABEL_MAP,
   formatKodeLaporan,
@@ -34,7 +35,9 @@ export async function GET(
                 id: true,
                 nama_lengkap: true,
                 nomor_induk: true,
-                kelas_atau_jabatan: true,
+                jabatan: true,
+                kelas: true,
+                jurusan: true,
                 foto_url: true,
                 blokir_ulasan_hingga: true,
               },
@@ -63,7 +66,9 @@ export async function GET(
                     id: true,
                     nama_lengkap: true,
                     nomor_induk: true,
-                    kelas_atau_jabatan: true,
+                    jabatan: true,
+                    kelas: true,
+                    jurusan: true,
                   },
                 },
               },
@@ -115,7 +120,7 @@ export async function GET(
             id: laporan.ulasan.pengguna.id,
             nama_lengkap: laporan.ulasan.pengguna.nama_lengkap,
             nomor_induk: laporan.ulasan.pengguna.nomor_induk,
-            kelas_atau_jabatan: laporan.ulasan.pengguna.kelas_atau_jabatan,
+            keterangan_warga: keteranganWarga(laporan.ulasan.pengguna),
             foto_url: laporan.ulasan.pengguna.foto_url,
             blokir_ulasan_hingga:
               laporan.ulasan.pengguna.blokir_ulasan_hingga?.toISOString() ?? null,
@@ -131,7 +136,10 @@ export async function GET(
           deskripsi: item.deskripsi,
           status: item.status,
           created_at: item.created_at.toISOString(),
-          pelapor: item.pelapor,
+          pelapor: {
+            ...item.pelapor,
+            keterangan_warga: keteranganWarga(item.pelapor),
+          },
         })),
       },
     });

@@ -14,7 +14,7 @@ Seluruh dokumen di folder `docs/` ini telah dikonsolidasikan berdasarkan keputus
 * [Glosarium Resmi (`00-konteks/glosarium.md`)](00-konteks/glosarium.md): Kamus istilah resmi antarmuka (UI) dan istilah teknis kode/database.
 
 ### 01 — Arsitektur & Spesifikasi Backend (P1)
-* [Aturan Bisnis Final (`01-arsitektur/aturan-bisnis.md`)](01-arsitektur/aturan-bisnis.md): Aturan sirkulasi, kuota, denda Rp500/hari, no-show 24 jam, antrean FIFO, dan perpanjangan.
+* [Aturan Bisnis Final (`01-arsitektur/aturan-bisnis.md`)](01-arsitektur/aturan-bisnis.md): Aturan sirkulasi, kuota, denda Rp500 saat terlambat lalu tiap 24 jam, no-show 24 jam, antrean FIFO, dan perpanjangan.
 * [Spesifikasi Teknis Backend (`01-arsitektur/spesifikasi-backend.md`)](01-arsitektur/spesifikasi-backend.md): Acuan lengkap Tim Backend (Matriks Role & RBAC Admin Master/Admin/Warga, State Machine, Git-Style Commit & Audit Log, Stock Opname, Notifikasi & Cron, Hybrid Soft/Hard Delete).
 * [Workflow Peran Backend Super Detail (`01-arsitektur/workflow-peran-backend.md`)](01-arsitektur/workflow-peran-backend.md): Peta eksekusi backend end-to-end per peran (`warga`, `admin`, `admin_master`, dan `sistem_cron`), validasi RBAC, query atomik, dan error handling.
 * [Diagram Workflow Lengkap (`01-arsitektur/workflow-diagram.md`)](01-arsitektur/workflow-diagram.md): Diagram Mermaid interaktif seluruh alur sistem (4 zona: Warga, Backend, Admin, dan Cron Jobs) dengan relasi lintas zona.

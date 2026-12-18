@@ -80,7 +80,7 @@ export async function PATCH(request: NextRequest) {
         pengguna_id: auth.pengguna.id,
         konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
         aksi: "ubah_kebijakan",
-        pesan_commit: `Memperbarui kebijakan sirkulasi (durasi ${k.durasi_pinjam_hari}h, denda Rp${k.denda_per_hari}/h)`,
+        pesan_commit: `Memperbarui kebijakan sirkulasi (durasi ${k.durasi_pinjam_hari}h, denda Rp${k.denda_per_hari}/24 jam)`,
         tabel: "kebijakan_sistem",
         entitas_id: "default",
         data_baru: parsed.data,

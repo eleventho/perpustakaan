@@ -11,7 +11,8 @@ export type RealtimeTopic =
   | "eksemplar"
   | "denda"
   | "pengguna"
-  | "buku_tamu";
+  | "buku_tamu"
+  | "literasi";
 
 interface UseRealtimeSyncOptions {
   enabled: boolean;
@@ -93,6 +94,23 @@ export function useRealtimeSync({
           })
       : null;
 
+    const literasiChannel =
+      supabase && konteks !== "admin" && topicSet.has("literasi")
+        ? supabase
+            .channel("bilik:signals:literasi")
+            .on("broadcast", { event: "update" }, (msg) => {
+              const payload = msg?.payload as { id?: string; topic?: string } | undefined;
+              if (!payload?.topic || topicSet.has(payload.topic)) {
+                scheduleSync(payload?.id);
+              }
+            })
+            .subscribe((status) => {
+              if (status === "SUBSCRIBED") {
+                isConnected = true;
+              }
+            })
+        : null;
+
     // 2. SSE lokal terautentikasi
     const source = new EventSource(
       `/api/v1/realtime/stream?konteks=${encodeURIComponent(konteks)}`
@@ -146,6 +164,9 @@ export function useRealtimeSync({
       source.close();
       if (supabase && channel) {
         void supabase.removeChannel(channel);
+      }
+      if (supabase && literasiChannel) {
+        void supabase.removeChannel(literasiChannel);
       }
     };
   }, [enabled, konteks, userId, topicsKey, fallbackIntervalMs]);

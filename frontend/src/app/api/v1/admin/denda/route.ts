@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { keteranganWarga } from "@/lib/pengguna";
 
 export async function GET() {
   try {
@@ -12,7 +13,16 @@ export async function GET() {
 
     const list = await prisma.denda.findMany({
       include: {
-        pengguna: { select: { id: true, nama_lengkap: true, nomor_induk: true, kelas_atau_jabatan: true } },
+        pengguna: {
+          select: {
+            id: true,
+            nama_lengkap: true,
+            nomor_induk: true,
+            jabatan: true,
+            kelas: true,
+            jurusan: true,
+          },
+        },
         pinjaman: { include: { eksemplar: { include: { buku: true } } } },
       },
       orderBy: { created_at: "desc" },
@@ -23,7 +33,7 @@ export async function GET() {
         id: d.id,
         nama_peminjam: d.pengguna.nama_lengkap,
         nomor_induk: d.pengguna.nomor_induk,
-        kelas_atau_jabatan: d.pengguna.kelas_atau_jabatan,
+        keterangan_warga: keteranganWarga(d.pengguna),
         judul_buku: d.pinjaman.eksemplar.buku.judul,
         kode_barcode: d.pinjaman.eksemplar.kode_barcode,
         jumlah_hari_terlambat: d.jumlah_hari_terlambat,

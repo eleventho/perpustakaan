@@ -6,7 +6,7 @@ import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
-import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
+import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 
 function getJakartaDateKey(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -38,13 +38,13 @@ export async function POST(request: NextRequest) {
     const todayStartDate = new Date(todayStartMs);
 
     const kebijakan = await prisma.kebijakanSistem.findFirst();
-    const dendaPerHari = kebijakan?.denda_per_hari ?? 500;
+    const tarifPer24Jam = kebijakan?.denda_per_hari ?? 500;
 
     let returnRemindersSent = 0;
     let overdueMarked = 0;
     let finesAccrued = 0;
 
-    // 1. Evaluasi pinjaman aktif / terlambat berdasarkan hari kalender WIB
+    // 1. Evaluasi pinjaman aktif / terlambat berdasarkan siklus 24 jam
     const activeLoans = await prisma.pinjaman.findMany({
       where: {
         status: { in: ["aktif", "terlambat"] },
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
               pengguna_id: p.pengguna_id,
               target_peran: "warga",
               judul,
-              pesan: `Buku "${p.eksemplar.buku.judul}" (${p.eksemplar.kode_barcode}) ${keterangan}. Harap kembalikan tepat waktu untuk menghindari denda Rp${dendaPerHari.toLocaleString("id-ID")}/hari.`,
+              pesan: `Buku "${p.eksemplar.buku.judul}" (${p.eksemplar.kode_barcode}) ${keterangan}. Harap kembalikan tepat waktu. Denda Rp${tarifPer24Jam.toLocaleString("id-ID")} dikenakan saat terlambat, lalu bertambah setiap 24 jam.`,
               tautan: "/profil?tab=peminjaman",
             },
           });
@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      if (hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, now) > 0) {
+      if (hitungHariTerlambat24Jam(p.tanggal_jatuh_tempo, now) > 0) {
         const hasilDenda = await prisma.$transaction(async (tx) => {
           const pinjamanTerkini = await tx.pinjaman.findFirst({
             where: {
@@ -119,12 +119,12 @@ export async function POST(request: NextRequest) {
           });
           if (!pinjamanTerkini) return null;
 
-          const daysOverdue = hitungHariTerlambatKalenderWIB(
+          const daysOverdue = hitungHariTerlambat24Jam(
             pinjamanTerkini.tanggal_jatuh_tempo,
             now
           );
           if (daysOverdue === 0) return null;
-          const expectedNominal = daysOverdue * dendaPerHari;
+          const expectedNominal = daysOverdue * tarifPer24Jam;
 
           let pinjamanBerubah = false;
           if (pinjamanTerkini.status === "aktif") {
@@ -164,8 +164,8 @@ export async function POST(request: NextRequest) {
               data: {
                 pengguna_id: p.pengguna_id,
                 target_peran: "warga",
-                judul: "Keterlambatan & Denda Harian",
-                pesan: `Buku "${p.eksemplar.buku.judul}" (${p.eksemplar.kode_barcode}) terlambat ${daysOverdue} hari. Total denda saat ini: Rp${expectedNominal.toLocaleString("id-ID")} (Rp${dendaPerHari.toLocaleString("id-ID")}/hari).`,
+                judul: "Keterlambatan & Denda",
+                pesan: `Pinjaman buku "${p.eksemplar.buku.judul}" (${p.eksemplar.kode_barcode}) telah melewati waktu jatuh tempo. Total denda saat ini: Rp${expectedNominal.toLocaleString("id-ID")} (bertambah Rp${tarifPer24Jam.toLocaleString("id-ID")} setiap 24 jam).`,
                 tautan: "/profil?tab=peminjaman",
               },
             });
@@ -180,7 +180,7 @@ export async function POST(request: NextRequest) {
               where: { id: existingFine.id },
               data: {
                 jumlah_hari_terlambat: daysOverdue,
-                nominal: daysOverdue * dendaPerHari,
+                nominal: daysOverdue * tarifPer24Jam,
               },
             });
             idDenda = existingFine.id;
@@ -189,7 +189,7 @@ export async function POST(request: NextRequest) {
                 pengguna_id: p.pengguna_id,
                 target_peran: "warga",
                 judul: "Akumulasi Denda Keterlambatan",
-                pesan: `Buku "${p.eksemplar.buku.judul}" (${p.eksemplar.kode_barcode}) terlambat ${daysOverdue} hari. Total denda saat ini: Rp${expectedNominal.toLocaleString("id-ID")} (Rp${dendaPerHari.toLocaleString("id-ID")}/hari).`,
+                pesan: `Pinjaman buku "${p.eksemplar.buku.judul}" (${p.eksemplar.kode_barcode}) telah melewati waktu jatuh tempo. Total denda saat ini: Rp${expectedNominal.toLocaleString("id-ID")} (bertambah Rp${tarifPer24Jam.toLocaleString("id-ID")} setiap 24 jam).`,
                 tautan: "/profil?tab=peminjaman",
               },
             });

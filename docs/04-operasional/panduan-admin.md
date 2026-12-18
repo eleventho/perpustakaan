@@ -16,7 +16,7 @@ Dokumen ini menggabungkan seluruh panduan operasional harian (Meja Sirkulasi, St
    - Sistem otomatis memvalidasi bebas denda, tidak diblokir, dan kuota maksimal 1 buku aktif.
 3. **Pengembalian Buku:**
    - Pindai barcode buku dan pilih kondisi fisik (`baik`, `rusak`, `hilang`).
-   - Jika terlambat, denda Rp500/hari/buku diterbitkan otomatis ke akun warga.
+   - Jika melewati jatuh tempo, denda pertama sesuai tarif kebijakan dikenakan saat itu juga, lalu bertambah dengan tarif yang sama setiap 24 jam sampai buku dikembalikan.
 4. **Konfirmasi Perpanjangan:**
    - Buka daftar ajuan perpanjangan, tinjau alasan warga, setujui sesuai ajuan atau ubah jumlah hari dengan stepper `-`/`+`, atau tolak dengan alasan wajib + `pesan_commit`.
 

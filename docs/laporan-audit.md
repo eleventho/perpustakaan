@@ -15,6 +15,8 @@ Pembaruan status: 6 Desember 2026
 Jenis audit: audit source statis dan verifikasi pascaperubahan. Setelah persetujuan pemilik, roster Supabase juga di-reset dalam transaksi database.
 Cakupan utama: frontend/src, frontend/prisma, docs, skrip, kontrak API, konfigurasi frontend, serta pemeriksaan advisori dependensi dan praktik keamanan repository.
 
+Pembaruan klasifikasi roster: migrasi 19 Desember 2026 memisahkan `jabatan`, `kelas`, dan `jurusan`; data lama ditetapkan sebagai `siswa`, `XII`, `SIJA`.
+
 ## A. Ringkasan Eksekutif
 
 BILIK memiliki fondasi yang cukup baik: TypeScript strict, Prisma schema dengan relasi, autentikasi cookie httpOnly, guard admin, transaksi serializable pada sejumlah mutasi sirkulasi, pagination untuk beberapa daftar, cache katalog, dan sinkronisasi realtime. Pemeriksaan lokal menunjukkan typecheck lulus, 9 unit test lulus, lint tanpa error, dan skrip kontras lulus.

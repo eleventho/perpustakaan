@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ambilSesiAktif } from "@/server/auth";
 import { prisma } from "@/server/prisma";
-import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
+import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 
 export async function GET() {
   try {
@@ -60,7 +60,7 @@ export async function GET() {
     ]);
     const sekarang = new Date();
     const hariTerlambat = pinjamanAktif
-      ? hitungHariTerlambatKalenderWIB(
+      ? hitungHariTerlambat24Jam(
           pinjamanAktif.tanggal_jatuh_tempo,
           sekarang
         )
@@ -81,7 +81,9 @@ export async function GET() {
         nomor_telepon: u.nomor_telepon,
         email_terverifikasi_pada: u.email_terverifikasi_pada?.toISOString() ?? null,
         foto_url: (u as { foto_url?: string | null }).foto_url ?? null,
-        kelas_atau_jabatan: u.kelas_atau_jabatan,
+        jabatan: u.jabatan,
+        kelas: u.kelas,
+        jurusan: u.jurusan,
         peran: u.peran,
         is_admin_master: u.is_admin_master,
         status_blokir: u.status_blokir,

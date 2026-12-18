@@ -32,7 +32,7 @@ interface KunjunganRow {
   pengguna_id: string;
   nama_lengkap: string;
   nomor_induk: string;
-  kelas_atau_jabatan: string;
+  keterangan_warga: string;
   admin_nama: string;
 }
 
@@ -40,7 +40,7 @@ interface MemberCandidate {
   id: string;
   nomor_induk: string;
   nama_lengkap: string;
-  kelas_atau_jabatan: string;
+  keterangan_warga: string;
   status_blokir: string;
 }
 
@@ -56,7 +56,7 @@ export default function BukuTamuPage() {
     member?: {
       nama_lengkap: string;
       nomor_induk: string;
-      kelas_atau_jabatan: string;
+      keterangan_warga: string;
       waktu_kunjungan: string;
     };
   } | null>(null);
@@ -287,7 +287,7 @@ export default function BukuTamuPage() {
   const exportSelected = () => {
     const selectedRows = rows.filter((row) => selectedIds.has(row.id));
     const csv = [["anggota", "nomor_induk", "kelas", "waktu", "metode", "admin"].join(","), ...selectedRows.map((row) =>
-      [row.nama_lengkap, row.nomor_induk, row.kelas_atau_jabatan, row.waktu_kunjungan, row.metode, row.admin_nama]
+      [row.nama_lengkap, row.nomor_induk, row.keterangan_warga, row.waktu_kunjungan, row.metode, row.admin_nama]
         .map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")
     )].join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -363,7 +363,7 @@ export default function BukuTamuPage() {
             <p className="font-semibold">{feedback.message}</p>
             {feedback.member && (
               <p className="text-xs opacity-90">
-                {feedback.member.kelas_atau_jabatan} · Tercatat pukul{" "}
+                {feedback.member.keterangan_warga} · Tercatat pukul{" "}
                 {new Date(feedback.member.waktu_kunjungan).toLocaleTimeString("id-ID")} WIB
               </p>
             )}
@@ -452,7 +452,7 @@ export default function BukuTamuPage() {
                   <div>
                     <div className="font-semibold text-heading">{m.nama_lengkap}</div>
                     <div className="text-muted-foreground">
-                      {m.nomor_induk} · {m.kelas_atau_jabatan}
+                      {m.nomor_induk} · {m.keterangan_warga}
                     </div>
                   </div>
                   <Badge variant="outline" className="text-[10px]">
@@ -468,7 +468,7 @@ export default function BukuTamuPage() {
               <div>
                 <div className="font-bold text-heading">{selectedMember.nama_lengkap}</div>
                 <div className="text-muted-foreground">
-                  {selectedMember.nomor_induk} · {selectedMember.kelas_atau_jabatan}
+                  {selectedMember.nomor_induk} · {selectedMember.keterangan_warga}
                 </div>
               </div>
               <Button
@@ -572,7 +572,7 @@ export default function BukuTamuPage() {
                         {r.nomor_induk}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-muted-foreground">{r.kelas_atau_jabatan}</td>
+                    <td className="py-3 px-4 text-muted-foreground">{r.keterangan_warga}</td>
                     <td className="py-3 px-4">
                       {new Date(r.waktu_kunjungan).toLocaleString("id-ID")}
                     </td>

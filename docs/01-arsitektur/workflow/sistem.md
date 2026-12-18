@@ -18,10 +18,10 @@ Workflow ini dijalankan secara otomatis oleh server backend di latar belakang ta
 
 ---
 
-## 2. Deteksi Keterlambatan Pinjaman Harian (Setiap Hari Pukul 00:05 WIB)
-1. Server mencari seluruh `pinjaman` berstatus `aktif` dengan `tanggal_jatuh_tempo < CURRENT_DATE` (zona `Asia/Jakarta`).
-2. Ubah status pinjaman menjadi `terlambat`.
-3. Kirim notifikasi *in-app* dan *email* pemberitahuan keterlambatan (hanya 1x saat pertama kali status berubah menjadi `terlambat` agar tidak spam).
+## 2. Rekonsiliasi Keterlambatan Pinjaman & Denda (Cron Harian)
+1. Keputusan transaksi menghitung keterlambatan dari waktu jatuh tempo aktual: denda pertama berlaku segera setelah jatuh tempo terlewati, lalu bertambah satu tarif setiap 24 jam.
+2. Akrual berhenti saat buku dikembalikan. Proses pengembalian menyimpan jumlah final dalam transaksi yang sama; Cron merekonsiliasi status dan catatan denda untuk pinjaman yang belum dikembalikan.
+3. Cron mengirim pemberitahuan keterlambatan atau perubahan nominal denda. Proses transaksi dan nominal yang ditampilkan dari pinjaman aktif tidak menunggu Cron.
 
 ---
 

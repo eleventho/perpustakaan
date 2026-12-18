@@ -13,7 +13,9 @@ interface AdminUserRow {
   id: string;
   nomor_induk: string;
   nama_lengkap: string;
-  kelas_atau_jabatan: string;
+  jabatan: "siswa" | "guru" | "staf";
+  kelas: string;
+  jurusan: string;
   peran: string[];
   is_admin_master: boolean;
 }
@@ -144,7 +146,11 @@ export default function ManajemenAdminPage() {
                           <div>
                             <div className="font-bold text-heading">{item.nama_lengkap}</div>
                             <div className="text-[11px] text-muted-foreground">
-                              {item.kelas_atau_jabatan}
+                              {item.jabatan === "siswa"
+                                ? `${item.kelas} - ${item.jurusan}`
+                                : item.jabatan === "guru"
+                                  ? "Guru"
+                                  : "Staf"}
                             </div>
                           </div>
                         </div>

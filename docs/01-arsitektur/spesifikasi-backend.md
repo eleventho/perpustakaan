@@ -41,6 +41,13 @@ Dokumen ini merupakan pedoman teknis lengkap untuk implementasi backend permanen
 | CRUD Akun `admin` & Pemberian/Pencabutan Role Admin | ❌ | ❌ | ✅ (Eksklusif) |
 | Ubah / Hapus Baris `log_audit` & `commit` | ❌ | ❌ | ❌ (Dilarang Mutlak) |
 
+### 1.4 Klasifikasi Warga
+
+- Tabel `pengguna` menyimpan `jabatan`, `kelas`, dan `jurusan` sebagai kolom terpisah.
+- `jabatan` hanya menerima `siswa`, `guru`, atau `staf`.
+- `kelas` dan `jurusan` wajib diisi untuk `siswa`; akun `guru` dan `staf` menyimpan `-` pada kedua kolom.
+- Peran akses (`warga`, `admin`, `admin_master`) tetap terpisah dari jabatan warga.
+
 ---
 
 ## 2. Kebijakan Penghapusan Akun (Hybrid Delete)
@@ -82,7 +89,7 @@ Seluruh status wajib menggunakan enum Bahasa Indonesia `snake_case` yang konsist
 ### 3.3 Pinjaman (`status_pinjaman`)
 - `kode_pinjaman` diterbitkan ketika serah terima dikonfirmasi dan tetap mengikuti pinjaman hingga selesai.
 - Untuk pinjaman dari pengajuan, `reservasi_id` menghubungkan nomor pinjaman dengan `kode_reservasi` dan `kode_antrean` asal.
-- `aktif` $\rightarrow$ `terlambat` (otomatis oleh Cron Job harian saat `CURRENT_DATE > tanggal_jatuh_tempo`)
+- `aktif` $\rightarrow$ `terlambat` (ditentukan backend saat waktu server melewati `tanggal_jatuh_tempo`; Cron harian hanya merekonsiliasi status tersimpan)
 - `aktif` / `terlambat` $\rightarrow$ `selesai` (saat dikembalikan fisik di meja petugas; jika `terlambat`, otomatis terbitkan baris di tabel `denda`).
 
 ### 3.4 Ajuan Perpanjangan (`status_ajuan_perpanjangan`)
@@ -139,7 +146,7 @@ Untuk mendukung Stock Opname yang nyaman dan akurat:
 
 ### 6.3 Pemicu Transaksi & Tugas Terjadwal
 1. **Kedaluwarsa Pengajuan:** Sebelum aksi yang memakai warga atau buku terkait, backend memproses pengajuan yang sudah melewati tenggat di dalam transaksi yang sama. Pengajuan dilepas dan antrean FIFO dipromosikan tanpa menunggu Cron. Jadwal tiap 15 menit menjadi rekonsiliasi cadangan dan pemicu pengingat, bukan syarat untuk memutuskan kelayakan aksi berikutnya.
-2. **Keterlambatan & Denda:** Backend menghitung status keterlambatan dan denda berjalan berdasarkan selisih hari kalender WIB saat pinjaman dibaca atau dikembalikan. Pengembalian menyimpan nilai final. Job harian pukul 00:05 WIB merekonsiliasi status dan catatan denda serta mengirim pemberitahuan; tanpa pemicu terjadwal, serverless tidak dapat mengirim perubahan spontan saat sistem idle.
+2. **Keterlambatan & Denda:** Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Perhitungan berhenti saat buku dikembalikan dan nilai final disimpan pada transaksi pengembalian. Job harian pukul 00:05 WIB merekonsiliasi status dan catatan denda serta mengirim pemberitahuan; tanpa pemicu terjadwal, serverless tidak dapat mengirim perubahan spontan saat sistem idle.
 3. **Job Pengingat Pengembalian:** Kirim pengingat H-3, H-1, dan Hari-H sebelum tanggal jatuh tempo pengembalian.
 
 Jadwal pengajuan didefinisikan di `frontend/vercel.json`. Untuk pengujian

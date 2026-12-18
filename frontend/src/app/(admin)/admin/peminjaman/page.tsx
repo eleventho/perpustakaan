@@ -18,7 +18,7 @@ interface PeminjamanRow {
   status: string;
   nama_peminjam: string;
   nomor_induk: string;
-  kelas_atau_jabatan: string;
+  keterangan_warga: string;
   judul_buku: string;
   kode_barcode: string;
   tanggal_pinjam: string;
@@ -221,7 +221,7 @@ function DaftarPeminjamanContent() {
                     <td className="py-3 px-4">
                       <div className="font-bold text-heading">{p.nama_peminjam}</div>
                       <div className="text-[11px] text-muted-foreground">
-                        {p.nomor_induk} · {p.kelas_atau_jabatan}
+                        {p.nomor_induk} · {p.keterangan_warga}
                       </div>
                     </td>
                     <td className="py-3 px-4">

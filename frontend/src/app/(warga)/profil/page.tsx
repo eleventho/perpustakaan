@@ -74,7 +74,7 @@ const TAB_LABELS: Record<ProfileTab, string> = {
   dashboard: "Dashboard",
   peminjaman: "Peminjaman Buku",
   antrean: "Antrean Buku",
-  riwayat: "Riwayat Membaca",
+  riwayat: "Pekan Literasi",
   ulasan: "Ulasan Anda",
   favorit: "Favorit",
   "data-pribadi": "Data Pribadi",
@@ -338,7 +338,9 @@ export default function ProfilPage() {
           <TabDataPribadi
             initialNama={user.nama_lengkap}
             initialIdentitas={user.nomor_induk}
-            initialKelas={user.kelas_atau_jabatan}
+            initialJabatan={user.jabatan}
+            initialKelas={user.kelas}
+            initialJurusan={user.jurusan}
             initialFotoUrl={user.foto_url || null}
           />
           <nav aria-label="Pengaturan akun" className="space-y-1 lg:hidden">
@@ -476,7 +478,7 @@ export default function ProfilPage() {
                       {user.nama_lengkap}
                     </p>
                     <p className="truncate text-xs font-semibold text-primary">
-                      {user.kelas_atau_jabatan}
+                      {user.kelas_atau_unit}
                     </p>
                     <p className="font-mono text-xs text-muted-foreground">
                       {user.nomor_induk}
@@ -708,7 +710,7 @@ export default function ProfilPage() {
           <ProfileBanner
             nama={user.nama_lengkap}
             identitas={user.nomor_induk}
-            kelas={user.kelas_atau_jabatan}
+            kelas={user.kelas_atau_unit}
             fotoUrl={user.foto_url || null}
           />
 

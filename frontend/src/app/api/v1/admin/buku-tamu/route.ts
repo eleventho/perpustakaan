@@ -6,6 +6,7 @@ import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { createRequestProfiler } from "@/server/perf";
+import { keteranganWarga } from "@/lib/pengguna";
 
 const bukuTamuPostSchema = z.discriminatedUnion("metode", [
   z.object({
@@ -55,7 +56,9 @@ export async function GET(request: NextRequest) {
             id: true,
             nomor_induk: true,
             nama_lengkap: true,
-            kelas_atau_jabatan: true,
+            jabatan: true,
+            kelas: true,
+            jurusan: true,
             status_blokir: true,
           },
           orderBy: { nama_lengkap: "asc" },
@@ -68,6 +71,9 @@ export async function GET(request: NextRequest) {
     const page = Math.max(Number(sp.get("page") || "1"), 1);
     const limit = Math.min(Math.max(Number(sp.get("limit") || "25"), 1), 100);
     const q = (sp.get("q") || "").trim().slice(0, 100);
+    const jabatanCari = ["siswa", "guru", "staf"].find(
+      (nilai) => nilai === q.toLowerCase()
+    );
     const dariParam = sp.get("dari");
     const sampaiParam = sp.get("sampai");
 
@@ -87,7 +93,9 @@ export async function GET(request: NextRequest) {
               OR: [
                 { nama_lengkap: { contains: q, mode: "insensitive" as const } },
                 { nomor_induk: { contains: q, mode: "insensitive" as const } },
-                { kelas_atau_jabatan: { contains: q, mode: "insensitive" as const } },
+                { kelas: { contains: q, mode: "insensitive" as const } },
+                { jurusan: { contains: q, mode: "insensitive" as const } },
+                ...(jabatanCari ? [{ jabatan: jabatanCari as "siswa" | "guru" | "staf" }] : []),
               ],
             },
           }
@@ -109,7 +117,9 @@ export async function GET(request: NextRequest) {
                   id: true,
                   nama_lengkap: true,
                   nomor_induk: true,
-                  kelas_atau_jabatan: true,
+                  jabatan: true,
+                  kelas: true,
+                  jurusan: true,
                 },
               },
               admin: {
@@ -138,7 +148,7 @@ export async function GET(request: NextRequest) {
       pengguna_id: r.pengguna.id,
       nama_lengkap: r.pengguna.nama_lengkap,
       nomor_induk: r.pengguna.nomor_induk,
-      kelas_atau_jabatan: r.pengguna.kelas_atau_jabatan,
+      keterangan_warga: keteranganWarga(r.pengguna),
       admin_nama: r.admin.nama_lengkap,
     }));
 
@@ -197,7 +207,9 @@ export async function POST(request: NextRequest) {
             id: true,
             nomor_induk: true,
             nama_lengkap: true,
-            kelas_atau_jabatan: true,
+            jabatan: true,
+            kelas: true,
+            jurusan: true,
             status_blokir: true,
           },
         });
@@ -211,7 +223,9 @@ export async function POST(request: NextRequest) {
           id: true,
           nomor_induk: true,
           nama_lengkap: true,
-          kelas_atau_jabatan: true,
+          jabatan: true,
+          kelas: true,
+          jurusan: true,
           status_blokir: true,
         },
       });
@@ -269,7 +283,7 @@ export async function POST(request: NextRequest) {
             pengguna_id: member.id,
             nama_lengkap: member.nama_lengkap,
             nomor_induk: member.nomor_induk,
-            kelas_atau_jabatan: member.kelas_atau_jabatan,
+            keterangan_warga: keteranganWarga(member),
           },
         },
         200,
@@ -322,7 +336,7 @@ export async function POST(request: NextRequest) {
           pengguna_id: member.id,
           nama_lengkap: member.nama_lengkap,
           nomor_induk: member.nomor_induk,
-          kelas_atau_jabatan: member.kelas_atau_jabatan,
+          keterangan_warga: keteranganWarga(member),
         },
       },
       201,

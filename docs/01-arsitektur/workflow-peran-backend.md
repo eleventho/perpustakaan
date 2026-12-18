@@ -20,7 +20,7 @@ Dokumen ini memetakan secara rinci seluruh alur kerja (*workflow*), batasan kewe
    - `admin_master`: 1 akun pemilik sistem bawaan. Memiliki seluruh kewenangan `admin` ditambah hak eksklusif mengelola akun `admin` lain (tambah, edit, cabut peran).
 4. **Aturan Mode Warga untuk Admin:**
    - Setiap akun `admin` dan `admin_master` otomatis memiliki akses **Mode Warga**.
-   - Ketika seorang `admin` ingin meminjam buku untuk kebutuhan pribadi, ia **wajib** menggunakan endpoint/konteks **Mode Warga** dan tunduk pada seluruh aturan kelayakan Warga (maksimal 1 buku aktif, denda Rp500/hari, dan sanksi *no-show* 24 jam).
+   - Ketika seorang `admin` ingin meminjam buku untuk kebutuhan pribadi, ia **wajib** menggunakan endpoint/konteks **Mode Warga** dan tunduk pada seluruh aturan kelayakan Warga (maksimal 1 buku aktif, denda Rp500 saat terlambat lalu setiap 24 jam, dan sanksi *no-show* 24 jam).
    - Admin **dilarang** melakukan *self-approval* atau mengesahkan transaksi pinjam/kembali/perpanjangan/bebas denda untuk dirinya sendiri di meja sirkulasi jika tersedia admin lain, dan setiap transaksi tetap tercatat lengkap di `log_audit`.
 
 ### 1.2 Mekanisme Autentikasi & Otorisasi Endpoint
@@ -88,7 +88,7 @@ Seluruh enum database, payload JSON, dan logika backend **wajib menggunakan 100%
 
 ### 3.3 Pinjaman (`status_pinjaman`)
 - Dibuat berstatus `aktif` (`tanggal_jatuh_tempo = tanggal_pinjam + durasi_hari`, default 7 hari).
-- `aktif` $\rightarrow$ `terlambat`: Diproyeksikan oleh backend dari tanggal kalender WIB saat pinjaman dibaca atau diproses. Job harian pukul 00:05 WIB merekonsiliasi status dan mengirim pengingat.
+- `aktif` $\rightarrow$ `terlambat`: Diproyeksikan backend begitu waktu sekarang melewati waktu jatuh tempo. Denda pertama dikenakan saat itu juga, lalu bertambah satu tarif setiap 24 jam. Akrual berhenti saat buku dikembalikan. Job harian pukul 00:05 WIB merekonsiliasi status dan mengirim pengingat.
 - `aktif` / `terlambat` $\rightarrow$ `selesai`: Saat buku dikembalikan fisik di meja Admin.
 
 ### 3.4 Ajuan Perpanjangan (`status_ajuan_perpanjangan`)
@@ -189,11 +189,12 @@ Mendukung dua jalur resmi:
 1. Admin memindai `kode_barcode` eksemplar dan memilih `kondisi_kembali` (`baik`, `rusak`, atau `hilang`).
 2. Dalam 1 transaksi DB (`BEGIN ... COMMIT`):
    - Kunci baris `pinjaman` (`aktif`/`terlambat`) dan `eksemplar` (`FOR UPDATE`).
-   - Hitung keterlambatan berdasarkan zona waktu **`Asia/Jakarta`** (hari libur tetap terhitung):
-     - `selisih_hari = MAX(0, DATE(NOW() AT TIME ZONE 'Asia/Jakarta') - pinjaman.tanggal_jatuh_tempo)`
-   - Jika `selisih_hari > 0`:
-     - `nominal_denda = selisih_hari * 500` (Rp500/hari/buku, atau membaca tabel kebijakan sistem).
-     - Buat atau perbarui satu catatan denda final untuk `pinjaman_id` yang sama (`pengguna_id`, `jumlah_hari_terlambat = selisih_hari`, `nominal = nominal_denda`, `status = 'belum_lunas'`).
+   - Hitung periode keterlambatan dari selisih waktu aktual:
+     - Jika `NOW() <= tanggal_jatuh_tempo`, periode denda `0`.
+     - Jika `NOW() > tanggal_jatuh_tempo`, periode denda `1 + FLOOR((NOW() - tanggal_jatuh_tempo) / 24 jam)`.
+   - Jika periode denda lebih dari `0`:
+     - `nominal_denda = periode_denda * tarif_per_24_jam` (default Rp500 per buku, atau membaca tabel kebijakan sistem).
+     - Buat atau perbarui satu catatan denda final untuk `pinjaman_id` yang sama. Akrual berhenti pada waktu pengembalian.
    - Update `pinjaman.status = 'selesai'`, `pinjaman.tanggal_kembali = NOW()`.
    - Penanganan kondisi buku:
      - Jika `kondisi_kembali == 'baik'`: Jalankan **Sub-rutin Promosi Antrean FIFO** untuk `buku_id` tersebut. Jika tidak ada antrean `#1`, set `eksemplar.status = 'tersedia'`.
@@ -285,9 +286,9 @@ FOR UPDATE SKIP LOCKED;
    - Catat ke `log_audit` dengan `konteks_peran = 'sistem_cron'`, `aksi = 'KEDALUWARSA_RESERVASI'`.
 
 #### C. Cron Job 2: Keterlambatan Pinjaman Harian (Setiap Hari Pukul 00:05 WIB)
-1. Cek `pinjaman` dengan `status = 'aktif'` dan `tanggal_jatuh_tempo < DATE(NOW() AT TIME ZONE 'Asia/Jakarta')`.
+1. Cek `pinjaman` dengan `status = 'aktif'` dan `tanggal_jatuh_tempo < NOW()`.
 2. Ubah `pinjaman.status = 'terlambat'`.
-3. Kirim notifikasi *In-App* + Email pemberitahuan keterlambatan (tarif berjalan Rp500/hari, dikunci ke tabel `denda` saat buku dikembalikan fisik).
+3. Kirim notifikasi *In-App* + Email pemberitahuan keterlambatan. Denda pertama dikenakan saat jatuh tempo terlewati, lalu bertambah setiap 24 jam sampai buku dikembalikan.
 
 #### D. Cron Job 3: Pengingat Berkala (Tiap 1 Jam)
 1. **Pengingat Pengambilan:** 6 jam sebelum `waktu_tenggat` pengajuan `siap_diambil` berakhir.

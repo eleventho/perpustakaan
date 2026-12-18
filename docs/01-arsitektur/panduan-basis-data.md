@@ -47,6 +47,7 @@ Sesuai [Spesifikasi Teknis Backend](spesifikasi-backend.md) dan [Standar Penamaa
 4. Penambahan kolom `kode_commit`, `konteks_peran`, dan `pesan_commit` pada `audit_log` serta trigger proteksi *immutable*.
 5. Pembuatan tabel modul **Stock Opname** (`opname_sesi`, `opname_detail`) dan **Antrean Email** (`antrean_email`).
 6. Penambahan `CREATE POLICY` yang tepat untuk tabel yang mengaktifkan Row Level Security (RLS).
+7. Struktur identitas warga memakai kolom `jabatan`, `kelas`, dan `jurusan`; migrasi roster lama mengisi `siswa`, `XII`, dan `SIJA`.
 
 ---
 

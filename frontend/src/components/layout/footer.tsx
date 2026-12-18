@@ -67,7 +67,7 @@ export function Footer({ desktopOnly: _desktopOnly = false }: { desktopOnly?: bo
               <li>Maksimal 1 pinjaman atau pengajuan aktif per warga</li>
               <li>Durasi pinjam standar 7 hari kalender</li>
               <li>Tenggat pengambilan tercantum pada pengajuan</li>
-              <li>Denda keterlambatan Rp500 / hari keterlambatan</li>
+              <li>Denda Rp500 saat terlambat, lalu bertambah setiap 24 jam</li>
             </ul>
           </div>
 

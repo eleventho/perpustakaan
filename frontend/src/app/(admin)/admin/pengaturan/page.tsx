@@ -145,7 +145,7 @@ export default function PengaturanAdminPage() {
           "Aturan peminjaman, pengambilan, denda, dan kuota aktif.",
           <>
             {numberField("durasi_pinjam_hari", "Durasi peminjaman standar", 1, 30, "hari")}
-            {numberField("denda_per_hari", "Tarif denda keterlambatan", 0, 50000, "Rp/hari")}
+            {numberField("denda_per_hari", "Tarif denda keterlambatan", 0, 50000, "Rp/24 jam")}
             {numberField("batas_pengambilan_jam", "Batas pengambilan pengajuan", 1, 72, "jam")}
             {numberField("kuota_aktif_maks", "Kuota buku aktif per warga", 1, 5, "buku")}
           </>

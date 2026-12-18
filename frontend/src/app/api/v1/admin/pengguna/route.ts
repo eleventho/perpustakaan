@@ -13,10 +13,21 @@ import { emitPromosiAntrean } from "@/server/realtime";
 const createUserSchema = z.object({
   nomor_induk: z.string().trim().min(3),
   nama_lengkap: z.string().trim().min(2),
-  kelas_atau_jabatan: z.string().trim().min(2),
+  jabatan: z.enum(["siswa", "guru", "staf"]),
+  kelas: z.string().trim().max(40).optional().default(""),
+  jurusan: z.string().trim().max(60).optional().default(""),
   email: z.string().trim().email().nullable().optional(),
   password: z.string().min(8),
   peran: z.enum(["warga", "admin"]).default("warga"),
+}).superRefine((data, ctx) => {
+  if (data.jabatan === "siswa") {
+    if (!data.kelas || data.kelas === "-") {
+      ctx.addIssue({ code: "custom", path: ["kelas"], message: "Kelas wajib diisi untuk siswa." });
+    }
+    if (!data.jurusan || data.jurusan === "-") {
+      ctx.addIssue({ code: "custom", path: ["jurusan"], message: "Jurusan wajib diisi untuk siswa." });
+    }
+  }
 });
 
 const bulkUserSchema = z.discriminatedUnion("action", [
@@ -50,6 +61,9 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(Math.max(Number(sp.get("limit") || "50"), 1), 100);
     const q = (sp.get("q") || "").trim().slice(0, 100);
     const peran = (sp.get("peran") || "").trim();
+    const jabatanCari = ["siswa", "guru", "staf"].find(
+      (nilai) => nilai === q.toLowerCase()
+    );
 
     const where = {
       deleted_at: null,
@@ -58,7 +72,9 @@ export async function GET(request: NextRequest) {
             OR: [
               { nama_lengkap: { contains: q, mode: "insensitive" as const } },
               { nomor_induk: { contains: q, mode: "insensitive" as const } },
-              { kelas_atau_jabatan: { contains: q, mode: "insensitive" as const } },
+              { kelas: { contains: q, mode: "insensitive" as const } },
+              { jurusan: { contains: q, mode: "insensitive" as const } },
+              ...(jabatanCari ? [{ jabatan: jabatanCari as "siswa" | "guru" | "staf" }] : []),
             ],
           }
         : {}),
@@ -75,7 +91,9 @@ export async function GET(request: NextRequest) {
           nomor_induk: true,
           nama_lengkap: true,
           email: true,
-          kelas_atau_jabatan: true,
+          jabatan: true,
+          kelas: true,
+          jurusan: true,
           peran: true,
           is_admin_master: true,
           status_blokir: true,
@@ -104,7 +122,9 @@ export async function GET(request: NextRequest) {
         nomor_induk: u.nomor_induk,
         nama_lengkap: u.nama_lengkap,
         email: u.email,
-        kelas_atau_jabatan: u.kelas_atau_jabatan,
+        jabatan: u.jabatan,
+        kelas: u.kelas,
+        jurusan: u.jurusan,
         peran: u.peran,
         is_admin_master: u.is_admin_master,
         status_blokir: u.status_blokir,
@@ -139,7 +159,7 @@ export async function POST(request: NextRequest) {
       return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "Data pendaftaran pengguna tidak valid.");
     }
 
-    const { nomor_induk, nama_lengkap, kelas_atau_jabatan, email, password, peran } = parsed.data;
+    const { nomor_induk, nama_lengkap, jabatan, kelas, jurusan, email, password, peran } = parsed.data;
 
     if (peran === "admin" && !auth.pengguna.is_admin_master) {
       return problemResponse(
@@ -163,7 +183,9 @@ export async function POST(request: NextRequest) {
         data: {
           nomor_induk,
           nama_lengkap,
-          kelas_atau_jabatan,
+          jabatan,
+          kelas: jabatan === "siswa" ? kelas : "-",
+          jurusan: jabatan === "siswa" ? jurusan : "-",
           email: email || null,
           password_hash: passwordHash,
           wajib_ganti_password: true,
@@ -175,7 +197,9 @@ export async function POST(request: NextRequest) {
           nomor_induk: true,
           nama_lengkap: true,
           email: true,
-          kelas_atau_jabatan: true,
+          jabatan: true,
+          kelas: true,
+          jurusan: true,
           peran: true,
           is_admin_master: true,
           status_blokir: true,

@@ -46,7 +46,7 @@ interface ReportDetailResponse {
       id: string;
       nama_lengkap: string;
       nomor_induk: string;
-      kelas_atau_jabatan: string;
+      keterangan_warga: string;
       foto_url: string | null;
       blokir_ulasan_hingga: string | null;
       riwayat_disembunyikan_count: number;
@@ -64,7 +64,7 @@ interface ReportDetailResponse {
       id: string;
       nama_lengkap: string;
       nomor_induk: string;
-      kelas_atau_jabatan: string;
+      keterangan_warga: string;
     };
   }>;
 }
@@ -343,7 +343,7 @@ export default function AdminDetailLaporanPage({
                   </p>
                   <p className="text-xs text-muted-foreground">
                     NIS: {detail.ulasan.pembuat.nomor_induk} &middot;{" "}
-                    {detail.ulasan.pembuat.kelas_atau_jabatan}
+                    {detail.ulasan.pembuat.keterangan_warga}
                   </p>
                 </div>
               </div>
@@ -375,7 +375,7 @@ export default function AdminDetailLaporanPage({
                     <div className="text-xs font-semibold text-heading">
                       {item.pelapor.nama_lengkap}{" "}
                       <span className="font-normal text-muted-foreground">
-                        ({item.pelapor.nomor_induk} - {item.pelapor.kelas_atau_jabatan})
+                        ({item.pelapor.nomor_induk} - {item.pelapor.keterangan_warga})
                       </span>
                     </div>
                     <span className="text-[11px] text-muted-foreground">

@@ -3,7 +3,7 @@ import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { buatKodeTransaksiHistoris } from "@/server/kode-transaksi";
-import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
+import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 
 export async function GET() {
   try {
@@ -109,7 +109,7 @@ export async function GET() {
       (d) => d.status === "belum_lunas" && d.nominal > 0
     );
     const sekarang = new Date();
-    const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
+    const tarifPer24Jam = kebijakan?.denda_per_hari ?? 500;
 
     // Hitung posisi antrean secara paralel jika ada antrean menunggu
     const antreanMenunggu = reservasi.filter((r) => r.jenis === "antre" && r.status === "menunggu");
@@ -151,7 +151,7 @@ export async function GET() {
         const lastExt = p.perpanjangan[0] ?? null;
         const hariTerlambat = p.status === "selesai"
           ? 0
-          : hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, sekarang);
+          : hitungHariTerlambat24Jam(p.tanggal_jatuh_tempo, sekarang);
         const statusPinjaman =
           p.status === "selesai"
             ? p.status
@@ -161,7 +161,7 @@ export async function GET() {
         const dendaBerjalan =
           p.status === "selesai"
             ? p.denda?.nominal ?? 0
-            : hariTerlambat * tarifPerHari;
+            : hariTerlambat * tarifPer24Jam;
         let alasanTidakBisa: string | null = null;
         if (statusPinjaman !== "aktif") {
           alasanTidakBisa = "Hanya pinjaman aktif yang dapat diperpanjang.";

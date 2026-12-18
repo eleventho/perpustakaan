@@ -1,45 +1,19 @@
-const MILIDETIK_PER_HARI = 24 * 60 * 60 * 1000;
-const pemformatTanggalWIB = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Jakarta",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
+const MILIDETIK_PER_24_JAM = 24 * 60 * 60 * 1000;
 
-function formatTanggalWIB(date: Date): string {
-  const bagian = Object.fromEntries(
-    pemformatTanggalWIB
-      .formatToParts(date)
-      .filter((item) => item.type !== "literal")
-      .map((item) => [item.type, item.value])
-  );
-  return `${bagian.year}-${bagian.month}-${bagian.day}`;
-}
-
-function tanggalWIBKeHari(date: Date): number {
-  const tanggal = formatTanggalWIB(date);
-  return Date.parse(`${tanggal}T00:00:00.000Z`) / MILIDETIK_PER_HARI;
-}
-
-export function waktuAwalHariWIB(waktu = new Date()): Date {
-  const tanggal = formatTanggalWIB(waktu);
-  return new Date(`${tanggal}T00:00:00+07:00`);
-}
-
-export function hitungHariTerlambatKalenderWIB(
+export function hitungHariTerlambat24Jam(
   tanggalJatuhTempo: Date,
   waktuSekarang = new Date()
 ): number {
-  return Math.max(
-    0,
-    tanggalWIBKeHari(waktuSekarang) - tanggalWIBKeHari(tanggalJatuhTempo)
-  );
+  const terlambatMs =
+    waktuSekarang.getTime() - tanggalJatuhTempo.getTime();
+  if (terlambatMs <= 0) return 0;
+  return 1 + Math.floor(terlambatMs / MILIDETIK_PER_24_JAM);
 }
 
 export function hitungNominalDenda(
   tanggalJatuhTempo: Date,
-  tarifPerHari: number,
+  tarifPer24Jam: number,
   waktuSekarang = new Date()
 ): number {
-  return hitungHariTerlambatKalenderWIB(tanggalJatuhTempo, waktuSekarang) * tarifPerHari;
+  return hitungHariTerlambat24Jam(tanggalJatuhTempo, waktuSekarang) * tarifPer24Jam;
 }

@@ -8,7 +8,7 @@ import { catatAuditCommit } from "@/server/audit";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 import { metric } from "@vercel/functions";
-import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
+import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 import {
   prosesPengajuanKedaluwarsaMenjelangAksi,
   terbitkanKedaluwarsaBatch,
@@ -68,13 +68,13 @@ export async function POST(request: NextRequest) {
         where: { id: "default" },
         select: { denda_per_hari: true },
       });
-      const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
+      const tarifPer24Jam = kebijakan?.denda_per_hari ?? 500;
       const waktuKembali = new Date();
-      const hariTerlambat = hitungHariTerlambatKalenderWIB(
+      const hariTerlambat = hitungHariTerlambat24Jam(
         pinjaman.tanggal_jatuh_tempo,
         waktuKembali
       );
-      const dendaNominal = hariTerlambat * tarifPerHari;
+      const dendaNominal = hariTerlambat * tarifPer24Jam;
 
       await tx.pinjaman.update({
         where: { id: pinjaman.id },
@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
           judul: "Buku Dikembalikan",
           pesan:
             dendaNominal > 0
-              ? `"${eksemplar.buku.judul}" telah dikembalikan dengan keterlambatan ${hariTerlambat} hari (Denda Rp${dendaNominal.toLocaleString("id-ID")}).`
+              ? `"${eksemplar.buku.judul}" telah dikembalikan dalam ${hariTerlambat} periode denda (total Rp${dendaNominal.toLocaleString("id-ID")}).`
               : `"${eksemplar.buku.judul}" telah dikembalikan tepat waktu. Terima kasih.`,
           tautan: "/profil?tab=riwayat",
         },

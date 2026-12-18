@@ -232,6 +232,646 @@ paths:
         '500':
           $ref: '#/components/responses/ProblemInternalError'
 
+  /profil/literasi:
+    get:
+      summary: Ambil Sesi Pekan Literasi Milik Warga
+      description: Mengambil sesi, status kehadiran, dan bacaan milik akun yang sedang masuk.
+      operationId: daftar_literasi_profil
+      responses:
+        '200':
+          description: Daftar sesi literasi warga
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        status:
+                          type: string
+                          enum: [hadir, tidak_hadir]
+                        buku_id:
+                          type: [string, 'null']
+                        judul_buku:
+                          type: [string, 'null']
+                        penulis_buku:
+                          type: [string, 'null']
+                        halaman_dari:
+                          type: [integer, 'null']
+                        halaman_sampai:
+                          type: [integer, 'null']
+                        metode:
+                          type: [string, 'null']
+                          enum: [kiosk, mandiri, null]
+                        waktu_input:
+                          type: [string, 'null']
+                          format: date-time
+                        dapat_input:
+                          type: boolean
+                        sesi:
+                          type: object
+                          properties:
+                            slug:
+                              type: string
+                            judul:
+                              type: string
+                            status:
+                              type: string
+                              enum: [aktif, selesai]
+                            created_at:
+                              type: string
+                              format: date-time
+                            selesai_pada:
+                              type: [string, 'null']
+                              format: date-time
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil/literasi/{pesertaId}:
+    patch:
+      summary: Simpan Bacaan Mandiri
+      description: Guru atau staf mengisi atau mengubah bacaan saat sesi masih aktif.
+      operationId: simpan_bacaan_mandiri
+      parameters:
+        - name: pesertaId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [judul_buku, halaman_dari, halaman_sampai]
+              properties:
+                judul_buku:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                penulis_buku:
+                  type: [string, 'null']
+                  maxLength: 160
+                buku_id:
+                  type: [string, 'null']
+                halaman_dari:
+                  type: integer
+                  minimum: 1
+                halaman_sampai:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Bacaan tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [hadir]
+                      waktu_input:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: Input mandiri hanya untuk guru dan staf
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Sesi sudah selesai
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/literasi:
+    get:
+      summary: Daftar Sesi Pekan Literasi
+      description: Mengambil sesi dengan pencarian judul dan filter tanggal.
+      operationId: daftar_sesi_literasi
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: dari
+          in: query
+          description: Tanggal awal, format YYYY-MM-DD
+          schema:
+            type: string
+            format: date
+        - name: sampai
+          in: query
+          description: Tanggal akhir, format YYYY-MM-DD
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Daftar sesi dan ringkasan peserta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        slug:
+                          type: string
+                        judul:
+                          type: string
+                        status:
+                          type: string
+                          enum: [aktif, selesai]
+                        created_at:
+                          type: string
+                          format: date-time
+                        selesai_pada:
+                          type: [string, 'null']
+                          format: date-time
+                        dibuat_oleh:
+                          type: string
+                        total_warga:
+                          type: integer
+                        hadir:
+                          type: integer
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+    post:
+      summary: Buat Sesi Pekan Literasi
+      description: Membuat sesi aktif, menginisialisasi peserta warga, dan mengirim notifikasi.
+      operationId: buat_sesi_literasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [judul, pin]
+              properties:
+                judul:
+                  type: string
+                  minLength: 3
+                  maxLength: 120
+                pin:
+                  type: string
+                  pattern: '^\d{4,12}$'
+      responses:
+        '201':
+          description: Sesi berhasil dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      slug:
+                        type: string
+                      judul:
+                        type: string
+                      created_at:
+                        type: string
+                        format: date-time
+                      total_warga:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+    delete:
+      summary: Arsipkan Sesi Pekan Literasi
+      description: Mengarsipkan satu atau beberapa sesi yang sudah selesai.
+      operationId: arsipkan_sesi_literasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Sesi diarsipkan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      jumlah:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          description: Sesi aktif tidak dapat diarsipkan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/literasi/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Ambil Detail Sesi Literasi
+      description: Mengambil peserta, catatan bacaan, penginput, dan ringkasan kehadiran.
+      operationId: detail_sesi_literasi
+      responses:
+        '200':
+          description: Detail sesi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      slug:
+                        type: string
+                      judul:
+                        type: string
+                      status:
+                        type: string
+                        enum: [aktif, selesai]
+                      peserta:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            status:
+                              type: string
+                              enum: [hadir, tidak_hadir]
+                            judul_buku:
+                              type: [string, 'null']
+                            halaman_dari:
+                              type: [integer, 'null']
+                            halaman_sampai:
+                              type: [integer, 'null']
+                            metode:
+                              type: [string, 'null']
+                              enum: [kiosk, mandiri, null]
+                            waktu_input:
+                              type: [string, 'null']
+                              format: date-time
+                            pengguna:
+                              type: object
+                              properties:
+                                id:
+                                  type: string
+                                nama_lengkap:
+                                  type: string
+                                nomor_induk:
+                                  type: string
+                                jabatan:
+                                  type: string
+                                  enum: [siswa, guru, staf]
+                                kelas:
+                                  type: string
+                                jurusan:
+                                  type: string
+                      ringkasan:
+                        type: object
+                        properties:
+                          total:
+                            type: integer
+                          hadir:
+                            type: integer
+                          tidak_hadir:
+                            type: integer
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          description: Sesi tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    patch:
+      summary: Selesaikan Sesi Literasi
+      description: Menutup sesi setelah PIN sesi divalidasi.
+      operationId: selesaikan_sesi_literasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aksi, pin]
+              properties:
+                aksi:
+                  type: string
+                  enum: [selesaikan]
+                pin:
+                  type: string
+                  pattern: '^\d{4,12}$'
+      responses:
+        '200':
+          description: Sesi selesai
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [selesai]
+                      selesai_pada:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN tidak cocok
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Sesi sudah selesai
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/literasi/{slug}/pin:
+    post:
+      summary: Verifikasi PIN Sesi
+      operationId: verifikasi_pin_literasi
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin:
+                  type: string
+                  pattern: '^\d{4,12}$'
+      responses:
+        '200':
+          description: PIN sesuai
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      valid:
+                        type: boolean
+                      status:
+                        type: string
+                        enum: [aktif, selesai]
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN tidak cocok
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /admin/literasi/{slug}/peserta:
+    patch:
+      summary: Ubah Catatan Bacaan Peserta
+      description: Input atau ubah bacaan kiosk, atau hapus perubahan agar peserta kembali tidak hadir.
+      operationId: ubah_bacaan_peserta_literasi
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [aksi, peserta_id, judul_buku, halaman_dari, halaman_sampai]
+                  properties:
+                    aksi:
+                      type: string
+                      enum: [input, ubah]
+                    peserta_id:
+                      type: string
+                    buku_id:
+                      type: [string, 'null']
+                    judul_buku:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    penulis_buku:
+                      type: [string, 'null']
+                      maxLength: 160
+                    halaman_dari:
+                      type: integer
+                      minimum: 1
+                    halaman_sampai:
+                      type: integer
+                      minimum: 1
+                - type: object
+                  required: [aksi, peserta_id]
+                  properties:
+                    aksi:
+                      type: string
+                      enum: [hapus]
+                    peserta_id:
+                      type: string
+      responses:
+        '200':
+          description: Catatan bacaan tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      peserta_id:
+                        type: string
+                      status:
+                        type: string
+                        enum: [hadir, tidak_hadir]
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          description: Sesi sudah selesai
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/literasi/{slug}/peserta/{pesertaId}:
+    get:
+      summary: Ambil Jejak Audit Peserta Literasi
+      operationId: jejak_audit_peserta_literasi
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: pesertaId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Riwayat perubahan peserta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      status:
+                        type: string
+                        enum: [hadir, tidak_hadir]
+                      pengguna:
+                        type: object
+                        properties:
+                          nama_lengkap:
+                            type: string
+                          nomor_induk:
+                            type: string
+                      riwayat:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            aksi:
+                              type: string
+                              enum: [input, ubah, hapus]
+                            metode:
+                              type: [string, 'null']
+                              enum: [kiosk, mandiri, null]
+                            data_sebelum: {}
+                            data_sesudah: {}
+                            created_at:
+                              type: string
+                              format: date-time
+                            pengubah:
+                              type: object
+                              properties:
+                                nama_lengkap:
+                                  type: string
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          description: Peserta tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /admin/literasi/buku:
+    get:
+      summary: Cari Buku atau Barcode untuk Literasi
+      operationId: cari_buku_literasi
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+      responses:
+        '200':
+          description: Hasil pencarian katalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        judul:
+                          type: string
+                        penulis:
+                          type: string
+                        cocok_barcode:
+                          type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
   # ============================================================================
   # 2. KATALOG & DETAIL BUKU
   # ============================================================================
@@ -800,7 +1440,7 @@ paths:
       summary: Proses Pengembalian Buku Fisik
       description: |
         Admin menerima pengembalian buku fisik.
-        Sistem otomatis menghitung keterlambatan berdasarkan kalender Asia/Jakarta.
+        Sistem mengenakan tarif denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Akrual berhenti saat buku dikembalikan; Cron hanya merekonsiliasi catatan denda dan pemberitahuan.
         Jika terlambat, otomatis menerbitkan data denda belum lunas dan menghalangi peminjaman baru sampai dilunasi.
         Jika ada antrean online FIFO untuk judul ini, antrean terdepan berubah menjadi pengajuan peminjaman siap diambil.
       operationId: staffKembalikanBuku
@@ -976,11 +1616,15 @@ components:
         peran:
           type: string
           enum: [admin, admin_master, warga]
-        jenis_warga:
+        jabatan:
           type: string
           enum: [siswa, guru, staf]
-        kelas_atau_unit:
+        kelas:
           type: string
+          description: Kelas siswa, atau "-" untuk guru dan staf.
+        jurusan:
+          type: string
+          description: Jurusan siswa, atau "-" untuk guru dan staf.
         is_blocked:
           type: boolean
         blocked_until:

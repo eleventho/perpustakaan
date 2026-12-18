@@ -1,6 +1,7 @@
 import { sql } from "@/server/db";
 import { DomainError, type ProblemDetails } from "@/server/problem";
 import { cekKelayakanWarga } from "@/server/domain/kelayakan";
+import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 
 export interface KonfirmasiPinjamParams {
   pengguna_id: string;
@@ -182,8 +183,8 @@ export async function konfirmasiPeminjaman(
 
 /**
  * 2. PROSES PENGEMBALIAN BUKU FISIK & KALKULASI DENDA
- * - Menghitung selisih hari tanggal pengembalian vs tanggal jatuh tempo kalender
- * - Jika terlambat > 0 hari: Menerbitkan tagihan denda otomatis (Rp500/hari)
+ * - Mengenakan tarif saat jatuh tempo terlewati, lalu setiap 24 jam
+ * - Menghentikan akrual saat buku dikembalikan
  * - Jika ada antrean online FIFO untuk buku ini: Antrean #1 otomatis dinaikkan menjadi booking 'siap_diambil'
  */
 export async function kembalikanBuku(
@@ -212,31 +213,29 @@ export async function kembalikanBuku(
       });
     }
 
-    // 2. Hitung keterlambatan berdasarkan kalender Asia/Jakarta
-    const [calcLate] = await trx`
-      SELECT 
-        CURRENT_DATE as tgl_kembali,
-        GREATEST(0, (CURRENT_DATE - ${pinjaman.tanggal_jatuh_tempo}::date))::int as hari_terlambat;
-    `;
-
-    const hariTerlambat = calcLate.hari_terlambat;
+    // 2. Hitung periode denda dari selisih waktu aktual
+    const waktuKembali = new Date();
+    const periodeDenda = hitungHariTerlambat24Jam(
+      pinjaman.tanggal_jatuh_tempo,
+      waktuKembali
+    );
     let dendaNominal = 0;
     let dendaId: string | null = null;
 
     // 3. Jika terlambat, ambil tarif denda dan terbitkan data denda
-    if (hariTerlambat > 0) {
+    if (periodeDenda > 0) {
       const [cfgDenda] = await trx`
         SELECT nilai FROM pengaturan WHERE kunci = 'denda_per_hari' LIMIT 1;
       `;
-      const tarifPerHari = parseInt(cfgDenda?.nilai || "500", 10);
-      dendaNominal = hariTerlambat * tarifPerHari;
+      const tarifPer24Jam = parseInt(cfgDenda?.nilai || "500", 10);
+      dendaNominal = periodeDenda * tarifPer24Jam;
 
       const [denda] = await trx`
         INSERT INTO denda (
           pinjaman_id, pengguna_id, hari_terlambat, tarif_per_hari, total_nominal, status
         )
         VALUES (
-          ${pinjaman.id}, ${pinjaman.pengguna_id}, ${hariTerlambat}, ${tarifPerHari}, ${dendaNominal}, 'belum_lunas'
+          ${pinjaman.id}, ${pinjaman.pengguna_id}, ${periodeDenda}, ${tarifPer24Jam}, ${dendaNominal}, 'belum_lunas'
         )
         RETURNING id;
       `;
@@ -246,7 +245,7 @@ export async function kembalikanBuku(
     // 4. Update status pinjaman menjadi 'selesai'
     await trx`
       UPDATE pinjaman
-      SET status = 'selesai', tanggal_kembali = ${calcLate.tgl_kembali},
+      SET status = 'selesai', tanggal_kembali = ${waktuKembali},
           petugas_kembali_id = ${petugasId}, updated_at = CURRENT_TIMESTAMP
       WHERE id = ${pinjaman.id};
     `;
@@ -305,7 +304,7 @@ export async function kembalikanBuku(
 
     return {
       pinjaman_id: pinjaman.id,
-      hari_terlambat: hariTerlambat,
+      hari_terlambat: periodeDenda,
       denda_nominal: dendaNominal,
       denda_id: dendaId,
       antrean_berikutnya_dinaikkan: antreanDinaikkan,

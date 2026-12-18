@@ -8,7 +8,8 @@ export type RealtimeTopic =
   | "eksemplar"
   | "denda"
   | "pengguna"
-  | "buku_tamu";
+  | "buku_tamu"
+  | "literasi";
 
 export interface RealtimeEventPayload {
   id: string;
@@ -77,6 +78,10 @@ async function broadcastViaSupabaseHttp(payload: RealtimeEventPayload) {
   // Kanal spesifik warga (tanpa membocorkan ke warga lain)
   if (payload.pengguna_id) {
     channels.add(`bilik:signals:warga:${payload.pengguna_id}`);
+  }
+
+  if (payload.topic === "literasi") {
+    channels.add("bilik:signals:literasi");
   }
 
   // Kanal ketersediaan katalog publik

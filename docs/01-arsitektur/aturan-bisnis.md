@@ -17,10 +17,10 @@
    - Durasi yang dipilih adalah permintaan, bukan persetujuan otomatis. Saat serah terima, Admin dapat menyetujui durasi itu atau mengubahnya dalam rentang kebijakan 1 sampai 30 hari.
    - Tanggal jatuh tempo dihitung dari waktu serah terima memakai durasi yang disetujui Admin. Promosi antrean hanya memulai tenggat pengambilan, bukan masa pinjam.
 3. **Tarif Denda Keterlambatan Pengembalian:**
-   - **Rp500 / hari / buku**, bersifat akumulatif berdasarkan selisih hari kalender (zona waktu `Asia/Jakarta`, hari libur tetap terhitung).
+   - **Rp500 / buku** dikenakan begitu waktu jatuh tempo terlewati, lalu bertambah Rp500 setiap 24 jam. Denda berhenti bertambah saat buku dikembalikan; hari libur tetap terhitung.
    - Pengajuan yang tidak diambil setelah melewati batas waktu pengambilan **TIDAK dikenakan denda uang**, melainkan dicatat sebagai pelanggaran dan dapat memicu pemblokiran.
 4. **Prasyarat Mutlak Bebas Denda:**
-   - Warga yang memiliki denda berstatus `belum_lunas` (**nominal > Rp0**, termasuk keterlambatan 1 hari sebesar Rp500) **dilarang** mengajukan peminjaman baru, meminjam langsung di meja, atau masuk antrean FIFO sampai denda dikonfirmasi lunas oleh petugas.
+   - Warga yang memiliki denda berstatus `belum_lunas` (**nominal > Rp0**, termasuk denda awal Rp500 saat jatuh tempo terlewati) **dilarang** mengajukan peminjaman baru, meminjam langsung di meja, atau masuk antrean FIFO sampai denda dikonfirmasi lunas oleh petugas.
    - Warga yang memiliki denda atau sedang diblokir **tetap dapat** melihat katalog dan mengelola **Favorit**.
 
 ---
@@ -100,7 +100,15 @@
 ## 7. Denda, Pelunasan, & Koreksi
 
 1. **Satu Denda Final per Pinjaman:** Setiap pinjaman hanya memiliki satu catatan denda. Cron harian dan proses pengembalian memperbarui catatan yang sama; denda tidak dibuat ganda.
-   Nilai denda berjalan dihitung oleh backend berdasarkan selisih hari kalender WIB saat data dibaca dan saat pengembalian diproses. Cron harian merekonsiliasi catatan serta mengirim pemberitahuan, tetapi bukan penentu kelayakan transaksi.
+   Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Perhitungan berhenti saat buku dikembalikan, dan nilai final disimpan pada transaksi pengembalian. Cron merekonsiliasi catatan serta mengirim pemberitahuan, tetapi bukan penentu kelayakan transaksi.
 2. **Pelunasan Penuh (V1):** Denda hanya dapat dilunasi atau dibebaskan setelah pinjaman diselesaikan melalui pengembalian buku, termasuk konfirmasi petugas bila buku rusak atau hilang. Pembayaran dilakukan tunai/manual di meja petugas dan harus lunas penuh (`belum_lunas` $\rightarrow$ `lunas`); pembayaran sebagian belum didukung.
 3. **Pembukaan Blokir Otomatis:** Begitu seluruh denda warga berstatus `lunas` atau `dibebaskan`, hambatan pinjam karena denda seketika terbuka.
 4. **CRUD & Koreksi Massal:** Admin berwenang melakukan koreksi nominal atau pembebasan denda (termasuk memilih beberapa warga sekaligus / *batch*), dan setiap konfirmasi wajib menyertakan **catatan commit** ke dalam `log_audit`.
+
+## 8. Klasifikasi Warga
+
+1. Data identitas warga menyimpan `jabatan`, `kelas`, dan `jurusan` secara terpisah.
+2. Nilai `jabatan` dibatasi menjadi `siswa`, `guru`, atau `staf`.
+3. Jabatan `siswa` wajib memiliki nilai `kelas` dan `jurusan`.
+4. Jabatan `guru` dan `staf` menyimpan `-` pada `kelas` dan `jurusan`; kedua kolom tidak dapat diubah pada formulir data warga.
+5. Migrasi data roster lama menetapkan data yang sudah ada sebagai `siswa`, kelas `XII`, jurusan `SIJA`.

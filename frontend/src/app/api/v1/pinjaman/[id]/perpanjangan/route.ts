@@ -5,7 +5,7 @@ import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
-import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
+import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 
 const perpanjanganSchema = z.object({
   durasi_hari_diminta: z.number().int().min(1).max(30).default(7),
@@ -45,7 +45,7 @@ export async function POST(
 
     if (
       pinjaman.status === "selesai" ||
-      hitungHariTerlambatKalenderWIB(pinjaman.tanggal_jatuh_tempo) > 0
+      hitungHariTerlambat24Jam(pinjaman.tanggal_jatuh_tempo) > 0
     ) {
       return problemResponse(
         409,
@@ -130,7 +130,7 @@ export async function POST(
         !pinjamanTerkini ||
         pinjamanTerkini.pengguna_id !== sesi.pengguna.id ||
         pinjamanTerkini.status === "selesai" ||
-        hitungHariTerlambatKalenderWIB(
+        hitungHariTerlambat24Jam(
           pinjamanTerkini.tanggal_jatuh_tempo
         ) > 0
       ) {

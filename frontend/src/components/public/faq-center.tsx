@@ -57,7 +57,7 @@ const CATEGORIES: Array<{
   {
     id: "denda",
     label: "Denda & Keterlambatan",
-    ringkas: "Akumulasi harian Rp500/hari hingga buku dikembalikan.",
+    ringkas: "Rp500 saat terlambat, lalu bertambah setiap 24 jam hingga buku dikembalikan.",
     icon: AlertTriangle,
   },
   {
@@ -121,7 +121,7 @@ const FAQ_ITEMS: FaqItem[] = [
     kategoriLabel: "Denda",
     pertanyaan: "Bagaimana perhitungan denda keterlambatan di BILIK?",
     jawaban:
-      "Denda keterlambatan adalah Rp500 per hari kalender (termasuk hari libur/akhir pekan) dan dihitung setiap pukul 00.00 WIB tanpa batas maksimal selama buku belum dikembalikan. Perhitungan berhenti otomatis saat buku dikembalikan di Meja Sirkulasi.",
+      "Denda pertama Rp500 dikenakan begitu waktu jatuh tempo terlewati. Denda bertambah Rp500 setiap 24 jam berikutnya dan berhenti saat buku dikembalikan di Meja Sirkulasi.",
   },
   {
     id: "faq-7",
@@ -303,7 +303,7 @@ export function FaqCenter() {
           <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm text-muted-foreground list-disc pl-5">
             <li>Kuota maksimal 1 pinjaman aktif atau 1 pengajuan aktif per warga.</li>
             <li>Durasi pinjam standar 7 hari kalender; tenggat pengajuan tercantum pada Profil.</li>
-            <li>Denda keterlambatan Rp500 per hari kalender hingga buku dikembalikan.</li>
+            <li>Denda pertama Rp500 dikenakan saat terlambat, lalu bertambah setiap 24 jam hingga buku dikembalikan.</li>
             <li>Akun diblokir membatalkan seluruh antrean dan pengajuan aktif secara otomatis.</li>
           </ul>
         </section>

@@ -37,7 +37,9 @@ async function main() {
   const initialAccounts: Array<{
     nomor_induk: string;
     nama_lengkap: string;
-    kelas_atau_jabatan: string;
+    jabatan: "siswa" | "guru" | "staf";
+    kelas: string;
+    jurusan: string;
     peran: KodePeran[];
     is_admin_master: boolean;
   }> = [];
@@ -47,14 +49,18 @@ async function main() {
   ): (typeof initialAccounts)[number] => ({
     nomor_induk,
     nama_lengkap,
-    kelas_atau_jabatan: "Kelas 12 SIJA",
+    jabatan: "siswa",
+    kelas: "XII",
+    jurusan: "SIJA",
     peran: ["warga"],
     is_admin_master: false,
   });
   const akbarAccount = {
     nomor_induk: "2425010",
     nama_lengkap: "Muhammad Choerul Akbar",
-    kelas_atau_jabatan: "XII-SIJA",
+    jabatan: "siswa" as const,
+    kelas: "XII",
+    jurusan: "SIJA",
     peran: ["warga", "admin", "admin_master"] as KodePeran[],
     is_admin_master: true,
   };
@@ -90,7 +96,12 @@ async function main() {
   if (existingAkbar) {
     await prisma.pengguna.update({
       where: { id: existingAkbar.id },
-      data: { nomor_induk: akbarAccount.nomor_induk },
+      data: {
+        nomor_induk: akbarAccount.nomor_induk,
+        jabatan: akbarAccount.jabatan,
+        kelas: akbarAccount.kelas,
+        jurusan: akbarAccount.jurusan,
+      },
     });
   } else {
     await prisma.pengguna.create({
@@ -111,7 +122,9 @@ async function main() {
       where: { nomor_induk: acc.nomor_induk },
       update: {
         nama_lengkap: acc.nama_lengkap,
-        kelas_atau_jabatan: acc.kelas_atau_jabatan,
+        jabatan: acc.jabatan,
+        kelas: acc.kelas,
+        jurusan: acc.jurusan,
         peran: acc.peran,
         is_admin_master: acc.is_admin_master,
       },
@@ -119,7 +132,9 @@ async function main() {
         nomor_induk: acc.nomor_induk,
         nama_lengkap: acc.nama_lengkap,
         email: null,
-        kelas_atau_jabatan: acc.kelas_atau_jabatan,
+        jabatan: acc.jabatan,
+        kelas: acc.kelas,
+        jurusan: acc.jurusan,
         password_hash: passwordHash,
         wajib_ganti_password: true,
         peran: acc.peran,

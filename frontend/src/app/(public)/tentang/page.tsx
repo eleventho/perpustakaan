@@ -37,7 +37,7 @@ export default function AboutLibraryPage() {
               </div>
               <h2 className="text-lg font-bold text-foreground">Terstandarisasi</h2>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Pencatatan koleksi, nomor induk unik eksemplar, aturan denda Rp500/hari,
+                Pencatatan koleksi, nomor induk unik eksemplar, aturan denda Rp500 saat terlambat lalu tiap 24 jam,
                 serta batasan sirkulasi seragam sesuai standar perpustakaan nasional.
               </p>
             </div>

@@ -79,6 +79,7 @@ export async function GET(request: NextRequest) {
 
         // Konteks Warga: hanya menerima data milik sendiri + ketersediaan eksemplar publik
         if (ev.topic === "eksemplar") return true;
+        if (ev.topic === "literasi" && !ev.pengguna_id) return true;
         return userId !== null && ev.pengguna_id === userId;
       };
 

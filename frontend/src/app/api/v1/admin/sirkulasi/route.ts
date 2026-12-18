@@ -3,7 +3,8 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { buatKodeTransaksiHistoris } from "@/server/kode-transaksi";
-import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
+import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
+import { keteranganWarga } from "@/lib/pengguna";
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,6 +15,9 @@ export async function GET(request: NextRequest) {
 
     const q = (request.nextUrl.searchParams.get("q") || "").trim();
     const barcode = (request.nextUrl.searchParams.get("barcode") || "").trim();
+    const jabatanCari = ["siswa", "guru", "staf"].find(
+      (nilai) => nilai === q.toLowerCase()
+    );
 
     if (barcode) {
       const eksemplar = await prisma.eksemplar.findFirst({
@@ -27,7 +31,18 @@ export async function GET(request: NextRequest) {
           },
           pinjaman: {
             where: { status: { in: ["aktif", "terlambat"] } },
-            include: { pengguna: { select: { id: true, nama_lengkap: true, nomor_induk: true, kelas_atau_jabatan: true } } },
+            include: {
+              pengguna: {
+                select: {
+                  id: true,
+                  nama_lengkap: true,
+                  nomor_induk: true,
+                  jabatan: true,
+                  kelas: true,
+                  jurusan: true,
+                },
+              },
+            },
             take: 1,
           },
         },
@@ -71,7 +86,7 @@ export async function GET(request: NextRequest) {
                 pengguna_id: eksemplar.pinjaman[0].pengguna.id,
                 nama_lengkap: eksemplar.pinjaman[0].pengguna.nama_lengkap,
                 nomor_induk: eksemplar.pinjaman[0].pengguna.nomor_induk,
-                kelas_atau_jabatan: eksemplar.pinjaman[0].pengguna.kelas_atau_jabatan,
+                keterangan_warga: keteranganWarga(eksemplar.pinjaman[0].pengguna),
                 tanggal_pinjam: eksemplar.pinjaman[0].tanggal_pinjam.toISOString(),
                 tanggal_jatuh_tempo: eksemplar.pinjaman[0].tanggal_jatuh_tempo.toISOString(),
                 status: eksemplar.pinjaman[0].status,
@@ -90,7 +105,9 @@ export async function GET(request: NextRequest) {
                 OR: [
                   { nama_lengkap: { contains: q, mode: "insensitive" } },
                   { nomor_induk: { contains: q, mode: "insensitive" } },
-                  { kelas_atau_jabatan: { contains: q, mode: "insensitive" } },
+                  { kelas: { contains: q, mode: "insensitive" } },
+                  { jurusan: { contains: q, mode: "insensitive" } },
+                  ...(jabatanCari ? [{ jabatan: jabatanCari as "siswa" | "guru" | "staf" }] : []),
                 ],
               }
             : {}),
@@ -112,7 +129,16 @@ export async function GET(request: NextRequest) {
       prisma.pinjaman.findMany({
         where: { status: { in: ["aktif", "terlambat"] } },
         include: {
-          pengguna: { select: { id: true, nama_lengkap: true, nomor_induk: true, kelas_atau_jabatan: true } },
+          pengguna: {
+            select: {
+              id: true,
+              nama_lengkap: true,
+              nomor_induk: true,
+              jabatan: true,
+              kelas: true,
+              jurusan: true,
+            },
+          },
           eksemplar: { include: { buku: true } },
           denda: { select: { nominal: true, status: true } },
         },
@@ -121,7 +147,16 @@ export async function GET(request: NextRequest) {
       prisma.reservasi.findMany({
         where: { status: "siap_diambil" },
         include: {
-          pengguna: { select: { id: true, nama_lengkap: true, nomor_induk: true, kelas_atau_jabatan: true } },
+          pengguna: {
+            select: {
+              id: true,
+              nama_lengkap: true,
+              nomor_induk: true,
+              jabatan: true,
+              kelas: true,
+              jurusan: true,
+            },
+          },
           buku: true,
           eksemplar: true,
         },
@@ -133,24 +168,24 @@ export async function GET(request: NextRequest) {
       }),
     ]);
     const sekarang = new Date();
-    const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
+    const tarifPer24Jam = kebijakan?.denda_per_hari ?? 500;
 
     return NextResponse.json({
       warga: wargaList.map((w) => ({
         id: w.id,
         nomor_induk: w.nomor_induk,
         nama_lengkap: w.nama_lengkap,
-        kelas_atau_jabatan: w.kelas_atau_jabatan,
+        keterangan_warga: keteranganWarga(w),
         status_blokir: w.status_blokir,
         denda_aktif:
           w.pinjaman.reduce(
             (total, pinjaman) =>
               total +
-              hitungHariTerlambatKalenderWIB(
+              hitungHariTerlambat24Jam(
                 pinjaman.tanggal_jatuh_tempo,
                 sekarang
               ) *
-                tarifPerHari,
+                tarifPer24Jam,
             0
           ) +
           w.denda.reduce(
@@ -181,18 +216,18 @@ export async function GET(request: NextRequest) {
           p.kode_pinjaman ?? buatKodeTransaksiHistoris("PNJ", p.tanggal_pinjam, p.id),
         nama_peminjam: p.pengguna.nama_lengkap,
         nomor_induk: p.pengguna.nomor_induk,
-        kelas_atau_jabatan: p.pengguna.kelas_atau_jabatan,
+        keterangan_warga: keteranganWarga(p.pengguna),
         judul_buku: p.eksemplar.buku.judul,
         kode_barcode: p.eksemplar.kode_barcode,
         tanggal_pinjam: p.tanggal_pinjam.toISOString(),
         tanggal_jatuh_tempo: p.tanggal_jatuh_tempo.toISOString(),
         status:
-          hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, sekarang) > 0
+          hitungHariTerlambat24Jam(p.tanggal_jatuh_tempo, sekarang) > 0
             ? "terlambat"
             : "aktif",
         denda_nominal:
-          hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, sekarang) *
-          tarifPerHari,
+          hitungHariTerlambat24Jam(p.tanggal_jatuh_tempo, sekarang) *
+          tarifPer24Jam,
       })),
       reservasi_siap: reservasiSiap.map((r) => ({
         id: r.id,

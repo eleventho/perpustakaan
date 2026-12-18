@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { keteranganWarga } from "@/lib/pengguna";
 
 const ulasanSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
@@ -59,7 +60,16 @@ export async function GET(request: NextRequest) {
     const items = await prisma.ulasan.findMany({
       where: { buku_id: bukuId, disembunyikan: false },
       include: {
-        pengguna: { select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true, foto_url: true } },
+        pengguna: {
+          select: {
+            id: true,
+            nama_lengkap: true,
+            jabatan: true,
+            kelas: true,
+            jurusan: true,
+            foto_url: true,
+          },
+        },
       },
       orderBy: { created_at: "desc" },
     });
@@ -76,7 +86,7 @@ export async function GET(request: NextRequest) {
         pengguna_id: u.pengguna_id,
         nama_pengulas: u.pengguna.nama_lengkap,
         foto_pengulas: u.pengguna.foto_url ?? null,
-        kelas_atau_unit: u.pengguna.kelas_atau_jabatan,
+        kelas_atau_unit: keteranganWarga(u.pengguna),
         rating: u.rating,
         komentar: u.komentar,
         tanggal: u.created_at.toISOString(),
@@ -168,7 +178,16 @@ export async function POST(request: NextRequest) {
         komentar,
       },
       include: {
-        pengguna: { select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true, foto_url: true } },
+        pengguna: {
+          select: {
+            id: true,
+            nama_lengkap: true,
+            jabatan: true,
+            kelas: true,
+            jurusan: true,
+            foto_url: true,
+          },
+        },
       },
     });
 
@@ -179,7 +198,7 @@ export async function POST(request: NextRequest) {
           pengguna_id: ulasan.pengguna_id,
           nama_pengulas: ulasan.pengguna.nama_lengkap,
           foto_pengulas: ulasan.pengguna.foto_url ?? null,
-          kelas_atau_unit: ulasan.pengguna.kelas_atau_jabatan,
+          kelas_atau_unit: keteranganWarga(ulasan.pengguna),
           rating: ulasan.rating,
           komentar: ulasan.komentar,
           tanggal: ulasan.created_at.toISOString(),

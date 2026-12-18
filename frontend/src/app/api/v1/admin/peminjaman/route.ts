@@ -4,9 +4,9 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { createRequestProfiler } from "@/server/perf";
 import {
-  hitungHariTerlambatKalenderWIB,
-  waktuAwalHariWIB,
+  hitungHariTerlambat24Jam,
 } from "@/server/denda-keterlambatan";
+import { keteranganWarga } from "@/lib/pengguna";
 
 export async function GET(request: NextRequest) {
   const perf = createRequestProfiler("GET", "/api/v1/admin/peminjaman");
@@ -23,21 +23,19 @@ export async function GET(request: NextRequest) {
     const q = (sp.get("q") || "").trim().slice(0, 100);
     const status = (sp.get("status") || "").trim();
     const sekarang = new Date();
-    const awalHariWIB = waktuAwalHariWIB(sekarang);
-
     const statusWhere =
       status === "terlambat"
         ? {
             OR: [
-              { status: "aktif" as const, tanggal_jatuh_tempo: { lt: awalHariWIB } },
-              { status: "terlambat" as const, tanggal_jatuh_tempo: { lt: awalHariWIB } },
+              { status: "aktif" as const, tanggal_jatuh_tempo: { lt: sekarang } },
+              { status: "terlambat" as const, tanggal_jatuh_tempo: { lt: sekarang } },
             ],
           }
         : status === "aktif"
           ? {
               OR: [
-                { status: "aktif" as const, tanggal_jatuh_tempo: { gte: awalHariWIB } },
-                { status: "terlambat" as const, tanggal_jatuh_tempo: { gte: awalHariWIB } },
+                { status: "aktif" as const, tanggal_jatuh_tempo: { gte: sekarang } },
+                { status: "terlambat" as const, tanggal_jatuh_tempo: { gte: sekarang } },
               ],
             }
           : status && status !== "semua"
@@ -78,7 +76,9 @@ export async function GET(request: NextRequest) {
                 select: {
                   nama_lengkap: true,
                   nomor_induk: true,
-                  kelas_atau_jabatan: true,
+                  jabatan: true,
+                  kelas: true,
+                  jurusan: true,
                 },
               },
               eksemplar: {
@@ -128,14 +128,14 @@ export async function GET(request: NextRequest) {
           }),
         ])
     );
-    const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
+    const tarifPer24Jam = kebijakan?.denda_per_hari ?? 500;
 
     const payload = {
       pinjaman: pinjaman.map((p) => ({
         id: p.id,
         status:
           p.status !== "selesai" &&
-          hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, sekarang) > 0
+          hitungHariTerlambat24Jam(p.tanggal_jatuh_tempo, sekarang) > 0
             ? "terlambat"
             : p.status === "selesai"
               ? "selesai"
@@ -143,7 +143,7 @@ export async function GET(request: NextRequest) {
         jalur: p.jalur,
         nama_peminjam: p.pengguna.nama_lengkap,
         nomor_induk: p.pengguna.nomor_induk,
-        kelas_atau_jabatan: p.pengguna.kelas_atau_jabatan,
+        keterangan_warga: keteranganWarga(p.pengguna),
         judul_buku: p.eksemplar.buku.judul,
         kode_barcode: p.eksemplar.kode_barcode,
         tanggal_pinjam: p.tanggal_pinjam.toISOString(),
@@ -152,10 +152,10 @@ export async function GET(request: NextRequest) {
         denda_total:
           p.status === "selesai"
             ? p.denda?.nominal ?? 0
-            : hitungHariTerlambatKalenderWIB(
+            : hitungHariTerlambat24Jam(
                 p.tanggal_jatuh_tempo,
                 sekarang
-              ) * tarifPerHari,
+              ) * tarifPer24Jam,
       })),
       ajuan_perpanjangan: ajuanPerpanjangan.map((a) => ({
         id: a.id,

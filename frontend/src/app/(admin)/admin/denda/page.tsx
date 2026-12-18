@@ -17,7 +17,7 @@ interface DendaRow {
   id: string;
   nama_peminjam: string;
   nomor_induk: string;
-  kelas_atau_jabatan: string;
+  keterangan_warga: string;
   judul_buku: string;
   kode_barcode: string;
   jumlah_hari_terlambat: number;
@@ -203,7 +203,7 @@ export default function DendaAdminPage() {
                       <div className="font-semibold">{d.judul_buku}</div>
                       <div className="text-[11px] font-mono text-muted-foreground">{d.kode_barcode}</div>
                     </td>
-                    <td className="py-3 px-4">{d.jumlah_hari_terlambat} hari</td>
+                    <td className="py-3 px-4">{d.jumlah_hari_terlambat} periode</td>
                     <td className="py-3 px-4 font-mono font-bold text-destructive">
                       Rp {d.nominal.toLocaleString("id-ID")}
                     </td>

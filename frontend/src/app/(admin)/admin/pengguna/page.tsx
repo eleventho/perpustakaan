@@ -38,7 +38,9 @@ interface AdminUserRow {
   nomor_induk: string;
   nama_lengkap: string;
   email: string | null;
-  kelas_atau_jabatan: string;
+  jabatan: "siswa" | "guru" | "staf";
+  kelas: string;
+  jurusan: string;
   peran: string[];
   is_admin_master: boolean;
   status_blokir: string;
@@ -56,7 +58,9 @@ export default function ManajemenPenggunaPage() {
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [newNama, setNewNama] = React.useState("");
   const [newIdentitas, setNewIdentitas] = React.useState("");
+  const [newJabatan, setNewJabatan] = React.useState<"siswa" | "guru" | "staf">("siswa");
   const [newKelas, setNewKelas] = React.useState("");
+  const [newJurusan, setNewJurusan] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [newPeran, setNewPeran] = React.useState<"warga" | "admin">("warga");
 
@@ -159,7 +163,9 @@ export default function ManajemenPenggunaPage() {
         body: JSON.stringify({
           nomor_induk: newIdentitas.trim(),
           nama_lengkap: newNama.trim(),
-          kelas_atau_jabatan: newKelas.trim(),
+          jabatan: newJabatan,
+          kelas: newJabatan === "siswa" ? newKelas.trim() : "-",
+          jurusan: newJabatan === "siswa" ? newJurusan.trim() : "-",
           password: newPassword,
           peran: newPeran,
         }),
@@ -172,7 +178,9 @@ export default function ManajemenPenggunaPage() {
       setIsAddOpen(false);
       setNewNama("");
       setNewIdentitas("");
+      setNewJabatan("siswa");
       setNewKelas("");
+      setNewJurusan("");
       setNewPassword("");
       setNotification(`Akun ${data.data?.nama_lengkap} berhasil didaftarkan.`);
       await loadUsers();
@@ -192,7 +200,10 @@ export default function ManajemenPenggunaPage() {
       const q = searchQuery.toLowerCase();
       return (
         u.nama_lengkap.toLowerCase().includes(q) ||
-        u.nomor_induk.toLowerCase().includes(q)
+        u.nomor_induk.toLowerCase().includes(q) ||
+        u.jabatan.includes(q) ||
+        u.kelas.toLowerCase().includes(q) ||
+        u.jurusan.toLowerCase().includes(q)
       );
     }
     return true;
@@ -317,7 +328,12 @@ export default function ManajemenPenggunaPage() {
 
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+          <label htmlFor="cari-pengguna" className="sr-only">
+            Cari pengguna berdasarkan nama, Nomor Induk, jabatan, kelas, atau jurusan
+          </label>
           <input
+            id="cari-pengguna"
+            name="q"
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -357,8 +373,14 @@ export default function ManajemenPenggunaPage() {
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <div
+        className="overflow-x-auto rounded-xl border border-border bg-card"
+        role="region"
+        aria-label="Tabel data warga"
+        tabIndex={0}
+      >
         <table className="w-full text-left text-xs border-collapse">
+          <caption className="sr-only">Daftar pengguna dan klasifikasi warga</caption>
           <thead className="bg-muted/70 text-muted-foreground border-b border-border">
             <tr>
               <th className="w-10 py-3 px-3">
@@ -373,7 +395,9 @@ export default function ManajemenPenggunaPage() {
               <th className="py-3 px-4 font-semibold">Pengguna</th>
               <th className="py-3 px-4 font-semibold">Nomor Induk</th>
               <th className="py-3 px-4 font-semibold">Peran</th>
-              <th className="py-3 px-4 font-semibold">Kelas / Jabatan</th>
+              <th className="py-3 px-4 font-semibold">Jabatan</th>
+              <th className="py-3 px-4 font-semibold">Kelas</th>
+              <th className="py-3 px-4 font-semibold">Jurusan</th>
               <th className="py-3 px-4 font-semibold">Kelayakan</th>
               <th className="py-3 px-4 font-semibold text-right">Aksi</th>
             </tr>
@@ -381,7 +405,7 @@ export default function ManajemenPenggunaPage() {
           <tbody className="divide-y divide-border">
             {isLoading ? (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-muted-foreground">
+                <td colSpan={9} className="py-8 text-center text-muted-foreground">
                   Memuat data...
                 </td>
               </tr>
@@ -415,7 +439,9 @@ export default function ManajemenPenggunaPage() {
                           : "warga"}
                     </Badge>
                   </td>
-                  <td className="py-3 px-4 text-muted-foreground">{item.kelas_atau_jabatan}</td>
+                  <td className="py-3 px-4 capitalize">{item.jabatan}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{item.kelas}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{item.jurusan}</td>
                   <td className="py-3 px-4">
                     {item.status_blokir !== "normal" ? (
                       <Badge variant="destructive" className="text-[10px]">Diblokir</Badge>
@@ -441,7 +467,7 @@ export default function ManajemenPenggunaPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => setNotification(`Detail ${item.nama_lengkap}: ${item.nomor_induk}, ${item.kelas_atau_jabatan}`)}>
+                          <DropdownMenuItem onSelect={() => setNotification(`Detail ${item.nama_lengkap}: ${item.nomor_induk}, ${item.jabatan}, kelas ${item.kelas}, jurusan ${item.jurusan}`)}>
                             <Eye className="mr-2 h-4 w-4" />
                             Lihat detail
                           </DropdownMenuItem>
@@ -489,46 +515,97 @@ export default function ManajemenPenggunaPage() {
             <DialogTitle>Tambah Pengguna</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddUserSubmit} className="space-y-3 py-2">
-            <input
-              type="text"
-              required
-              value={newNama}
-              onChange={(e) => setNewNama(e.target.value)}
-              placeholder="Nama Lengkap"
-              className="w-full rounded-md border border-border px-3 py-2 text-xs"
-            />
-            <input
-              type="text"
-              required
-              value={newIdentitas}
-              onChange={(e) => setNewIdentitas(e.target.value)}
-              placeholder="Nomor Induk (NISN / NIP)"
-              className="w-full rounded-md border border-border px-3 py-2 text-xs font-mono"
-            />
-            <input
-              type="text"
-              required
-              value={newKelas}
-              onChange={(e) => setNewKelas(e.target.value)}
-              placeholder="Kelas / Jabatan (mis. XII SIJA)"
-              className="w-full rounded-md border border-border px-3 py-2 text-xs"
-            />
-            <select
-              value={newPeran}
-              onChange={(e) => setNewPeran(e.target.value as "warga" | "admin")}
-              className="w-full rounded-md border border-border px-3 py-2 text-xs"
-            >
-              <option value="warga">Warga</option>
-              <option value="admin">Warga + Admin</option>
-            </select>
-            <input
-              type="password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Kata Sandi Awal (min. 8 karakter, huruf besar, angka, simbol)"
-              className="w-full rounded-md border border-border px-3 py-2 text-xs"
-            />
+            <label htmlFor="pengguna-nama" className="block space-y-1">
+              <span className="text-xs font-medium">Nama lengkap</span>
+              <input
+                id="pengguna-nama"
+                name="nama_lengkap"
+                type="text"
+                required
+                value={newNama}
+                onChange={(e) => setNewNama(e.target.value)}
+                className="w-full rounded-md border border-border px-3 py-2 text-xs"
+              />
+            </label>
+            <label htmlFor="pengguna-nomor-induk" className="block space-y-1">
+              <span className="text-xs font-medium">Nomor Induk (NISN / NIP)</span>
+              <input
+                id="pengguna-nomor-induk"
+                name="nomor_induk"
+                type="text"
+                required
+                value={newIdentitas}
+                onChange={(e) => setNewIdentitas(e.target.value)}
+                className="w-full rounded-md border border-border px-3 py-2 text-xs font-mono"
+              />
+            </label>
+            <label htmlFor="pengguna-jabatan" className="block space-y-1">
+              <span className="text-xs font-medium">Jabatan</span>
+              <select
+                id="pengguna-jabatan"
+                name="jabatan"
+                required
+                value={newJabatan}
+                onChange={(e) => setNewJabatan(e.target.value as "siswa" | "guru" | "staf")}
+                className="w-full rounded-md border border-border px-3 py-2 text-xs"
+              >
+                <option value="siswa">Siswa</option>
+                <option value="guru">Guru</option>
+                <option value="staf">Staf</option>
+              </select>
+            </label>
+            <label htmlFor="pengguna-kelas" className="block space-y-1">
+              <span className="text-xs font-medium">Kelas</span>
+              <input
+                id="pengguna-kelas"
+                name="kelas"
+                type="text"
+                required={newJabatan === "siswa"}
+                disabled={newJabatan !== "siswa"}
+                value={newJabatan === "siswa" ? newKelas : "-"}
+                onChange={(e) => setNewKelas(e.target.value)}
+                className="w-full rounded-md border border-border px-3 py-2 text-xs disabled:cursor-not-allowed disabled:bg-muted"
+              />
+            </label>
+            <label htmlFor="pengguna-jurusan" className="block space-y-1">
+              <span className="text-xs font-medium">Jurusan</span>
+              <input
+                id="pengguna-jurusan"
+                name="jurusan"
+                type="text"
+                required={newJabatan === "siswa"}
+                disabled={newJabatan !== "siswa"}
+                value={newJabatan === "siswa" ? newJurusan : "-"}
+                onChange={(e) => setNewJurusan(e.target.value)}
+                className="w-full rounded-md border border-border px-3 py-2 text-xs disabled:cursor-not-allowed disabled:bg-muted"
+              />
+            </label>
+            <label htmlFor="pengguna-peran" className="block space-y-1">
+              <span className="text-xs font-medium">Peran akun</span>
+              <select
+                id="pengguna-peran"
+                name="peran"
+                value={newPeran}
+                onChange={(e) => setNewPeran(e.target.value as "warga" | "admin")}
+                className="w-full rounded-md border border-border px-3 py-2 text-xs"
+              >
+                <option value="warga">Warga</option>
+                <option value="admin">Warga + Admin</option>
+              </select>
+            </label>
+            <label htmlFor="pengguna-kata-sandi" className="block space-y-1">
+              <span className="text-xs font-medium">Kata sandi awal</span>
+              <input
+                id="pengguna-kata-sandi"
+                name="password"
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-md border border-border px-3 py-2 text-xs"
+              />
+            </label>
             <DialogFooter>
               <Button
                 type="button"

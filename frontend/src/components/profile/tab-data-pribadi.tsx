@@ -16,7 +16,9 @@ import {
 interface TabDataPribadiProps {
   initialNama: string;
   initialIdentitas: string;
+  initialJabatan: "siswa" | "guru" | "staf";
   initialKelas: string;
+  initialJurusan: string;
   initialFotoUrl?: string | null;
   onUpdateAvatar?: (url: string | null) => void;
 }
@@ -24,7 +26,9 @@ interface TabDataPribadiProps {
 export function TabDataPribadi({
   initialNama,
   initialIdentitas,
+  initialJabatan,
   initialKelas,
+  initialJurusan,
   initialFotoUrl,
   onUpdateAvatar,
 }: TabDataPribadiProps) {
@@ -335,14 +339,38 @@ export function TabDataPribadi({
               />
             </div>
             <div className="space-y-1.5">
+              <label htmlFor="field-jabatan" className="text-xs font-semibold text-heading">
+                Jabatan
+              </label>
+              <input
+                id="field-jabatan"
+                type="text"
+                readOnly
+                value={initialJabatan === "siswa" ? "Siswa" : initialJabatan === "guru" ? "Guru" : "Staf"}
+                className="min-h-11 w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-sm text-muted-foreground"
+              />
+            </div>
+            <div className="space-y-1.5">
               <label htmlFor="field-kelas" className="text-xs font-semibold text-heading">
-                Kelas / Jabatan
+                Kelas
               </label>
               <input
                 id="field-kelas"
                 type="text"
                 readOnly
                 value={initialKelas}
+                className="min-h-11 w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-sm text-muted-foreground"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="field-jurusan" className="text-xs font-semibold text-heading">
+                Jurusan
+              </label>
+              <input
+                id="field-jurusan"
+                type="text"
+                readOnly
+                value={initialJurusan}
                 className="min-h-11 w-full rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-sm text-muted-foreground"
               />
             </div>

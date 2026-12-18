@@ -5,7 +5,7 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
-import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
+import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 
 const prosesSchema = z.object({
   keputusan: z.enum(["disetujui", "ditolak"]),
@@ -43,7 +43,7 @@ export async function POST(
     if (
       keputusan === "disetujui" &&
       (ajuan.pinjaman.status === "selesai" ||
-        hitungHariTerlambatKalenderWIB(
+        hitungHariTerlambat24Jam(
           ajuan.pinjaman.tanggal_jatuh_tempo
         ) > 0)
     ) {
@@ -71,7 +71,7 @@ export async function POST(
         if (
           !pinjamanTerkini ||
           pinjamanTerkini.status === "selesai" ||
-          hitungHariTerlambatKalenderWIB(
+          hitungHariTerlambat24Jam(
             pinjamanTerkini.tanggal_jatuh_tempo
           ) > 0
         ) {

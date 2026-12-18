@@ -65,7 +65,7 @@ export function ProfileSidebar({
       items: [
         { id: "peminjaman", label: "Peminjaman Buku", icon: BookMarked },
         { id: "antrean", label: "Antrean Buku", icon: Clock },
-        { id: "riwayat", label: "Riwayat Membaca", icon: BookOpen },
+        { id: "riwayat", label: "Pekan Literasi", icon: BookOpen },
         { id: "ulasan", label: "Ulasan Anda", icon: Star },
         { id: "favorit", label: "Buku Favorit", icon: Heart },
       ],

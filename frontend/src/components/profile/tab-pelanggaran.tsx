@@ -219,7 +219,7 @@ export function TabPelanggaran({ refreshKey }: { refreshKey: number }) {
                         {item.judul_buku}
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {item.jumlah_hari_terlambat} hari terlambat ·{" "}
+                        {item.jumlah_hari_terlambat} periode denda ·{" "}
                         {formatTanggal(item.created_at)}
                       </p>
                     </div>

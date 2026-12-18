@@ -1,71 +1,63 @@
 import { describe, expect, it } from "vitest";
 import {
-  hitungHariTerlambatKalenderWIB,
+  hitungHariTerlambat24Jam,
   hitungNominalDenda,
-  waktuAwalHariWIB,
 } from "@/server/denda-keterlambatan";
 
-describe("Denda keterlambatan hari kalender WIB", () => {
+describe("Denda keterlambatan per 24 jam", () => {
   const jatuhTempo = new Date("2026-12-17T10:00:00+07:00");
 
-  it("tidak mengenakan denda pada tanggal jatuh tempo", () => {
-    expect(
-      hitungHariTerlambatKalenderWIB(
-        jatuhTempo,
-        new Date("2026-12-17T23:59:59+07:00")
-      )
-    ).toBe(0);
+  it("belum mengenakan denda tepat pada waktu jatuh tempo", () => {
+    expect(hitungHariTerlambat24Jam(jatuhTempo, jatuhTempo)).toBe(0);
   });
 
-  it("mengenakan satu hari saat melewati tengah malam WIB", () => {
+  it("langsung mengenakan satu tarif saat waktu jatuh tempo terlewati", () => {
     expect(
-      hitungHariTerlambatKalenderWIB(
+      hitungHariTerlambat24Jam(
         jatuhTempo,
-        new Date("2026-12-18T09:59:59+07:00")
+        new Date(jatuhTempo.getTime() + 1)
       )
     ).toBe(1);
   });
 
-  it("menghitung berdasarkan tanggal WIB, bukan blok 24 jam", () => {
+  it("belum menambah tarif sebelum 24 jam berikutnya", () => {
     expect(
-      hitungHariTerlambatKalenderWIB(
+      hitungHariTerlambat24Jam(
         jatuhTempo,
-        new Date("2026-12-18T10:00:00+07:00")
+        new Date(jatuhTempo.getTime() + 24 * 60 * 60 * 1000 - 1)
       )
     ).toBe(1);
   });
 
-  it("menghitung akumulasi selisih hari kalender", () => {
+  it("menambah tarif tepat setiap 24 jam setelah denda pertama", () => {
     expect(
-      hitungHariTerlambatKalenderWIB(
+      hitungHariTerlambat24Jam(
         jatuhTempo,
-        new Date("2026-12-19T10:00:00+07:00")
+        new Date(jatuhTempo.getTime() + 24 * 60 * 60 * 1000)
       )
     ).toBe(2);
+    expect(
+      hitungHariTerlambat24Jam(
+        jatuhTempo,
+        new Date(jatuhTempo.getTime() + 48 * 60 * 60 * 1000)
+      )
+    ).toBe(3);
   });
 
-  it("menghitung nominal denda dari selisih hari kalender", () => {
+  it("menghitung nominal dari jumlah periode keterlambatan", () => {
     expect(
       hitungNominalDenda(
         jatuhTempo,
         500,
-        new Date("2026-12-19T10:00:00+07:00")
+        new Date(jatuhTempo.getTime() + 24 * 60 * 60 * 1000)
       )
     ).toBe(1000);
   });
 
-  it("menangani perbedaan tanggal UTC dan WIB", () => {
+  it("membandingkan waktu absolut tanpa bergantung pada zona waktu server", () => {
+    const dueUtc = new Date("2026-12-17T16:30:00.000Z");
     expect(
-      hitungHariTerlambatKalenderWIB(
-        new Date("2026-12-17T16:30:00.000Z"),
-        new Date("2026-12-17T17:00:00.000Z")
-      )
+      hitungHariTerlambat24Jam(dueUtc, new Date(dueUtc.getTime() + 1))
     ).toBe(1);
-  });
-
-  it("menghasilkan awal hari berdasarkan kalender WIB", () => {
-    expect(waktuAwalHariWIB(new Date("2026-12-17T17:30:00.000Z"))).toEqual(
-      new Date("2026-12-18T00:00:00.000+07:00")
-    );
   });
 });

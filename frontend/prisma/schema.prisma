@@ -14,6 +14,12 @@ enum KodePeran {
   admin_master
 }
 
+enum JabatanWarga {
+  siswa
+  guru
+  staf
+}
+
 enum StatusBlokir {
   normal
   blokir_sementara
@@ -85,6 +91,27 @@ enum StatusLaporanUlasan {
   ditolak
 }
 
+enum StatusSesiLiterasi {
+  aktif
+  selesai
+}
+
+enum StatusKehadiranLiterasi {
+  tidak_hadir
+  hadir
+}
+
+enum MetodeInputLiterasi {
+  kiosk
+  mandiri
+}
+
+enum AksiRiwayatLiterasi {
+  input
+  ubah
+  hapus
+}
+
 enum AlasanLaporanUlasan {
   kata_kasar
   konten_tidak_pantas
@@ -103,7 +130,9 @@ model Pengguna {
   nomor_telepon                String?
   email_terverifikasi_pada     DateTime?
   foto_url                     String?
-  kelas_atau_jabatan           String
+  jabatan                      JabatanWarga
+  kelas                        String
+  jurusan                      String
   password_hash                String
   wajib_ganti_password         Boolean      @default(false)
   peran                        KodePeran[]  @default([warga])
@@ -134,6 +163,10 @@ model Pengguna {
   kunjungan_tamu        KunjunganTamu[]        @relation("KunjunganPengunjung")
   kunjungan_dicatat     KunjunganTamu[]        @relation("KunjunganAdmin")
   laporan_ulasan        LaporanUlasan[]        @relation("PelaporUlasan")
+  sesi_literasi_dibuat  SesiLiterasi[]         @relation("SesiLiterasiPembuat")
+  peserta_literasi      PesertaLiterasi[]      @relation("PesertaLiterasiWarga")
+  input_literasi        PesertaLiterasi[]      @relation("PesertaLiterasiPenginput")
+  riwayat_literasi      RiwayatLiterasi[]      @relation("RiwayatLiterasiPengubah")
 
   @@map("pengguna")
 }
@@ -178,6 +211,7 @@ model Buku {
   reservasi Reservasi[]
   favorit   Favorit[]
   ulasan    Ulasan[]
+  bacaan_literasi PesertaLiterasi[]
 
   @@map("buku")
 }
@@ -482,4 +516,68 @@ model KunjunganTamu {
   @@index([waktu_kunjungan])
   @@index([pengguna_id, waktu_kunjungan])
   @@map("kunjungan_tamu")
+}
+
+model SesiLiterasi {
+  id              String             @id @default(uuid())
+  slug            String             @unique
+  judul           String
+  pin_hash        String
+  status          StatusSesiLiterasi @default(aktif)
+  dibuat_oleh_id  String
+  created_at      DateTime           @default(now())
+  selesai_pada    DateTime?
+  deleted_at      DateTime?
+
+  pembuat  Pengguna           @relation("SesiLiterasiPembuat", fields: [dibuat_oleh_id], references: [id])
+  peserta  PesertaLiterasi[]
+
+  @@index([status, created_at(sort: Desc)])
+  @@index([deleted_at, created_at(sort: Desc)])
+  @@map("sesi_literasi")
+}
+
+model PesertaLiterasi {
+  id               String                  @id @default(uuid())
+  sesi_id          String
+  pengguna_id      String
+  status           StatusKehadiranLiterasi @default(tidak_hadir)
+  buku_id          String?
+  judul_buku       String?
+  penulis_buku     String?
+  halaman_dari     Int?
+  halaman_sampai   Int?
+  metode           MetodeInputLiterasi?
+  diinput_oleh_id  String?
+  waktu_input      DateTime?
+  created_at       DateTime                @default(now())
+  updated_at       DateTime                @updatedAt
+
+  sesi         SesiLiterasi      @relation(fields: [sesi_id], references: [id], onDelete: Cascade)
+  pengguna     Pengguna          @relation("PesertaLiterasiWarga", fields: [pengguna_id], references: [id])
+  buku         Buku?             @relation(fields: [buku_id], references: [id], onDelete: SetNull)
+  penginput    Pengguna?         @relation("PesertaLiterasiPenginput", fields: [diinput_oleh_id], references: [id], onDelete: SetNull)
+  riwayat      RiwayatLiterasi[]
+
+  @@unique([sesi_id, pengguna_id])
+  @@index([sesi_id, status, pengguna_id])
+  @@index([pengguna_id, waktu_input(sort: Desc)])
+  @@map("peserta_literasi")
+}
+
+model RiwayatLiterasi {
+  id              String               @id @default(uuid())
+  peserta_id      String
+  diubah_oleh_id  String
+  aksi            AksiRiwayatLiterasi
+  metode          MetodeInputLiterasi?
+  data_sebelum    Json?                @db.JsonB
+  data_sesudah    Json?                @db.JsonB
+  created_at      DateTime             @default(now())
+
+  peserta   PesertaLiterasi @relation(fields: [peserta_id], references: [id], onDelete: Cascade)
+  pengubah  Pengguna        @relation("RiwayatLiterasiPengubah", fields: [diubah_oleh_id], references: [id])
+
+  @@index([peserta_id, created_at(sort: Desc)])
+  @@map("riwayat_literasi")
 }

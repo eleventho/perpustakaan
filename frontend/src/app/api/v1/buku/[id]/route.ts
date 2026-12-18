@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { keteranganWarga } from "@/lib/pengguna";
 
 export async function GET(
   _request: NextRequest,
@@ -24,7 +25,14 @@ export async function GET(
           where: { disembunyikan: false },
           include: {
             pengguna: {
-              select: { id: true, nama_lengkap: true, kelas_atau_jabatan: true, foto_url: true },
+              select: {
+                id: true,
+                nama_lengkap: true,
+                jabatan: true,
+                kelas: true,
+                jurusan: true,
+                foto_url: true,
+              },
             },
           },
           orderBy: { created_at: "desc" },
@@ -96,7 +104,7 @@ export async function GET(
           pengguna_id: u.pengguna_id,
           nama_pengulas: u.pengguna.nama_lengkap,
           foto_pengulas: u.pengguna.foto_url ?? null,
-          kelas_atau_unit: u.pengguna.kelas_atau_jabatan,
+          kelas_atau_unit: keteranganWarga(u.pengguna),
           rating: u.rating,
           komentar: u.komentar,
           tanggal: u.created_at.toISOString(),

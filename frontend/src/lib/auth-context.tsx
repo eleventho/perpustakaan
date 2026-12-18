@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { keteranganWarga, type JabatanWarga } from "@/lib/pengguna";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
 export interface AuthReservasiAktif {
@@ -35,7 +36,9 @@ export interface AuthUser {
   email: string | null;
   nomor_telepon: string | null;
   email_terverifikasi_pada: string | null;
-  kelas_atau_jabatan: string;
+  jabatan: "siswa" | "guru" | "staf";
+  kelas: string;
+  jurusan: string;
   kelas_atau_unit: string;
   peran_list: ("warga" | "admin" | "admin_master")[];
   peran: "warga" | "admin" | "admin_master";
@@ -76,6 +79,10 @@ function mapApiUser(raw: Record<string, unknown>): AuthUser {
     : peranList.includes("admin")
       ? "admin"
       : "warga";
+  const jabatan: JabatanWarga =
+    raw.jabatan === "guru" || raw.jabatan === "staf" ? raw.jabatan : "siswa";
+  const kelas = String(raw.kelas || "-");
+  const jurusan = String(raw.jurusan || "-");
 
   return {
     id: String(raw.id || ""),
@@ -88,8 +95,10 @@ function mapApiUser(raw: Record<string, unknown>): AuthUser {
     email_terverifikasi_pada: raw.email_terverifikasi_pada
       ? String(raw.email_terverifikasi_pada)
       : null,
-    kelas_atau_jabatan: String(raw.kelas_atau_jabatan || ""),
-    kelas_atau_unit: String(raw.kelas_atau_jabatan || ""),
+    jabatan,
+    kelas,
+    jurusan,
+    kelas_atau_unit: keteranganWarga({ jabatan, kelas, jurusan }),
     peran_list: peranList,
     peran: primaryRole,
     is_admin_master: isMaster,

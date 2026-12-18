@@ -35,7 +35,7 @@ Admin dapat mengonfigurasi parameter operasional perpustakaan:
 - Batas waktu pengambilan pengajuan online (default: 24 jam).
 - Durasi pinjaman standar (default: 7 hari kalender).
 - Kuota maksimal buku aktif per warga (default: 1 buku).
-- Tarif denda keterlambatan per hari (default: Rp500).
+- Tarif denda keterlambatan per 24 jam (default: Rp500, dikenakan saat jatuh tempo terlewati).
 - Kapasitas antrean FIFO per rentang jumlah eksemplar.
 Setiap perubahan kebijakan wajib disertai **pesan commit** di `log_audit`.
 

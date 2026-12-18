@@ -148,6 +148,171 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profil/literasi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ambil Sesi Pekan Literasi Milik Warga
+         * @description Mengambil sesi, status kehadiran, dan bacaan milik akun yang sedang masuk.
+         */
+        get: operations["daftar_literasi_profil"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profil/literasi/{pesertaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Simpan Bacaan Mandiri
+         * @description Guru atau staf mengisi atau mengubah bacaan saat sesi masih aktif.
+         */
+        patch: operations["simpan_bacaan_mandiri"];
+        trace?: never;
+    };
+    "/admin/literasi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar Sesi Pekan Literasi
+         * @description Mengambil sesi dengan pencarian judul dan filter tanggal.
+         */
+        get: operations["daftar_sesi_literasi"];
+        put?: never;
+        /**
+         * Buat Sesi Pekan Literasi
+         * @description Membuat sesi aktif, menginisialisasi peserta warga, dan mengirim notifikasi.
+         */
+        post: operations["buat_sesi_literasi"];
+        /**
+         * Arsipkan Sesi Pekan Literasi
+         * @description Mengarsipkan satu atau beberapa sesi yang sudah selesai.
+         */
+        delete: operations["arsipkan_sesi_literasi"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/literasi/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Ambil Detail Sesi Literasi
+         * @description Mengambil peserta, catatan bacaan, penginput, dan ringkasan kehadiran.
+         */
+        get: operations["detail_sesi_literasi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Selesaikan Sesi Literasi
+         * @description Menutup sesi setelah PIN sesi divalidasi.
+         */
+        patch: operations["selesaikan_sesi_literasi"];
+        trace?: never;
+    };
+    "/admin/literasi/{slug}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verifikasi PIN Sesi */
+        post: operations["verifikasi_pin_literasi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/literasi/{slug}/peserta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Ubah Catatan Bacaan Peserta
+         * @description Input atau ubah bacaan kiosk, atau hapus perubahan agar peserta kembali tidak hadir.
+         */
+        patch: operations["ubah_bacaan_peserta_literasi"];
+        trace?: never;
+    };
+    "/admin/literasi/{slug}/peserta/{pesertaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ambil Jejak Audit Peserta Literasi */
+        get: operations["jejak_audit_peserta_literasi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/literasi/buku": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cari Buku atau Barcode untuk Literasi */
+        get: operations["cari_buku_literasi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kategori": {
         parameters: {
             query?: never;
@@ -564,7 +729,7 @@ export interface paths {
         /**
          * Proses Pengembalian Buku Fisik
          * @description Admin menerima pengembalian buku fisik.
-         *     Sistem otomatis menghitung keterlambatan berdasarkan kalender Asia/Jakarta.
+         *     Sistem mengenakan tarif denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Akrual berhenti saat buku dikembalikan; Cron hanya merekonsiliasi catatan denda dan pemberitahuan.
          *     Jika terlambat, otomatis menerbitkan data denda belum lunas dan menghalangi peminjaman baru sampai dilunasi.
          *     Jika ada antrean online FIFO untuk judul ini, antrean terdepan berubah menjadi pengajuan peminjaman siap diambil.
          */
@@ -586,7 +751,7 @@ export interface paths {
         put?: never;
         /**
          * Pelunasan Denda Keterlambatan di Meja Admin
-         * @description Admin memverifikasi pelunasan denda tunai/qris, membuka kembali kelayakan pinjam warga.
+         * @description Admin hanya dapat melunasi denda setelah pinjaman diselesaikan melalui pengembalian atau konfirmasi kondisi rusak/hilang. Setiap pinjaman memiliki satu catatan denda final.
          */
         post: operations["staffPelunasanDenda"];
         delete?: never;
@@ -655,8 +820,11 @@ export interface components {
             /** @enum {string} */
             peran?: "admin" | "admin_master" | "warga";
             /** @enum {string} */
-            jenis_warga?: "siswa" | "guru" | "staf";
-            kelas_atau_unit?: string;
+            jabatan?: "siswa" | "guru" | "staf";
+            /** @description Kelas siswa, atau "-" untuk guru dan staf. */
+            kelas?: string;
+            /** @description Jurusan siswa, atau "-" untuk guru dan staf. */
+            jurusan?: string;
             is_blocked?: boolean;
             /** Format: date-time */
             blocked_until?: string | null;
@@ -1213,6 +1381,544 @@ export interface operations {
             };
             401: components["responses"]["ProblemUnauthorized"];
             500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    daftar_literasi_profil: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar sesi literasi warga */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: string;
+                            /** @enum {string} */
+                            status?: "hadir" | "tidak_hadir";
+                            buku_id?: string | null;
+                            judul_buku?: string | null;
+                            penulis_buku?: string | null;
+                            halaman_dari?: number | null;
+                            halaman_sampai?: number | null;
+                            /** @enum {string|null} */
+                            metode?: "kiosk" | "mandiri" | null;
+                            /** Format: date-time */
+                            waktu_input?: string | null;
+                            dapat_input?: boolean;
+                            sesi?: {
+                                slug?: string;
+                                judul?: string;
+                                /** @enum {string} */
+                                status?: "aktif" | "selesai";
+                                /** Format: date-time */
+                                created_at?: string;
+                                /** Format: date-time */
+                                selesai_pada?: string | null;
+                            };
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    simpan_bacaan_mandiri: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pesertaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    judul_buku: string;
+                    penulis_buku?: string | null;
+                    buku_id?: string | null;
+                    halaman_dari: number;
+                    halaman_sampai: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Bacaan tersimpan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @enum {string} */
+                            status?: "hadir";
+                            /** Format: date-time */
+                            waktu_input?: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description Input mandiri hanya untuk guru dan staf */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sesi sudah selesai */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    daftar_sesi_literasi: {
+        parameters: {
+            query?: {
+                q?: string;
+                /** @description Tanggal awal, format YYYY-MM-DD */
+                dari?: string;
+                /** @description Tanggal akhir, format YYYY-MM-DD */
+                sampai?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar sesi dan ringkasan peserta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: string;
+                            slug?: string;
+                            judul?: string;
+                            /** @enum {string} */
+                            status?: "aktif" | "selesai";
+                            /** Format: date-time */
+                            created_at?: string;
+                            /** Format: date-time */
+                            selesai_pada?: string | null;
+                            dibuat_oleh?: string;
+                            total_warga?: number;
+                            hadir?: number;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    buat_sesi_literasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    judul: string;
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sesi berhasil dibuat */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: string;
+                            slug?: string;
+                            judul?: string;
+                            /** Format: date-time */
+                            created_at?: string;
+                            total_warga?: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    arsipkan_sesi_literasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Sesi diarsipkan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            jumlah?: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description Sesi aktif tidak dapat diarsipkan */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    detail_sesi_literasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detail sesi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: string;
+                            slug?: string;
+                            judul?: string;
+                            /** @enum {string} */
+                            status?: "aktif" | "selesai";
+                            peserta?: {
+                                id?: string;
+                                /** @enum {string} */
+                                status?: "hadir" | "tidak_hadir";
+                                judul_buku?: string | null;
+                                halaman_dari?: number | null;
+                                halaman_sampai?: number | null;
+                                /** @enum {string|null} */
+                                metode?: "kiosk" | "mandiri" | null;
+                                /** Format: date-time */
+                                waktu_input?: string | null;
+                                pengguna?: {
+                                    id?: string;
+                                    nama_lengkap?: string;
+                                    nomor_induk?: string;
+                                    /** @enum {string} */
+                                    jabatan?: "siswa" | "guru" | "staf";
+                                    kelas?: string;
+                                    jurusan?: string;
+                                };
+                            }[];
+                            ringkasan?: {
+                                total?: number;
+                                hadir?: number;
+                                tidak_hadir?: number;
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description Sesi tidak ditemukan */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    selesaikan_sesi_literasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    aksi: "selesaikan";
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sesi selesai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @enum {string} */
+                            status?: "selesai";
+                            /** Format: date-time */
+                            selesai_pada?: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description PIN tidak cocok */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sesi sudah selesai */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    verifikasi_pin_literasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description PIN sesuai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            valid?: boolean;
+                            /** @enum {string} */
+                            status?: "aktif" | "selesai";
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description PIN tidak cocok */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ubah_bacaan_peserta_literasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    aksi: "input" | "ubah";
+                    peserta_id: string;
+                    buku_id?: string | null;
+                    judul_buku: string;
+                    penulis_buku?: string | null;
+                    halaman_dari: number;
+                    halaman_sampai: number;
+                } | {
+                    /** @enum {string} */
+                    aksi: "hapus";
+                    peserta_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Catatan bacaan tersimpan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            peserta_id?: string;
+                            /** @enum {string} */
+                            status?: "hadir" | "tidak_hadir";
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description Sesi sudah selesai */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    jejak_audit_peserta_literasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                pesertaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Riwayat perubahan peserta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: string;
+                            /** @enum {string} */
+                            status?: "hadir" | "tidak_hadir";
+                            pengguna?: {
+                                nama_lengkap?: string;
+                                nomor_induk?: string;
+                            };
+                            riwayat?: {
+                                /** @enum {string} */
+                                aksi?: "input" | "ubah" | "hapus";
+                                /** @enum {string|null} */
+                                metode?: "kiosk" | "mandiri" | null;
+                                data_sebelum?: unknown;
+                                data_sesudah?: unknown;
+                                /** Format: date-time */
+                                created_at?: string;
+                                pengubah?: {
+                                    nama_lengkap?: string;
+                                };
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description Peserta tidak ditemukan */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cari_buku_literasi: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hasil pencarian katalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: string;
+                            judul?: string;
+                            penulis?: string;
+                            cocok_barcode?: string | null;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
         };
     };
     getKategori: {
@@ -1820,6 +2526,7 @@ export interface operations {
             };
             401: components["responses"]["ProblemUnauthorized"];
             403: components["responses"]["ProblemForbidden"];
+            409: components["responses"]["ProblemConflict"];
         };
     };
 }

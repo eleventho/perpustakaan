@@ -21,7 +21,7 @@ interface WargaSirkulasi {
   id: string;
   nomor_induk: string;
   nama_lengkap: string;
-  kelas_atau_jabatan: string;
+  keterangan_warga: string;
   status_blokir: string;
   denda_aktif: number;
   pinjaman_aktif_count: number;
@@ -58,7 +58,7 @@ interface EksemplarScan {
     pengguna_id: string;
     nama_lengkap: string;
     nomor_induk: string;
-    kelas_atau_jabatan: string;
+    keterangan_warga: string;
     tanggal_pinjam: string;
     tanggal_jatuh_tempo: string;
     status: string;
@@ -70,7 +70,7 @@ interface PinjamanAktifRow {
   status: string;
   nama_peminjam: string;
   nomor_induk: string;
-  kelas_atau_jabatan: string;
+  keterangan_warga: string;
   judul_buku: string;
   kode_barcode: string;
   tanggal_pinjam: string;
@@ -402,7 +402,7 @@ function MejaSirkulasiContent() {
                     <div>
                       <div className="font-bold text-heading">{w.nama_lengkap}</div>
                       <div className="text-[11px] text-muted-foreground">
-                        {w.nomor_induk} · {w.kelas_atau_jabatan}
+                        {w.nomor_induk} · {w.keterangan_warga}
                       </div>
                     </div>
                     {w.status_blokir !== "normal" ? (

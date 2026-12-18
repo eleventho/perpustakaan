@@ -198,7 +198,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     enabled: Boolean(userId),
     konteks,
     userId,
-    topics: ["notifikasi"],
+    topics: ["notifikasi", "literasi"],
     onSync: () => {
       refreshNotifications();
     },

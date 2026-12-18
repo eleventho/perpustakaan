@@ -10,7 +10,7 @@ interface TransaksiRow {
   jalur: string;
   nama_peminjam: string;
   nomor_induk: string;
-  kelas_atau_jabatan: string;
+  keterangan_warga: string;
   judul_buku: string;
   kode_barcode: string;
   tanggal_pinjam: string;
@@ -96,7 +96,7 @@ export default function RiwayatTransaksiPage() {
                     <td className="py-3 px-4">
                       <div className="font-bold text-heading">{item.nama_peminjam}</div>
                       <div className="text-[11px] text-muted-foreground">
-                        {item.nomor_induk} · {item.kelas_atau_jabatan}
+                        {item.nomor_induk} · {item.keterangan_warga}
                       </div>
                     </td>
                     <td className="py-3 px-4">

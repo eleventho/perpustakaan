@@ -510,9 +510,10 @@ difinalkan.
 
 ## 11.2 Aturan denda
 
-Baseline yang pernah disebut dalam pembahasan:
+Aturan denda yang dikonfirmasi:
 
--   Denda keterlambatan: Rp500 per hari per buku.
+-   Denda pertama Rp500 per buku dikenakan saat waktu jatuh tempo terlewati, lalu bertambah Rp500 setiap 24 jam.
+-   Akrual denda berhenti saat buku dikembalikan.
 -   Batas denda pemblokiran: Rp1.000 atau lebih.
 -   Denda yang belum dikonfirmasi lunas menghalangi anggota melakukan
     pengajuan peminjaman baru atau masuk antrean.
@@ -882,7 +883,7 @@ diverifikasi terhadap implementasi/dokumen lama sebelum dianggap final:
   Maksimal buku aktif                        1 buku
   Durasi pinjaman                            7 hari kalender
   Masa pengajuan siap diambil                24 jam
-  Denda keterlambatan                        Rp500/hari/buku
+  Denda keterlambatan                        Rp500 saat terlambat, lalu tiap 24 jam
   Batas denda pemblokiran                    Rp1.000 atau lebih
   Kapasitas antrean untuk 1--5 eksemplar     3 antrean
   Kapasitas antrean untuk 6--10+ eksemplar   5 antrean
