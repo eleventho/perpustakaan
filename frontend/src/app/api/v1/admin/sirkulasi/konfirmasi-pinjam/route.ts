@@ -13,6 +13,11 @@ import {
   tentukanDurasiHariPinjaman,
 } from "@/server/durasi-pinjaman";
 import { metric } from "@vercel/functions";
+import {
+  prosesPengajuanKedaluwarsaMenjelangAksi,
+  terbitkanKedaluwarsaBatch,
+  type HasilKedaluwarsa,
+} from "@/server/pengingat-pengajuan";
 
 const konfirmasiSchema = z.object({
   pengguna_id: z.string().min(1),
@@ -35,16 +40,31 @@ export async function POST(request: NextRequest) {
 
     const { pengguna_id, kode_barcode, durasi_hari } = parsed.data;
 
+    let kedaluwarsaDiproses: HasilKedaluwarsa[] = [];
     const hasilTransaksi = await prisma.$transaction(async (tx) => {
-      const warga = await tx.pengguna.findUnique({ where: { id: pengguna_id } });
+      const eksemplarAwal = await tx.eksemplar.findFirst({
+        where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
+        select: { id: true, buku_id: true },
+      });
+      if (!eksemplarAwal) {
+        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
+      }
+
+      kedaluwarsaDiproses = await prosesPengajuanKedaluwarsaMenjelangAksi(
+        tx,
+        { pengguna_id, buku_id: eksemplarAwal.buku_id }
+      );
+
+      const [warga, eksemplar] = await Promise.all([
+        tx.pengguna.findUnique({ where: { id: pengguna_id } }),
+        tx.eksemplar.findUnique({
+          where: { id: eksemplarAwal.id },
+          include: { buku: true },
+        }),
+      ]);
       if (!warga || warga.deleted_at) {
         return { error: { status: 404, code: "USER_NOT_FOUND", title: "Warga Tidak Ditemukan", detail: "Data anggota tidak ditemukan." } };
       }
-
-      const eksemplar = await tx.eksemplar.findFirst({
-        where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
-        include: { buku: true },
-      });
       if (!eksemplar) {
         return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
       }
@@ -66,7 +86,14 @@ export async function POST(request: NextRequest) {
       }
 
       const [denda, pinjamanAktif] = await Promise.all([
-        tx.denda.findFirst({ where: { pengguna_id: warga.id, status: "belum_lunas" }, select: { id: true } }),
+        tx.denda.findFirst({
+          where: {
+            pengguna_id: warga.id,
+            status: "belum_lunas",
+            nominal: { gt: 0 },
+          },
+          select: { id: true },
+        }),
         tx.pinjaman.findFirst({ where: { pengguna_id: warga.id, status: { in: ["aktif", "terlambat"] } }, select: { id: true } }),
       ]);
       if (denda) {
@@ -180,6 +207,8 @@ export async function POST(request: NextRequest) {
 
       return { data: { ...created, durasi_hari: durasiDisetujui } };
     }, { isolationLevel: "Serializable" });
+
+    terbitkanKedaluwarsaBatch(kedaluwarsaDiproses);
 
     if (hasilTransaksi.error) {
       if ("promoted" in hasilTransaksi && hasilTransaksi.promoted) {

@@ -7,6 +7,11 @@ import { catatAuditCommit } from "@/server/audit";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 import { metric } from "@vercel/functions";
+import {
+  prosesPengajuanKedaluwarsaMenjelangAksi,
+  terbitkanKedaluwarsaBatch,
+  type HasilKedaluwarsa,
+} from "@/server/pengingat-pengajuan";
 
 export async function POST(
   _request: NextRequest,
@@ -21,11 +26,17 @@ export async function POST(
     }
 
     const { id } = await context.params;
+    let kedaluwarsaDiproses: HasilKedaluwarsa[] = [];
     const hasil = await prisma.$transaction(async (tx) => {
       const awal = await tx.reservasi.findUnique({ where: { id } });
       if (!awal || awal.pengguna_id !== sesi.pengguna.id) {
         return { error: { status: 404, code: "NOT_FOUND", title: "Tidak Ditemukan", detail: "Reservasi tidak ditemukan." } };
       }
+
+      kedaluwarsaDiproses = await prosesPengajuanKedaluwarsaMenjelangAksi(
+        tx,
+        { pengguna_id: sesi.pengguna.id, buku_id: awal.buku_id }
+      );
 
       await kunciBukuSirkulasi(tx, awal.buku_id);
       const reservasi = await tx.reservasi.findUnique({
@@ -59,6 +70,8 @@ export async function POST(
       });
       return { reservasi, promoted };
     }, { isolationLevel: "Serializable", timeout: 15_000 });
+
+    terbitkanKedaluwarsaBatch(kedaluwarsaDiproses);
 
     if ("error" in hasil && hasil.error) {
       return problemResponse(hasil.error.status, hasil.error.code, hasil.error.title, hasil.error.detail);

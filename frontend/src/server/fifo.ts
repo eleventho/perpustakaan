@@ -69,6 +69,7 @@ async function jalankanPromosiAntreanFIFO(
           where: {
             pinjaman: { pengguna_id: kandidat.pengguna_id },
             status: "belum_lunas",
+            nominal: { gt: 0 },
           },
         }),
         tx.pinjaman.count({

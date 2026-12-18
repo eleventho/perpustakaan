@@ -3,6 +3,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { buatKodeTransaksiHistoris } from "@/server/kode-transaksi";
+import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
 
 export async function GET(request: NextRequest) {
   try {
@@ -96,7 +97,10 @@ export async function GET(request: NextRequest) {
         },
         include: {
           denda: { where: { status: "belum_lunas" } },
-          pinjaman: { where: { status: { in: ["aktif", "terlambat"] } } },
+          pinjaman: {
+            where: { status: { in: ["aktif", "terlambat"] } },
+            include: { denda: { select: { nominal: true, status: true } } },
+          },
           reservasi: {
             where: { status: { in: ["menunggu", "siap_diambil"] } },
             include: { buku: true, eksemplar: true },
@@ -110,6 +114,7 @@ export async function GET(request: NextRequest) {
         include: {
           pengguna: { select: { id: true, nama_lengkap: true, nomor_induk: true, kelas_atau_jabatan: true } },
           eksemplar: { include: { buku: true } },
+          denda: { select: { nominal: true, status: true } },
         },
         orderBy: { tanggal_jatuh_tempo: "asc" },
       }),
@@ -124,9 +129,11 @@ export async function GET(request: NextRequest) {
       }),
       prisma.kebijakanSistem.findUnique({
         where: { id: "default" },
-        select: { durasi_pinjam_hari: true },
+        select: { durasi_pinjam_hari: true, denda_per_hari: true },
       }),
     ]);
+    const sekarang = new Date();
+    const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
 
     return NextResponse.json({
       warga: wargaList.map((w) => ({
@@ -135,7 +142,25 @@ export async function GET(request: NextRequest) {
         nama_lengkap: w.nama_lengkap,
         kelas_atau_jabatan: w.kelas_atau_jabatan,
         status_blokir: w.status_blokir,
-        denda_aktif: w.denda.reduce((s, d) => s + d.nominal, 0),
+        denda_aktif:
+          w.pinjaman.reduce(
+            (total, pinjaman) =>
+              total +
+              hitungHariTerlambatKalenderWIB(
+                pinjaman.tanggal_jatuh_tempo,
+                sekarang
+              ) *
+                tarifPerHari,
+            0
+          ) +
+          w.denda.reduce(
+            (total, denda) =>
+              total +
+              (w.pinjaman.some((pinjaman) => pinjaman.id === denda.pinjaman_id)
+                ? 0
+                : denda.nominal),
+            0
+          ),
         pinjaman_aktif_count: w.pinjaman.length,
         reservasi_aktif: w.reservasi[0]
           ? {
@@ -154,7 +179,6 @@ export async function GET(request: NextRequest) {
         id: p.id,
         kode_pinjaman:
           p.kode_pinjaman ?? buatKodeTransaksiHistoris("PNJ", p.tanggal_pinjam, p.id),
-        status: p.status,
         nama_peminjam: p.pengguna.nama_lengkap,
         nomor_induk: p.pengguna.nomor_induk,
         kelas_atau_jabatan: p.pengguna.kelas_atau_jabatan,
@@ -162,6 +186,13 @@ export async function GET(request: NextRequest) {
         kode_barcode: p.eksemplar.kode_barcode,
         tanggal_pinjam: p.tanggal_pinjam.toISOString(),
         tanggal_jatuh_tempo: p.tanggal_jatuh_tempo.toISOString(),
+        status:
+          hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, sekarang) > 0
+            ? "terlambat"
+            : "aktif",
+        denda_nominal:
+          hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, sekarang) *
+          tarifPerHari,
       })),
       reservasi_siap: reservasiSiap.map((r) => ({
         id: r.id,

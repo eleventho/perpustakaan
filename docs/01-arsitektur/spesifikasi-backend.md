@@ -137,9 +137,9 @@ Untuk mendukung Stock Opname yang nyaman dan akurat:
 - Jika email diterapkan, kegagalan pengiriman SMTP/API **tidak boleh membatalkan transaksi bisnis utama**.
 - Saat email diaktifkan, catat status pengiriman di tabel `antrean_email` (`antre_kirim`, `terkirim`, `gagal`, `coba_ulang`) dengan `kunci_idempoten` agar tidak terjadi pengiriman ganda.
 
-### 6.3 Tugas Latar Belakang (*Scheduled Cron Jobs*)
-1. **Job Pengajuan (tiap 15 menit):** Kirim notifikasi *in-app* saat sisa waktu pengambilan masuk ke rentang 18, 12, dan 6 jam. Cron juga memproses pengajuan `siap_diambil` yang melewati `waktu_tenggat` sebagai cadangan untuk warga yang tidak sedang membuka halaman. Hitung mundur memicu pemrosesan langsung untuk pengajuan milik warga tersebut; kedua jalur memakai transaksi idempoten sebelum melepas eksemplar dan mempromosikan antrean `#1`.
-2. **Job Keterlambatan & Denda Harian (tiap hari pukul 00:05 WIB):** Cek pinjaman `aktif` yang lewat `tanggal_jatuh_tempo` $\rightarrow$ ubah status menjadi `terlambat` $\rightarrow$ kirim notifikasi. Nominal denda dihitung dinamis `selisih_hari * 500` dan dikunci ke tabel `denda` saat buku dikembalikan.
+### 6.3 Pemicu Transaksi & Tugas Terjadwal
+1. **Kedaluwarsa Pengajuan:** Sebelum aksi yang memakai warga atau buku terkait, backend memproses pengajuan yang sudah melewati tenggat di dalam transaksi yang sama. Pengajuan dilepas dan antrean FIFO dipromosikan tanpa menunggu Cron. Jadwal tiap 15 menit menjadi rekonsiliasi cadangan dan pemicu pengingat, bukan syarat untuk memutuskan kelayakan aksi berikutnya.
+2. **Keterlambatan & Denda:** Backend menghitung status keterlambatan dan denda berjalan berdasarkan selisih hari kalender WIB saat pinjaman dibaca atau dikembalikan. Pengembalian menyimpan nilai final. Job harian pukul 00:05 WIB merekonsiliasi status dan catatan denda serta mengirim pemberitahuan; tanpa pemicu terjadwal, serverless tidak dapat mengirim perubahan spontan saat sistem idle.
 3. **Job Pengingat Pengembalian:** Kirim pengingat H-3, H-1, dan Hari-H sebelum tanggal jatuh tempo pengembalian.
 
 Jadwal pengajuan didefinisikan di `frontend/vercel.json`. Untuk pengujian

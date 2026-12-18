@@ -5,6 +5,7 @@ import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
 
 const perpanjanganSchema = z.object({
   durasi_hari_diminta: z.number().int().min(1).max(30).default(7),
@@ -42,7 +43,10 @@ export async function POST(
       return problemResponse(404, "NOT_FOUND", "Pinjaman Tidak Ditemukan", "Data pinjaman tidak ditemukan.");
     }
 
-    if (pinjaman.status !== "aktif") {
+    if (
+      pinjaman.status === "selesai" ||
+      hitungHariTerlambatKalenderWIB(pinjaman.tanggal_jatuh_tempo) > 0
+    ) {
       return problemResponse(
         409,
         "INVALID_STATE",
@@ -52,7 +56,11 @@ export async function POST(
     }
 
     const dendaBelumLunas = await prisma.denda.findFirst({
-      where: { pengguna_id: sesi.pengguna.id, status: "belum_lunas" },
+      where: {
+        pengguna_id: sesi.pengguna.id,
+        status: "belum_lunas",
+        nominal: { gt: 0 },
+      },
     });
     if (dendaBelumLunas) {
       return problemResponse(403, "UNPAID_FINE", "Denda Belum Lunas", "Lunasi denda terlebih dahulu.");
@@ -110,6 +118,25 @@ export async function POST(
     }
 
     const created = await prisma.$transaction(async (tx) => {
+      const pinjamanTerkini = await tx.pinjaman.findUnique({
+        where: { id: pinjaman.id },
+        select: {
+          pengguna_id: true,
+          status: true,
+          tanggal_jatuh_tempo: true,
+        },
+      });
+      if (
+        !pinjamanTerkini ||
+        pinjamanTerkini.pengguna_id !== sesi.pengguna.id ||
+        pinjamanTerkini.status === "selesai" ||
+        hitungHariTerlambatKalenderWIB(
+          pinjamanTerkini.tanggal_jatuh_tempo
+        ) > 0
+      ) {
+        return null;
+      }
+
       const ajuan = await tx.ajuanPerpanjangan.create({
         data: {
           pinjaman_id: pinjaman.id,
@@ -153,7 +180,16 @@ export async function POST(
       });
 
       return ajuan;
-    });
+    }, { isolationLevel: "Serializable" });
+
+    if (!created) {
+      return problemResponse(
+        409,
+        "INVALID_STATE",
+        "Tidak Dapat Diperpanjang",
+        "Pinjaman telah melewati tanggal jatuh tempo atau sudah diselesaikan."
+      );
+    }
 
     emitRealtimeEvent({ topic: "perpanjangan", action: "created", pengguna_id: sesi.pengguna.id, entity_id: created.id });
     emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });

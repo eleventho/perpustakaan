@@ -5,6 +5,7 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
 
 const prosesSchema = z.object({
   keputusan: z.enum(["disetujui", "ditolak"]),
@@ -39,6 +40,21 @@ export async function POST(
     }
 
     const { keputusan, durasi_hari_disetujui, catatan_admin } = parsed.data;
+    if (
+      keputusan === "disetujui" &&
+      (ajuan.pinjaman.status === "selesai" ||
+        hitungHariTerlambatKalenderWIB(
+          ajuan.pinjaman.tanggal_jatuh_tempo
+        ) > 0)
+    ) {
+      return problemResponse(
+        409,
+        "INVALID_STATE",
+        "Pinjaman Sudah Terlambat",
+        "Pinjaman yang telah melewati tanggal jatuh tempo tidak dapat diperpanjang."
+      );
+    }
+
     const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
     const maksDurasi = kebijakan?.maks_durasi_perpanjangan_hari ?? 14;
     if (keputusan === "disetujui" && durasi_hari_disetujui && durasi_hari_disetujui > maksDurasi) {
@@ -46,7 +62,23 @@ export async function POST(
     }
     const finalHari = durasi_hari_disetujui ?? ajuan.durasi_hari_diminta;
 
-    await prisma.$transaction(async (tx) => {
+    const diproses = await prisma.$transaction(async (tx) => {
+      if (keputusan === "disetujui") {
+        const pinjamanTerkini = await tx.pinjaman.findUnique({
+          where: { id: ajuan.pinjaman_id },
+          select: { status: true, tanggal_jatuh_tempo: true },
+        });
+        if (
+          !pinjamanTerkini ||
+          pinjamanTerkini.status === "selesai" ||
+          hitungHariTerlambatKalenderWIB(
+            pinjamanTerkini.tanggal_jatuh_tempo
+          ) > 0
+        ) {
+          return false;
+        }
+      }
+
       await tx.ajuanPerpanjangan.update({
         where: { id: ajuan.id },
         data: {
@@ -89,7 +121,17 @@ export async function POST(
         tabel: "ajuan_perpanjangan",
         entitas_id: ajuan.id,
       });
-    });
+      return true;
+    }, { isolationLevel: "Serializable" });
+
+    if (!diproses) {
+      return problemResponse(
+        409,
+        "INVALID_STATE",
+        "Pinjaman Sudah Terlambat",
+        "Pinjaman yang telah melewati tanggal jatuh tempo tidak dapat diperpanjang."
+      );
+    }
 
     emitRealtimeEvent({ topic: "perpanjangan", action: "updated", pengguna_id: ajuan.pengguna_id, entity_id: ajuan.id });
     emitRealtimeEvent({ topic: "pinjaman", action: "updated", pengguna_id: ajuan.pengguna_id, entity_id: ajuan.pinjaman_id });

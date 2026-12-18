@@ -47,4 +47,4 @@ Terakhir diperbarui: 25 November 2026
 4. **Sistem Notifikasi & Otomasi:**
    - Warga: Notifikasi *in-app* dan *email* (dengan preferensi & verifikasi email).
    - Admin: Notifikasi *in-app* saja (tanpa email).
-   - Otomasi latar belakang (*Cron Job*) untuk kedaluwarsa 24 jam, promosi antrean FIFO, penghitungan denda harian Rp500, dan pengiriman pengingat.
+   - Transaksi backend memproses kedaluwarsa pengajuan dan memvalidasi denda sebelum aksi terkait. Jadwal Cron menjadi rekonsiliasi cadangan serta pengirim pengingat saat tidak ada aktivitas pengguna.

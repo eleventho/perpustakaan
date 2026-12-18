@@ -3,6 +3,7 @@ import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { buatKodeTransaksiHistoris } from "@/server/kode-transaksi";
+import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
 
 export async function GET() {
   try {
@@ -14,7 +15,7 @@ export async function GET() {
     const userId = sesi.pengguna.id;
     const isBlocked = sesi.pengguna.status_blokir !== "normal";
 
-    const [pinjaman, reservasi, denda, perpanjangan] = await Promise.all([
+    const [pinjaman, reservasi, denda, perpanjangan, kebijakan] = await Promise.all([
       prisma.pinjaman.findMany({
         where: { pengguna_id: userId },
         select: {
@@ -98,9 +99,17 @@ export async function GET() {
         where: { pengguna_id: userId },
         orderBy: { created_at: "desc" },
       }),
+      prisma.kebijakanSistem.findUnique({
+        where: { id: "default" },
+        select: { denda_per_hari: true },
+      }),
     ]);
 
-    const hasUnpaidFine = denda.some((d) => d.status === "belum_lunas");
+    const hasUnpaidFine = denda.some(
+      (d) => d.status === "belum_lunas" && d.nominal > 0
+    );
+    const sekarang = new Date();
+    const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
 
     // Hitung posisi antrean secara paralel jika ada antrean menunggu
     const antreanMenunggu = reservasi.filter((r) => r.jenis === "antre" && r.status === "menunggu");
@@ -140,8 +149,21 @@ export async function GET() {
     return NextResponse.json({
       pinjaman: pinjaman.map((p) => {
         const lastExt = p.perpanjangan[0] ?? null;
+        const hariTerlambat = p.status === "selesai"
+          ? 0
+          : hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, sekarang);
+        const statusPinjaman =
+          p.status === "selesai"
+            ? p.status
+            : hariTerlambat > 0
+              ? "terlambat"
+              : "aktif";
+        const dendaBerjalan =
+          p.status === "selesai"
+            ? p.denda?.nominal ?? 0
+            : hariTerlambat * tarifPerHari;
         let alasanTidakBisa: string | null = null;
-        if (p.status !== "aktif") {
+        if (statusPinjaman !== "aktif") {
           alasanTidakBisa = "Hanya pinjaman aktif yang dapat diperpanjang.";
         } else if (isBlocked) {
           alasanTidakBisa = "Akun sedang dalam status blokir.";
@@ -156,7 +178,7 @@ export async function GET() {
         return {
           id: p.id,
           kode_pinjaman: p.kode_pinjaman ?? buatKodeTransaksiHistoris("PNJ", p.tanggal_pinjam, p.id),
-          status: p.status,
+          status: statusPinjaman,
           jalur: p.jalur,
           tanggal_pinjam: p.tanggal_pinjam.toISOString(),
           tanggal_jatuh_tempo: p.tanggal_jatuh_tempo.toISOString(),
@@ -170,7 +192,7 @@ export async function GET() {
           ajuan_perpanjangan_terakhir: lastExt,
           bisa_diperpanjang: alasanTidakBisa === null,
           alasan_tidak_bisa_perpanjang: alasanTidakBisa,
-          denda_nominal: p.denda?.nominal ?? 0,
+          denda_nominal: dendaBerjalan,
         };
       }),
       reservasi: reservasi.map((r) => ({

@@ -6,10 +6,11 @@ import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { tentukanTahapPengingatPengajuan } from "@/lib/pengingat-pengajuan";
 import { catatAuditCommit } from "@/server/audit";
 import { catatPelanggaranPengajuan } from "@/server/pelanggaran-pengajuan";
+import { metric } from "@vercel/functions";
 
 const JAM_DALAM_MS = 60 * 60 * 1000;
 
-type HasilKedaluwarsa = {
+export type HasilKedaluwarsa = {
   jenis: "kedaluwarsa";
   pengguna_id: string;
   reservasi_id: string;
@@ -32,8 +33,19 @@ type HasilPemrosesanPengajuan =
 async function prosesReservasiDalamTransaksi(
   tx: Prisma.TransactionClient,
   id: string,
-  opsi: { pengguna_id?: string; hanya_kedaluwarsa?: boolean } = {}
+  opsi: {
+    pengguna_id?: string;
+    hanya_kedaluwarsa?: boolean;
+    sekarang?: Date;
+  } = {}
 ): Promise<HasilPemrosesanPengajuan> {
+  const awal = await tx.reservasi.findUnique({
+    where: { id },
+    select: { buku_id: true },
+  });
+  if (!awal) return null;
+
+  await kunciBukuSirkulasi(tx, awal.buku_id);
   await tx.$queryRaw<{ locked: boolean }[]>`
     SELECT pg_advisory_xact_lock(
       hashtext(${id}),
@@ -54,13 +66,13 @@ async function prosesReservasiDalamTransaksi(
     return null;
   }
 
-  if (reservasi.waktu_tenggat.getTime() <= Date.now()) {
-    await kunciBukuSirkulasi(tx, reservasi.buku_id);
+  const sekarang = opsi.sekarang ?? new Date();
+  if (reservasi.waktu_tenggat.getTime() <= sekarang.getTime()) {
     reservasi = await tx.reservasi.findUnique({
       where: { id },
       include: { buku: { select: { judul: true } } },
     });
-    const waktuKedaluwarsa = new Date();
+    const waktuKedaluwarsa = sekarang;
     if (
       !reservasi ||
       (opsi.pengguna_id && reservasi.pengguna_id !== opsi.pengguna_id) ||
@@ -158,7 +170,10 @@ async function prosesReservasiDalamTransaksi(
   };
 }
 
-function terbitkanKedaluwarsa(hasil: HasilKedaluwarsa, invalidasiKatalog = true) {
+function terbitkanKedaluwarsa(
+  hasil: HasilKedaluwarsa,
+  invalidasiKatalog = true
+) {
   emitRealtimeEvent({
     topic: "reservasi",
     action: "updated",
@@ -206,6 +221,60 @@ function terbitkanKedaluwarsa(hasil: HasilKedaluwarsa, invalidasiKatalog = true)
   if (invalidasiKatalog) invalidateCatalogCache();
 }
 
+export function terbitkanKedaluwarsaBatch(hasil: HasilKedaluwarsa[]) {
+  for (const item of hasil) {
+    terbitkanKedaluwarsa(item, false);
+  }
+  if (hasil.length > 0) {
+    metric("reservasi.kedaluwarsa.saat_aksi", hasil.length, {
+      outcome: "diproses",
+    });
+    invalidateCatalogCache();
+  }
+}
+
+export async function prosesPengajuanKedaluwarsaMenjelangAksi(
+  tx: Prisma.TransactionClient,
+  cakupan: { pengguna_id?: string; buku_id?: string },
+  sekarang = new Date()
+): Promise<HasilKedaluwarsa[]> {
+  if (!cakupan.pengguna_id && !cakupan.buku_id) {
+    throw new Error("Cakupan pemeriksaan kedaluwarsa wajib berisi pengguna_id atau buku_id.");
+  }
+
+  const or = [
+    ...(cakupan.pengguna_id ? [{ pengguna_id: cakupan.pengguna_id }] : []),
+    ...(cakupan.buku_id ? [{ buku_id: cakupan.buku_id }] : []),
+  ];
+  const reservasiKedaluwarsa = await tx.reservasi.findMany({
+    where: {
+      status: "siap_diambil",
+      waktu_tenggat: { lte: sekarang },
+      OR: or,
+    },
+    orderBy: [{ buku_id: "asc" }, { waktu_tenggat: "asc" }, { id: "asc" }],
+    select: { id: true, buku_id: true },
+  });
+
+  const bukuIds = new Set([
+    ...(cakupan.buku_id ? [cakupan.buku_id] : []),
+    ...reservasiKedaluwarsa.map((reservasi) => reservasi.buku_id),
+  ]);
+  for (const buku_id of [...bukuIds].sort()) {
+    await kunciBukuSirkulasi(tx, buku_id);
+  }
+
+  const hasil: HasilKedaluwarsa[] = [];
+  for (const reservasi of reservasiKedaluwarsa) {
+    const item = await prosesReservasiDalamTransaksi(tx, reservasi.id, {
+      hanya_kedaluwarsa: true,
+      sekarang,
+    });
+    if (item?.jenis === "kedaluwarsa") hasil.push(item);
+  }
+  return hasil;
+}
+
 export async function prosesKedaluwarsaPengajuan(
   reservasi_id: string,
   pengguna_id: string
@@ -220,7 +289,7 @@ export async function prosesKedaluwarsaPengajuan(
   );
   if (hasil?.jenis !== "kedaluwarsa") return null;
 
-  terbitkanKedaluwarsa(hasil);
+  terbitkanKedaluwarsaBatch([hasil]);
   return hasil;
 }
 

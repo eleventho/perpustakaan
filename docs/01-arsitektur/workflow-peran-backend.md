@@ -80,7 +80,7 @@ Seluruh enum database, payload JSON, dan logika backend **wajib menggunakan 100%
   - `siap_diambil` $\rightarrow$ `selesai`: Klaim fisik dikonfirmasi Admin di meja sirkulasi.
   - `siap_diambil` $\rightarrow$ `batal`: Dibatalkan oleh Warga sendiri atau oleh Admin (`rusak` / `lainnya`).
   - `siap_diambil` $\rightarrow$ `ditolak`: Ditolak oleh Admin dengan alasan resmi.
-  - `siap_diambil` $\rightarrow$ `kedaluwarsa`: Melewati `waktu_tenggat` 24 jam (dievaluasi oleh Cron Job).
+  - `siap_diambil` $\rightarrow$ `kedaluwarsa`: Melewati `waktu_tenggat` 24 jam. Backend memprosesnya dalam transaksi sebelum aksi terkait; Cron menjadi rekonsiliasi cadangan.
 - **Jenis `antre` (antrean FIFO tanpa mengunci eksemplar):**
   - Dibuat berstatus `menunggu`.
   - `menunggu` $\rightarrow$ `siap_diambil`: Dipromosikan otomatis secara atomik oleh sistem ketika 1 eksemplar layak menjadi bebas.
@@ -88,7 +88,7 @@ Seluruh enum database, payload JSON, dan logika backend **wajib menggunakan 100%
 
 ### 3.3 Pinjaman (`status_pinjaman`)
 - Dibuat berstatus `aktif` (`tanggal_jatuh_tempo = tanggal_pinjam + durasi_hari`, default 7 hari).
-- `aktif` $\rightarrow$ `terlambat`: Diubah otomatis oleh Cron Job harian (pukul 00:05 WIB) jika `CURRENT_DATE > tanggal_jatuh_tempo`.
+- `aktif` $\rightarrow$ `terlambat`: Diproyeksikan oleh backend dari tanggal kalender WIB saat pinjaman dibaca atau diproses. Job harian pukul 00:05 WIB merekonsiliasi status dan mengirim pengingat.
 - `aktif` / `terlambat` $\rightarrow$ `selesai`: Saat buku dikembalikan fisik di meja Admin.
 
 ### 3.4 Ajuan Perpanjangan (`status_ajuan_perpanjangan`)

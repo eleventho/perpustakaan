@@ -8,7 +8,12 @@ import { catatAuditCommit } from "@/server/audit";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 import { metric } from "@vercel/functions";
-import { hitungBlokKeterlambatan24Jam } from "@/server/denda-keterlambatan";
+import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
+import {
+  prosesPengajuanKedaluwarsaMenjelangAksi,
+  terbitkanKedaluwarsaBatch,
+  type HasilKedaluwarsa,
+} from "@/server/pengingat-pengajuan";
 
 const kembaliSchema = z.object({
   kode_barcode: z.string().trim().min(1),
@@ -30,6 +35,7 @@ export async function POST(request: NextRequest) {
 
     const { kode_barcode, kondisi } = parsed.data;
 
+    let kedaluwarsaDiproses: HasilKedaluwarsa[] = [];
     const hasilTransaksi = await prisma.$transaction(async (tx) => {
       const eksemplar = await tx.eksemplar.findFirst({
         where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
@@ -38,6 +44,11 @@ export async function POST(request: NextRequest) {
       if (!eksemplar) {
         return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
       }
+
+      kedaluwarsaDiproses = await prosesPengajuanKedaluwarsaMenjelangAksi(
+        tx,
+        { buku_id: eksemplar.buku_id }
+      );
 
       await kunciBukuSirkulasi(tx, eksemplar.buku_id);
 
@@ -59,7 +70,7 @@ export async function POST(request: NextRequest) {
       });
       const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
       const waktuKembali = new Date();
-      const hariTerlambat = hitungBlokKeterlambatan24Jam(
+      const hariTerlambat = hitungHariTerlambatKalenderWIB(
         pinjaman.tanggal_jatuh_tempo,
         waktuKembali
       );
@@ -161,6 +172,8 @@ export async function POST(request: NextRequest) {
         },
       };
     }, { isolationLevel: "Serializable", timeout: 15_000 });
+
+    terbitkanKedaluwarsaBatch(kedaluwarsaDiproses);
 
     if (hasilTransaksi.error) {
       return problemResponse(

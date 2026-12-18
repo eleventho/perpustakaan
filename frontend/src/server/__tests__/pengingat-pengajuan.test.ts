@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { tentukanTahapPengingatPengajuan } from "@/lib/pengingat-pengajuan";
-import { prosesKedaluwarsaPengajuan } from "@/server/pengingat-pengajuan";
+import {
+  prosesKedaluwarsaPengajuan,
+  prosesPengajuanKedaluwarsaMenjelangAksi,
+} from "@/server/pengingat-pengajuan";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
@@ -14,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   tx: {
     $queryRaw: vi.fn(),
     reservasi: {
+      findMany: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
     },
@@ -64,6 +68,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.transaction.mockImplementation((operasi) => operasi(mocks.tx));
   mocks.tx.reservasi.findUnique.mockResolvedValue(reservasiContoh);
+  mocks.tx.reservasi.findMany.mockResolvedValue([]);
   mocks.tx.reservasi.update.mockResolvedValue({});
   mocks.tx.notifikasi.create.mockResolvedValue({ id: "notifikasi-1" });
   mocks.tx.notifikasi.findFirst.mockResolvedValue(null);
@@ -135,6 +140,40 @@ describe("tentukanTahapPengingatPengajuan", () => {
 });
 
 describe("prosesKedaluwarsaPengajuan", () => {
+  it("memproses reservasi kedaluwarsa milik warga atau buku sebelum aksi", async () => {
+    mocks.tx.reservasi.findMany.mockResolvedValue([
+      { id: "reservasi-1", buku_id: "buku-1" },
+    ]);
+
+    const hasil = await prosesPengajuanKedaluwarsaMenjelangAksi(
+      mocks.tx as never,
+      { pengguna_id: "warga-1", buku_id: "buku-1" }
+    );
+
+    expect(hasil).toHaveLength(1);
+    expect(mocks.tx.reservasi.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: "siap_diambil",
+          OR: [{ pengguna_id: "warga-1" }, { buku_id: "buku-1" }],
+        }),
+      })
+    );
+    expect(mocks.tx.reservasi.update).toHaveBeenCalledWith({
+      where: { id: "reservasi-1" },
+      data: {
+        status: "kedaluwarsa",
+        alasan_batal: "Batas waktu pengambilan telah berakhir.",
+      },
+    });
+    expect(mocks.recordViolation).toHaveBeenCalledOnce();
+    expect(mocks.promoteQueue).toHaveBeenCalledWith(
+      mocks.tx,
+      "buku-1",
+      "eksemplar-1"
+    );
+  });
+
   it("mencatat pelanggaran, mempromosikan FIFO, dan mengirim sinyal setelah tenggat", async () => {
     const hasil = await prosesKedaluwarsaPengajuan("reservasi-1", "warga-1");
 

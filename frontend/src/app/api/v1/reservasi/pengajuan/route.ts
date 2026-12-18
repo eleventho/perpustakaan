@@ -10,6 +10,11 @@ import { buatKodeTransaksi } from "@/server/kode-transaksi";
 import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { durasiHariReservasiSchema } from "@/server/durasi-pinjaman";
 import { metric } from "@vercel/functions";
+import {
+  prosesPengajuanKedaluwarsaMenjelangAksi,
+  terbitkanKedaluwarsaBatch,
+  type HasilKedaluwarsa,
+} from "@/server/pengingat-pengajuan";
 
 const pengajuanSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
@@ -42,7 +47,13 @@ export async function POST(request: NextRequest) {
       }),
     ]);
 
+    let kedaluwarsaDiproses: HasilKedaluwarsa[] = [];
     const hasilTransaksi = await prisma.$transaction(async (tx) => {
+      kedaluwarsaDiproses = await prosesPengajuanKedaluwarsaMenjelangAksi(
+        tx,
+        { pengguna_id: penggunaId, buku_id }
+      );
+
       const pengguna = await tx.pengguna.findUnique({
         where: { id: penggunaId },
         select: {
@@ -61,7 +72,14 @@ export async function POST(request: NextRequest) {
       }
 
       const [dendaBelumLunas, pinjamanAktif, reservasiAktif] = await Promise.all([
-        tx.denda.findFirst({ where: { pengguna_id: pengguna.id, status: "belum_lunas" }, select: { id: true } }),
+        tx.denda.findFirst({
+          where: {
+            pengguna_id: pengguna.id,
+            status: "belum_lunas",
+            nominal: { gt: 0 },
+          },
+          select: { id: true },
+        }),
         tx.pinjaman.findFirst({ where: { pengguna_id: pengguna.id, status: { in: ["aktif", "terlambat"] } }, select: { id: true } }),
         tx.reservasi.findFirst({ where: { pengguna_id: pengguna.id, status: { in: ["menunggu", "siap_diambil"] } }, select: { id: true } }),
       ]);
@@ -167,6 +185,8 @@ export async function POST(request: NextRequest) {
 
       return { data: reservasi };
     }, { isolationLevel: "Serializable", timeout: 15_000 });
+
+    terbitkanKedaluwarsaBatch(kedaluwarsaDiproses);
 
     if (hasilTransaksi.error) {
       if ("promoted" in hasilTransaksi && hasilTransaksi.promoted) {

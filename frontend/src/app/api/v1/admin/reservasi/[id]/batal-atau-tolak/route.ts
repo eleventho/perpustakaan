@@ -7,6 +7,11 @@ import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { catatAuditCommit } from "@/server/audit";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
+import {
+  prosesPengajuanKedaluwarsaMenjelangAksi,
+  terbitkanKedaluwarsaBatch,
+  type HasilKedaluwarsa,
+} from "@/server/pengingat-pengajuan";
 
 const batalSchema = z.object({
   status: z.enum(["batal", "ditolak"]).default("ditolak"),
@@ -38,11 +43,17 @@ export async function POST(
 
     const { status, alasan, eksemplar_rusak } = parsed.data;
 
+    let kedaluwarsaDiproses: HasilKedaluwarsa[] = [];
     const hasil = await prisma.$transaction(async (tx) => {
       const awal = await tx.reservasi.findUnique({ where: { id } });
       if (!awal) {
         return { error: { status: 404, code: "NOT_FOUND", title: "Reservasi Tidak Aktif", detail: "Reservasi tidak ditemukan atau sudah selesai." } };
       }
+
+      kedaluwarsaDiproses = await prosesPengajuanKedaluwarsaMenjelangAksi(
+        tx,
+        { pengguna_id: awal.pengguna_id, buku_id: awal.buku_id }
+      );
 
       await kunciBukuSirkulasi(tx, awal.buku_id);
       const reservasi = await tx.reservasi.findUnique({
@@ -90,6 +101,8 @@ export async function POST(
       });
       return { reservasi, promoted };
     }, { isolationLevel: "Serializable" });
+
+    terbitkanKedaluwarsaBatch(kedaluwarsaDiproses);
 
     if ("error" in hasil && hasil.error) {
       return problemResponse(hasil.error.status, hasil.error.code, hasil.error.title, hasil.error.detail);

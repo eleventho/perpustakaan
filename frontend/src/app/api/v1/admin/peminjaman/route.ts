@@ -3,6 +3,10 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { createRequestProfiler } from "@/server/perf";
+import {
+  hitungHariTerlambatKalenderWIB,
+  waktuAwalHariWIB,
+} from "@/server/denda-keterlambatan";
 
 export async function GET(request: NextRequest) {
   const perf = createRequestProfiler("GET", "/api/v1/admin/peminjaman");
@@ -18,24 +22,46 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(Math.max(Number(sp.get("limit") || "25"), 1), 100);
     const q = (sp.get("q") || "").trim().slice(0, 100);
     const status = (sp.get("status") || "").trim();
+    const sekarang = new Date();
+    const awalHariWIB = waktuAwalHariWIB(sekarang);
 
-    const where = {
-      ...(status && status !== "semua"
-        ? { status: status as "aktif" | "terlambat" | "selesai" }
-        : {}),
-      ...(q
+    const statusWhere =
+      status === "terlambat"
         ? {
+            OR: [
+              { status: "aktif" as const, tanggal_jatuh_tempo: { lt: awalHariWIB } },
+              { status: "terlambat" as const, tanggal_jatuh_tempo: { lt: awalHariWIB } },
+            ],
+          }
+        : status === "aktif"
+          ? {
+              OR: [
+                { status: "aktif" as const, tanggal_jatuh_tempo: { gte: awalHariWIB } },
+                { status: "terlambat" as const, tanggal_jatuh_tempo: { gte: awalHariWIB } },
+              ],
+            }
+          : status && status !== "semua"
+            ? { status: status as "aktif" | "terlambat" | "selesai" }
+            : null;
+    const where = {
+      AND: [
+        ...(statusWhere ? [statusWhere] : []),
+        ...(q
+          ? [
+              {
             OR: [
               { pengguna: { nama_lengkap: { contains: q, mode: "insensitive" as const } } },
               { pengguna: { nomor_induk: { contains: q, mode: "insensitive" as const } } },
               { eksemplar: { kode_barcode: { contains: q, mode: "insensitive" as const } } },
               { eksemplar: { buku: { judul: { contains: q, mode: "insensitive" as const } } } },
             ],
-          }
-        : {}),
+              },
+            ]
+          : []),
+      ],
     };
 
-    const [pinjaman, totalPinjaman, ajuanPerpanjangan] = await perf.trackQuery(
+    const [pinjaman, totalPinjaman, ajuanPerpanjangan, kebijakan] = await perf.trackQuery(
       "peminjaman.list+ajuan",
       () =>
         Promise.all([
@@ -96,13 +122,24 @@ export async function GET(request: NextRequest) {
             orderBy: { created_at: "desc" },
             take: 50,
           }),
+          prisma.kebijakanSistem.findUnique({
+            where: { id: "default" },
+            select: { denda_per_hari: true },
+          }),
         ])
     );
+    const tarifPerHari = kebijakan?.denda_per_hari ?? 500;
 
     const payload = {
       pinjaman: pinjaman.map((p) => ({
         id: p.id,
-        status: p.status,
+        status:
+          p.status !== "selesai" &&
+          hitungHariTerlambatKalenderWIB(p.tanggal_jatuh_tempo, sekarang) > 0
+            ? "terlambat"
+            : p.status === "selesai"
+              ? "selesai"
+              : "aktif",
         jalur: p.jalur,
         nama_peminjam: p.pengguna.nama_lengkap,
         nomor_induk: p.pengguna.nomor_induk,
@@ -112,7 +149,13 @@ export async function GET(request: NextRequest) {
         tanggal_pinjam: p.tanggal_pinjam.toISOString(),
         tanggal_jatuh_tempo: p.tanggal_jatuh_tempo.toISOString(),
         tanggal_kembali: p.tanggal_kembali?.toISOString() ?? null,
-        denda_total: p.denda?.nominal ?? 0,
+        denda_total:
+          p.status === "selesai"
+            ? p.denda?.nominal ?? 0
+            : hitungHariTerlambatKalenderWIB(
+                p.tanggal_jatuh_tempo,
+                sekarang
+              ) * tarifPerHari,
       })),
       ajuan_perpanjangan: ajuanPerpanjangan.map((a) => ({
         id: a.id,

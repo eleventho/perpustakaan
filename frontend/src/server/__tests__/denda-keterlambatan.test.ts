@@ -1,46 +1,71 @@
 import { describe, expect, it } from "vitest";
 import {
-  hitungBlokKeterlambatan24Jam,
+  hitungHariTerlambatKalenderWIB,
   hitungNominalDenda,
+  waktuAwalHariWIB,
 } from "@/server/denda-keterlambatan";
 
-describe("Denda keterlambatan 24 jam", () => {
+describe("Denda keterlambatan hari kalender WIB", () => {
   const jatuhTempo = new Date("2026-12-17T10:00:00+07:00");
 
-  it("mengenakan satu blok segera setelah melewati jatuh tempo", () => {
+  it("tidak mengenakan denda pada tanggal jatuh tempo", () => {
     expect(
-      hitungBlokKeterlambatan24Jam(
+      hitungHariTerlambatKalenderWIB(
+        jatuhTempo,
+        new Date("2026-12-17T23:59:59+07:00")
+      )
+    ).toBe(0);
+  });
+
+  it("mengenakan satu hari saat melewati tengah malam WIB", () => {
+    expect(
+      hitungHariTerlambatKalenderWIB(
         jatuhTempo,
         new Date("2026-12-18T09:59:59+07:00")
       )
     ).toBe(1);
   });
 
-  it("menambah satu blok tepat setelah 24 jam terlambat", () => {
+  it("menghitung berdasarkan tanggal WIB, bukan blok 24 jam", () => {
     expect(
-      hitungBlokKeterlambatan24Jam(
+      hitungHariTerlambatKalenderWIB(
         jatuhTempo,
         new Date("2026-12-18T10:00:00+07:00")
+      )
+    ).toBe(1);
+  });
+
+  it("menghitung akumulasi selisih hari kalender", () => {
+    expect(
+      hitungHariTerlambatKalenderWIB(
+        jatuhTempo,
+        new Date("2026-12-19T10:00:00+07:00")
       )
     ).toBe(2);
   });
 
-  it("menambah satu blok lagi pada kelipatan berikutnya", () => {
-    expect(
-      hitungBlokKeterlambatan24Jam(
-        jatuhTempo,
-        new Date("2026-12-19T10:00:00+07:00")
-      )
-    ).toBe(3);
-  });
-
-  it("menghitung nominal dari jumlah blok", () => {
+  it("menghitung nominal denda dari selisih hari kalender", () => {
     expect(
       hitungNominalDenda(
         jatuhTempo,
         500,
         new Date("2026-12-19T10:00:00+07:00")
       )
-    ).toBe(1500);
+    ).toBe(1000);
+  });
+
+  it("menangani perbedaan tanggal UTC dan WIB", () => {
+    expect(
+      hitungHariTerlambatKalenderWIB(
+        new Date("2026-12-17T16:30:00.000Z"),
+        new Date("2026-12-17T17:00:00.000Z")
+      )
+    ).toBe(1);
+  });
+
+  it("menghasilkan awal hari berdasarkan kalender WIB", () => {
+    expect(waktuAwalHariWIB(new Date("2026-12-17T17:30:00.000Z"))).toEqual(
+      new Date("2026-12-18T00:00:00.000+07:00")
+    );
   });
 });

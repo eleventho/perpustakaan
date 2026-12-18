@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ambilSesiAktif } from "@/server/auth";
 import { prisma } from "@/server/prisma";
+import { hitungHariTerlambatKalenderWIB } from "@/server/denda-keterlambatan";
 
 export async function GET() {
   try {
@@ -11,9 +12,13 @@ export async function GET() {
 
     const u = sesi.pengguna;
 
-    const [dendaAgg, reservasiAktif, pinjamanAktif] = await Promise.all([
+    const [dendaAgg, reservasiAktif, pinjamanAktif, kebijakan] = await Promise.all([
       prisma.denda.aggregate({
-        where: { pengguna_id: u.id, status: "belum_lunas" },
+        where: {
+          pengguna_id: u.id,
+          status: "belum_lunas",
+          nominal: { gt: 0 },
+        },
         _sum: { nominal: true },
       }),
       prisma.reservasi.findFirst({
@@ -44,10 +49,28 @@ export async function GET() {
               buku: { select: { judul: true } },
             },
           },
+          denda: { select: { nominal: true, status: true } },
         },
         orderBy: { tanggal_pinjam: "desc" },
       }),
+      prisma.kebijakanSistem.findUnique({
+        where: { id: "default" },
+        select: { denda_per_hari: true },
+      }),
     ]);
+    const sekarang = new Date();
+    const hariTerlambat = pinjamanAktif
+      ? hitungHariTerlambatKalenderWIB(
+          pinjamanAktif.tanggal_jatuh_tempo,
+          sekarang
+        )
+      : 0;
+    const dendaTercatatUntukPinjaman =
+      pinjamanAktif?.denda?.status === "belum_lunas"
+        ? pinjamanAktif.denda.nominal
+        : 0;
+    const dendaBerjalan =
+      hariTerlambat * (kebijakan?.denda_per_hari ?? 500);
 
     return NextResponse.json({
       pengguna: {
@@ -63,7 +86,10 @@ export async function GET() {
         is_admin_master: u.is_admin_master,
         status_blokir: u.status_blokir,
         wajib_ganti_password: u.wajib_ganti_password,
-        denda_aktif: dendaAgg._sum.nominal ?? 0,
+        denda_aktif:
+          (dendaAgg._sum.nominal ?? 0) -
+          dendaTercatatUntukPinjaman +
+          dendaBerjalan,
         reservasi_aktif: reservasiAktif
           ? {
               id: reservasiAktif.id,
@@ -80,7 +106,7 @@ export async function GET() {
         pinjaman_aktif: pinjamanAktif
           ? {
               id: pinjamanAktif.id,
-              status: pinjamanAktif.status,
+              status: hariTerlambat > 0 ? "terlambat" : "aktif",
               buku_id: pinjamanAktif.eksemplar.buku_id,
               buku_judul: pinjamanAktif.eksemplar.buku.judul,
               kode_barcode: pinjamanAktif.eksemplar.kode_barcode,
