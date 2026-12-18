@@ -1,6 +1,6 @@
 import { handleSchedule } from "@vercel/schedules";
 import { metric } from "@vercel/functions";
-import { prosesPengingatPengajuan } from "../../src/server/pengingat-pengajuan";
+import { prosesPengingatPengajuan } from "../../src/server/pengingat-pengajuan.js";
 
 export const POST = handleSchedule(async (metadata) => {
   const mulai = performance.now();

@@ -1,6 +1,6 @@
 import { handleSchedule } from "@vercel/schedules";
 import { NextRequest } from "next/server";
-import { POST as prosesPinjamanDenda } from "../../src/app/api/v1/cron/harian/route";
+import { POST as prosesPinjamanDenda } from "../../src/app/api/v1/cron/harian/route.js";
 
 export const POST = handleSchedule(async (metadata) => {
   const headers = new Headers();
