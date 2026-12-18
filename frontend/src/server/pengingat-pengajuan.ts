@@ -34,8 +34,11 @@ async function prosesReservasiDalamTransaksi(
   id: string,
   opsi: { pengguna_id?: string; hanya_kedaluwarsa?: boolean } = {}
 ): Promise<HasilPemrosesanPengajuan> {
-  await tx.$queryRaw`
-    SELECT pg_advisory_xact_lock(hashtext(${id}), hashtext('pengingat_reservasi'))
+  await tx.$queryRaw<{ locked: boolean }[]>`
+    SELECT pg_advisory_xact_lock(
+      hashtext(${id}),
+      hashtext('pengingat_reservasi')
+    ) IS NULL AS locked
   `;
 
   let reservasi = await tx.reservasi.findUnique({

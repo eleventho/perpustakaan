@@ -31,8 +31,11 @@ export async function catatPelanggaranPengajuan(
   tx: Prisma.TransactionClient,
   { pengguna_id, reservasi_id, sekarang = new Date() }: CatatPelanggaranPengajuanParams
 ) {
-  await tx.$queryRaw`
-    SELECT pg_advisory_xact_lock(hashtext(${pengguna_id}), hashtext('pelanggaran_pengajuan'))
+  await tx.$queryRaw<{ locked: boolean }[]>`
+    SELECT pg_advisory_xact_lock(
+      hashtext(${pengguna_id}),
+      hashtext('pelanggaran_pengajuan')
+    ) IS NULL AS locked
   `;
 
   const kebijakan = await tx.kebijakanSistem.findUnique({ where: { id: "default" } });
