@@ -254,7 +254,7 @@ model Pinjaman {
 
 model AjuanPerpanjangan {
   id                    String                  @id @default(uuid())
-  pinjaman_id           String                  @unique
+  pinjaman_id           String
   pengguna_id           String
   durasi_hari_diminta   Int
   durasi_hari_disetujui Int?
@@ -262,11 +262,13 @@ model AjuanPerpanjangan {
   status                StatusAjuanPerpanjangan @default(menunggu)
   catatan_admin         String?
   diproses_oleh         String?
+  diproses_pada         DateTime?
   created_at            DateTime                @default(now())
 
   pinjaman Pinjaman @relation(fields: [pinjaman_id], references: [id])
   pengguna Pengguna @relation(fields: [pengguna_id], references: [id])
 
+  @@index([pinjaman_id, status, created_at(sort: Desc)])
   @@index([status, created_at(sort: Desc)])
   @@map("ajuan_perpanjangan")
 }
@@ -416,11 +418,20 @@ model OpnameDetail {
 }
 
 model KebijakanSistem {
-  id                    String @id @default("default")
-  durasi_pinjam_hari    Int    @default(7)
-  denda_per_hari        Int    @default(500)
-  batas_pengambilan_jam Int    @default(24)
-  kuota_aktif_maks      Int    @default(1)
+  id                            String @id @default("default")
+  durasi_pinjam_hari            Int    @default(7)
+  denda_per_hari                Int    @default(500)
+  batas_pengambilan_jam         Int    @default(24)
+  kuota_aktif_maks              Int    @default(1)
+  jeda_perpanjangan_jam         Int    @default(24)
+  batas_percobaan_perpanjangan  Int    @default(2)
+  batas_ulasan_hari             Int    @default(10)
+  batas_laporan_ulasan_hari     Int    @default(3)
+  maks_durasi_perpanjangan_hari Int    @default(14)
+  jendela_pelanggaran_hari      Int    @default(30)
+  batas_pengajuan_tidak_diambil Int    @default(3)
+  durasi_blokir_sementara_hari  Int    @default(7)
+  blokir_permanen_setelah       Int    @default(3)
 
   @@map("kebijakan_sistem")
 }

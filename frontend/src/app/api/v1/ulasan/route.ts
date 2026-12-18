@@ -121,6 +121,38 @@ export async function POST(request: NextRequest) {
 
     const { buku_id, rating, komentar } = parsed.data;
 
+    const existingReview = await prisma.ulasan.findUnique({
+      where: {
+        pengguna_id_buku_id: {
+          pengguna_id: sesi.pengguna.id,
+          buku_id,
+        },
+      },
+      select: { id: true },
+    });
+    if (!existingReview) {
+      const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
+      const batasUlasan = kebijakan?.batas_ulasan_hari ?? 10;
+      const todayKey = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+      const todayStart = new Date(`${todayKey}T00:00:00+07:00`);
+      const ulasanHariIni = await prisma.ulasan.count({
+        where: { pengguna_id: sesi.pengguna.id, created_at: { gte: todayStart } },
+      });
+      if (ulasanHariIni >= batasUlasan) {
+        return problemResponse(
+          429,
+          "DAILY_REVIEW_LIMIT",
+          "Batas Ulasan Harian",
+          `Anda sudah mencapai batas ${batasUlasan} ulasan baru per hari.`
+        );
+      }
+    }
+
     const ulasan = await prisma.ulasan.upsert({
       where: {
         pengguna_id_buku_id: {

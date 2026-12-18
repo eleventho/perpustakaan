@@ -8,7 +8,7 @@ import { emitRealtimeEvent } from "@/server/realtime";
 
 const prosesSchema = z.object({
   keputusan: z.enum(["disetujui", "ditolak"]),
-  durasi_hari_disetujui: z.number().int().min(1).max(14).optional(),
+  durasi_hari_disetujui: z.number().int().min(1).max(30).optional(),
   catatan_admin: z.string().trim().optional(),
 });
 
@@ -39,6 +39,11 @@ export async function POST(
     }
 
     const { keputusan, durasi_hari_disetujui, catatan_admin } = parsed.data;
+    const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
+    const maksDurasi = kebijakan?.maks_durasi_perpanjangan_hari ?? 14;
+    if (keputusan === "disetujui" && durasi_hari_disetujui && durasi_hari_disetujui > maksDurasi) {
+      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", `Durasi perpanjangan maksimal ${maksDurasi} hari.`);
+    }
     const finalHari = durasi_hari_disetujui ?? ajuan.durasi_hari_diminta;
 
     await prisma.$transaction(async (tx) => {
@@ -49,6 +54,7 @@ export async function POST(
           durasi_hari_disetujui: keputusan === "disetujui" ? finalHari : null,
           catatan_admin: catatan_admin || null,
           diproses_oleh: auth.pengguna.id,
+          diproses_pada: new Date(),
         },
       });
 

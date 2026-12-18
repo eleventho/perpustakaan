@@ -7,7 +7,7 @@ import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 
 const perpanjanganSchema = z.object({
-  durasi_hari_diminta: z.number().int().min(1).max(14).default(7),
+  durasi_hari_diminta: z.number().int().min(1).max(30).default(7),
   alasan: z.string().trim().min(5, "Alasan perpanjangan minimal 5 karakter"),
 });
 
@@ -70,6 +70,45 @@ export async function POST(
       );
     }
 
+    const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
+    const maksDurasi = kebijakan?.maks_durasi_perpanjangan_hari ?? 14;
+    if (parsed.data.durasi_hari_diminta > maksDurasi) {
+      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", `Durasi perpanjangan maksimal ${maksDurasi} hari.`);
+    }
+    const jedaJam = kebijakan?.jeda_perpanjangan_jam ?? 24;
+    const batasPercobaan = kebijakan?.batas_percobaan_perpanjangan ?? 2;
+    const attempts = await prisma.ajuanPerpanjangan.findMany({
+      where: { pinjaman_id: pinjaman.id },
+      orderBy: { created_at: "desc" },
+      select: { id: true, status: true, diproses_pada: true, created_at: true },
+    });
+
+    if (attempts.length >= batasPercobaan) {
+      const latest = attempts[0];
+      if (latest?.status === "ditolak") {
+        return problemResponse(
+          409,
+          "MAX_EXTENSION_ATTEMPTS",
+          "Percobaan Perpanjangan Habis",
+          `Pengajuan perpanjangan untuk pinjaman ini sudah mencapai batas ${batasPercobaan} percobaan dan membutuhkan keputusan/pengecualian admin.`
+        );
+      }
+    }
+
+    const latestRejected = attempts[0]?.status === "ditolak" ? attempts[0] : null;
+    if (latestRejected) {
+      const rejectedAt = latestRejected.diproses_pada ?? latestRejected.created_at;
+      const dapatMengajukanPada = rejectedAt.getTime() + jedaJam * 60 * 60 * 1000;
+      if (Date.now() < dapatMengajukanPada) {
+        return problemResponse(
+          429,
+          "EXTENSION_COOLDOWN",
+          "Belum Dapat Mengajukan Lagi",
+          `Pengajuan ulang dapat dilakukan setelah jeda ${jedaJam} jam dari penolakan admin.`
+        );
+      }
+    }
+
     const created = await prisma.$transaction(async (tx) => {
       const ajuan = await tx.ajuanPerpanjangan.create({
         data: {
@@ -99,7 +138,7 @@ export async function POST(
             target_peran: "admin",
             judul: "Ajuan Perpanjangan Pinjaman",
             pesan: `${sesi.pengguna.nama_lengkap} mengajukan perpanjangan +${parsed.data.durasi_hari_diminta} hari untuk "${pinjaman.eksemplar.buku.judul}".`,
-            tautan: `/admin/peminjaman?ajuan=${ajuan.id}`,
+            tautan: "/admin/perpanjangan",
           })),
         });
       }

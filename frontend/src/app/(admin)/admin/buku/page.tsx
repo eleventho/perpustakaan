@@ -12,7 +12,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { BookOpen, Search, Plus } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { BookOpen, MoreHorizontal, Search, Plus } from "lucide-react";
 
 interface AdminBookRow {
   id: string;
@@ -53,6 +60,8 @@ export default function AdminBukuPage() {
   const [coverUrl, setCoverUrl] = React.useState("/images/defaults/cover-umum.webp");
   const [kategoriId, setKategoriId] = React.useState("");
   const [jumlahEksemplar, setJumlahEksemplar] = React.useState(1);
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
+  const [isBulkDeleting, setIsBulkDeleting] = React.useState(false);
 
   const loadBooks = React.useCallback(async () => {
     setIsLoading(true);
@@ -142,6 +151,58 @@ export default function AdminBukuPage() {
       b.isbn.toLowerCase().includes(q)
     );
   });
+  const allSelected = filtered.length > 0 && filtered.every((b) => selectedIds.has(b.id));
+  const toggleSelected = (id: string) => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAll = () => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (allSelected) filtered.forEach((b) => next.delete(b.id));
+    else filtered.forEach((b) => next.add(b.id));
+    return next;
+  });
+  const exportSelected = () => {
+    const rows = books.filter((b) => selectedIds.has(b.id));
+    const csv = [["judul", "penulis", "isbn", "kategori", "eksemplar"].join(","), ...rows.map((b) =>
+      [b.judul, b.penulis, b.isbn, b.kategori_nama, `${b.eksemplar_tersedia}/${b.total_eksemplar}`]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")
+    )].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "buku-terpilih.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+  const deleteSelected = async () => {
+    if (isBulkDeleting || selectedIds.size === 0) return;
+    setIsBulkDeleting(true);
+    let failed = 0;
+    for (const id of selectedIds) {
+      const res = await fetch(`/api/v1/admin/buku/${id}`, { method: "DELETE" });
+      if (!res.ok) failed += 1;
+    }
+    await loadBooks();
+    setSelectedIds(new Set());
+    toast({
+      message: failed ? `${failed} buku gagal diarsipkan.` : "Buku terpilih berhasil diarsipkan.",
+      variant: failed ? "error" : "success",
+    });
+    setIsBulkDeleting(false);
+  };
+  const deleteOne = async (id: string) => {
+    if (isBulkDeleting) return;
+    const res = await fetch(`/api/v1/admin/buku/${id}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast({ message: data?.detail || "Gagal mengarsipkan buku.", variant: "error" });
+      return;
+    }
+    await loadBooks();
+    toast({ message: "Buku berhasil diarsipkan.", variant: "success" });
+  };
 
   return (
     <div className="space-y-6">
@@ -169,26 +230,34 @@ export default function AdminBukuPage() {
           />
         </div>
 
+        <BulkActionToolbar count={selectedIds.size} noun="buku" onExport={exportSelected} onClear={() => setSelectedIds(new Set())}>
+          <Button type="button" size="sm" variant="outline" disabled={isBulkDeleting} onClick={deleteSelected} className="h-8 text-destructive">
+            Arsipkan Terpilih
+          </Button>
+        </BulkActionToolbar>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
+                <th className="w-10 py-3 px-4"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Pilih semua buku yang ditampilkan" className="h-4 w-4" /></th>
                 <th className="py-3 px-4">Buku</th>
                 <th className="py-3 px-4">ISBN</th>
                 <th className="py-3 px-4">Kategori</th>
                 <th className="py-3 px-4">Eksemplar</th>
+                <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {isLoading ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
                     Memuat data...
                   </td>
                 </tr>
               ) : (
                 filtered.map((b) => (
                   <tr key={b.id} className="hover:bg-muted/40">
+                    <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(b.id)} onChange={() => toggleSelected(b.id)} aria-label={`Pilih buku ${b.judul}`} className="h-4 w-4" /></td>
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <div className="w-9 shrink-0">
@@ -210,6 +279,19 @@ export default function AdminBukuPage() {
                     </td>
                     <td className="py-3 px-4 font-semibold">
                       {b.eksemplar_tersedia} / {b.total_eksemplar} tersedia
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon" aria-label={`Aksi buku ${b.judul}`} className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => toggleSelected(b.id)}>Pilih buku</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => deleteOne(b.id)} className="text-destructive">Arsipkan buku</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                 ))

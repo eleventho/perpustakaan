@@ -327,11 +327,12 @@ export default function ManajemenPenggunaPage() {
         </div>
       </div>
 
-      {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className="mr-auto text-xs font-medium text-muted-foreground">
-            {selectedIds.size} pengguna dipilih
-          </span>
+      <div className="flex min-h-11 flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-muted/30 px-3 py-1.5" aria-live="polite">
+        <span className="mr-auto text-xs font-medium text-muted-foreground">
+          {selectedIds.size} pengguna dipilih
+        </span>
+        {selectedIds.size > 0 && (
+          <>
           <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => openBulkAction("reset_password")}>
             <RotateCcw className="h-3.5 w-3.5" />
             Reset Sandi
@@ -352,8 +353,9 @@ export default function ManajemenPenggunaPage() {
             <Trash2 className="h-3.5 w-3.5" />
             Hapus
           </Button>
-        </div>
-      )}
+          </>
+        )}
+      </div>
 
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <table className="w-full text-left text-xs border-collapse">

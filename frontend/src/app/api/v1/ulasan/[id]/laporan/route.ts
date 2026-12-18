@@ -105,6 +105,27 @@ export async function POST(
       );
     }
 
+    const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
+    const batasLaporan = kebijakan?.batas_laporan_ulasan_hari ?? 3;
+    const todayKey = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const todayStart = new Date(`${todayKey}T00:00:00+07:00`);
+    const laporanHariIni = await prisma.laporanUlasan.count({
+      where: { pelapor_id: sesi.pengguna.id, created_at: { gte: todayStart } },
+    });
+    if (laporanHariIni >= batasLaporan) {
+      return problemResponse(
+        429,
+        "DAILY_REPORT_LIMIT",
+        "Batas Laporan Harian",
+        `Anda sudah mencapai batas ${batasLaporan} laporan ulasan per hari.`
+      );
+    }
+
     const alasanText = ALASAN_LAPORAN_LABEL_MAP[alasan];
 
     const created = await prisma.$transaction(async (tx) => {

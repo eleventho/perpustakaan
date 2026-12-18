@@ -13,10 +13,8 @@ import {
   BookMarked,
   Clock,
   History,
-  AlertTriangle,
   BookOpen,
   Boxes,
-  ClipboardCheck,
   Users,
   BarChart3,
   ShieldCheck,
@@ -29,6 +27,8 @@ import {
   User,
   MoreVertical,
   UserCheck,
+  CalendarPlus,
+  PackageCheck,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -67,28 +67,29 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    group: "SIRKULASI",
+    group: "AKTIVITAS",
     items: [
       { label: "Meja Sirkulasi", href: "/admin/sirkulasi", icon: ScanLine },
       { label: "Buku Tamu", href: "/admin/buku-tamu", icon: UserCheck },
-      { label: "Daftar Peminjaman", href: "/admin/peminjaman", icon: BookMarked },
-      { label: "Antrean & Pengajuan", href: "/admin/reservasi", icon: Clock },
-      { label: "Riwayat Transaksi", href: "/admin/transaksi", icon: History },
-      { label: "Denda & Pelanggaran", href: "/admin/denda", icon: AlertTriangle },
+      { label: "Pekan Literasi", href: "/admin/literasi", icon: BookOpen },
+      { label: "Stock Opname", href: "/admin/stock-opname", icon: PackageCheck },
     ],
   },
   {
-    group: "KOLEKSI",
+    group: "DAFTAR",
     items: [
+      { label: "Antrean Buku", href: "/admin/reservasi", icon: Clock },
+      { label: "Peminjaman Buku", href: "/admin/peminjaman", icon: BookMarked },
+      { label: "Pengajuan Perpanjangan", href: "/admin/perpanjangan", icon: CalendarPlus },
+      { label: "Transaksi", href: "/admin/transaksi", icon: History },
       { label: "Katalog Buku", href: "/admin/buku", icon: BookOpen },
       { label: "Eksemplar", href: "/admin/eksemplar", icon: Boxes },
-      { label: "Stock Opname", href: "/admin/stock-opname", icon: ClipboardCheck },
+      { label: "Data Warga", href: "/admin/pengguna", icon: Users },
     ],
   },
   {
     group: "PENGELOLAAN",
     items: [
-      { label: "Data Warga", href: "/admin/pengguna", icon: Users },
       { label: "Laporan & Statistik", href: "/admin/laporan", icon: BarChart3 },
     ],
   },

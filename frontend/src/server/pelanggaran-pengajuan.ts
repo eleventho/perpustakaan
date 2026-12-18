@@ -1,8 +1,5 @@
 import type { Prisma } from "@prisma/client";
 
-const BATAS_HARI_PELANGGARAN = 30;
-const DURASI_BLOKIR_HARI = 7;
-const AMBANG_PELANGGARAN = 3;
 const MILIDETIK_PER_HARI = 24 * 60 * 60 * 1000;
 
 interface KondisiBlokirPengajuan {
@@ -21,11 +18,12 @@ export function perluMemblokirSementara({
   jumlah_30_hari,
   jumlah_sejak_blokir,
   status_blokir,
-}: KondisiBlokirPengajuan) {
+  ambang = 3,
+}: KondisiBlokirPengajuan & { ambang?: number }) {
   return (
     status_blokir === "normal" &&
-    jumlah_30_hari >= AMBANG_PELANGGARAN &&
-    jumlah_sejak_blokir >= AMBANG_PELANGGARAN
+    jumlah_30_hari >= ambang &&
+    jumlah_sejak_blokir >= ambang
   );
 }
 
@@ -36,6 +34,11 @@ export async function catatPelanggaranPengajuan(
   await tx.$queryRaw`
     SELECT pg_advisory_xact_lock(hashtext(${pengguna_id}), hashtext('pelanggaran_pengajuan'))
   `;
+
+  const kebijakan = await tx.kebijakanSistem.findUnique({ where: { id: "default" } });
+  const jendelaHari = kebijakan?.jendela_pelanggaran_hari ?? 30;
+  const ambang = kebijakan?.batas_pengajuan_tidak_diambil ?? 3;
+  const durasiBlokirHari = kebijakan?.durasi_blokir_sementara_hari ?? 7;
 
   const dibuat = await tx.pelanggaranPengajuan.createMany({
     data: { pengguna_id, reservasi_id, tercatat_pada: sekarang },
@@ -56,7 +59,7 @@ export async function catatPelanggaranPengajuan(
   });
 
   const batasWaktu = new Date(
-    sekarang.getTime() - BATAS_HARI_PELANGGARAN * MILIDETIK_PER_HARI
+    sekarang.getTime() - jendelaHari * MILIDETIK_PER_HARI
   );
   const filterTanggal = { gte: batasWaktu };
   const jumlah30Hari = await tx.pelanggaranPengajuan.count({
@@ -79,13 +82,14 @@ export async function catatPelanggaranPengajuan(
       jumlah_30_hari: jumlah30Hari,
       jumlah_sejak_blokir: jumlahSejakBlokir,
       status_blokir: pengguna.status_blokir,
+      ambang,
     })
   ) {
     return { tercatat: true, blokir_diperbarui: false, notifikasi_id: null };
   }
 
   const blokirHingga = new Date(
-    sekarang.getTime() + DURASI_BLOKIR_HARI * MILIDETIK_PER_HARI
+    sekarang.getTime() + durasiBlokirHari * MILIDETIK_PER_HARI
   );
   const diperbarui = await tx.pengguna.updateMany({
     where: { id: pengguna_id, status_blokir: "normal" },
@@ -105,7 +109,7 @@ export async function catatPelanggaranPengajuan(
       pengguna_id,
       target_peran: "warga",
       judul: "Akun Diblokir Sementara",
-      pesan: `Akun Anda diblokir selama 7 hari karena 3 pengajuan peminjaman tidak diambil dalam 30 hari.`,
+      pesan: `Akun Anda diblokir selama ${durasiBlokirHari} hari karena ${ambang} pengajuan peminjaman tidak diambil dalam ${jendelaHari} hari.`,
       tautan: "/profil?tab=pelanggaran",
     },
   });

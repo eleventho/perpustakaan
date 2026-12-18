@@ -4,7 +4,14 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { Clock, XCircle } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { Clock, MoreHorizontal, XCircle } from "lucide-react";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
 interface ReservasiRow {
@@ -25,6 +32,8 @@ export default function ReservasiAdminPage() {
   const [items, setItems] = React.useState<ReservasiRow[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [pendingId, setPendingId] = React.useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
+  const [isBulkUpdating, setIsBulkUpdating] = React.useState(false);
 
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
@@ -86,20 +95,73 @@ export default function ReservasiAdminPage() {
     }
   };
 
+  const selectable = items.filter((item) => ["menunggu", "siap_diambil"].includes(item.status));
+  const allSelected = selectable.length > 0 && selectable.every((item) => selectedIds.has(item.id));
+  const toggleSelected = (id: string) => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAll = () => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (allSelected) selectable.forEach((item) => next.delete(item.id));
+    else selectable.forEach((item) => next.add(item.id));
+    return next;
+  });
+  const handleBulkTolak = async () => {
+    if (isBulkUpdating || selectedIds.size === 0) return;
+    setIsBulkUpdating(true);
+    let failed = 0;
+    for (const id of selectedIds) {
+      const res = await fetch(`/api/v1/admin/reservasi/${id}/batal-atau-tolak`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "ditolak", alasan: "Ditolak massal oleh admin" }),
+      });
+      if (!res.ok) failed += 1;
+    }
+    await loadData();
+    setSelectedIds(new Set());
+    toast({
+      message: failed ? `${failed} pengajuan gagal ditolak.` : "Pengajuan terpilih berhasil ditolak.",
+      variant: failed ? "error" : "success",
+    });
+    setIsBulkUpdating(false);
+  };
+  const exportSelected = () => {
+    const rows = items.filter((item) => selectedIds.has(item.id));
+    const csv = [["kode", "warga", "nomor_induk", "buku", "status"].join(","), ...rows.map((item) =>
+      [item.kode_reservasi, item.nama_peminjam, item.nomor_induk, item.judul_buku, item.status]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")
+    )].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "reservasi-terpilih.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
           <Clock className="h-7 w-7 text-primary" />
-          <span>Antrean &amp; Pengajuan</span>
+          <span>Antrean Buku</span>
         </h1>
       </div>
 
       <div className="rounded-xl border border-border bg-card p-4">
+        <BulkActionToolbar count={selectedIds.size} noun="pengajuan" onExport={exportSelected} onClear={() => setSelectedIds(new Set())}>
+          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={handleBulkTolak} className="h-8 text-destructive">
+            Tolak Terpilih
+          </Button>
+        </BulkActionToolbar>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
+                <th className="w-10 py-3 px-4"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Pilih semua pengajuan yang dapat ditolak" className="h-4 w-4" /></th>
                 <th className="py-3 px-4">Kode</th>
                 <th className="py-3 px-4">Warga</th>
                 <th className="py-3 px-4">Buku &amp; Barcode</th>
@@ -111,19 +173,24 @@ export default function ReservasiAdminPage() {
             <tbody className="divide-y divide-border">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
                     Memuat data...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
                     Tidak ada data pengajuan atau antrean.
                   </td>
                 </tr>
               ) : (
                 items.map((r) => (
                   <tr key={r.id} className="hover:bg-muted/40">
+                    <td className="py-3 px-4">
+                      {["menunggu", "siap_diambil"].includes(r.status) ? (
+                        <input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleSelected(r.id)} aria-label={`Pilih pengajuan ${r.kode_reservasi}`} className="h-4 w-4" />
+                      ) : null}
+                    </td>
                     <td className="py-3 px-4 font-mono font-bold">{r.kode_reservasi}</td>
                     <td className="py-3 px-4">
                       <div className="font-semibold text-heading">{r.nama_peminjam}</div>
@@ -143,18 +210,19 @@ export default function ReservasiAdminPage() {
                     </td>
                     <td className="py-3 px-4 text-right">
                       {["menunggu", "siap_diambil"].includes(r.status) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleTolak(r.id)}
-                          disabled={pendingId !== null}
-                          loading={pendingId === r.id}
-                          loadingText="Memproses..."
-                          className="h-7 text-[11px] text-destructive gap-1"
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          <span>Tolak</span>
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button type="button" variant="ghost" size="icon" aria-label={`Aksi pengajuan ${r.kode_reservasi}`} className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => handleTolak(r.id)}>
+                              <XCircle className="mr-2 h-4 w-4 text-destructive" />
+                              Tolak pengajuan
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       )}
                     </td>
                   </tr>

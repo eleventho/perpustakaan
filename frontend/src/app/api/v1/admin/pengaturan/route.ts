@@ -10,6 +10,15 @@ const kebijakanSchema = z.object({
   denda_per_hari: z.number().int().min(0).max(50000),
   batas_pengambilan_jam: z.number().int().min(1).max(72),
   kuota_aktif_maks: z.number().int().min(1).max(5),
+  jeda_perpanjangan_jam: z.number().int().min(1).max(168),
+  batas_percobaan_perpanjangan: z.number().int().min(1).max(5),
+  batas_ulasan_hari: z.number().int().min(1).max(100),
+  batas_laporan_ulasan_hari: z.number().int().min(1).max(50),
+  maks_durasi_perpanjangan_hari: z.number().int().min(1).max(30),
+  jendela_pelanggaran_hari: z.number().int().min(1).max(365),
+  batas_pengajuan_tidak_diambil: z.number().int().min(1).max(20),
+  durasi_blokir_sementara_hari: z.number().int().min(1).max(365),
+  blokir_permanen_setelah: z.number().int().min(1).max(20),
 });
 
 export async function GET() {
@@ -28,6 +37,15 @@ export async function GET() {
         denda_per_hari: 500,
         batas_pengambilan_jam: 24,
         kuota_aktif_maks: 1,
+        jeda_perpanjangan_jam: 24,
+        batas_percobaan_perpanjangan: 2,
+        batas_ulasan_hari: 10,
+        batas_laporan_ulasan_hari: 3,
+        maks_durasi_perpanjangan_hari: 14,
+        jendela_pelanggaran_hari: 30,
+        batas_pengajuan_tidak_diambil: 3,
+        durasi_blokir_sementara_hari: 7,
+        blokir_permanen_setelah: 3,
       },
     });
 

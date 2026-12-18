@@ -9,6 +9,8 @@ import { catatPelanggaranPengajuan } from "@/server/pelanggaran-pengajuan";
 const JAM_DALAM_MS = 60 * 60 * 1000;
 
 async function prosesBlokirBerakhir(sekarang: Date) {
+  const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
+  const blokirPermanenSetelah = kebijakan?.blokir_permanen_setelah ?? 3;
   const penggunaDiblokir = await prisma.pengguna.findMany({
     where: {
       status_blokir: "blokir_sementara",
@@ -27,7 +29,7 @@ async function prosesBlokirBerakhir(sekarang: Date) {
       });
       if (!pengguna) return null;
 
-      const menjadiPermanen = pengguna.jumlah_blokir_sementara >= 3;
+      const menjadiPermanen = pengguna.jumlah_blokir_sementara >= blokirPermanenSetelah;
       const diperbarui = await tx.pengguna.updateMany({
         where: {
           id,
@@ -49,7 +51,7 @@ async function prosesBlokirBerakhir(sekarang: Date) {
             ? "Akun Diblokir Permanen"
             : "Masa Blokir Berakhir",
           pesan: menjadiPermanen
-            ? "Akun diblokir permanen setelah tiga kali menjalani blokir sementara. Hubungi Admin untuk meminta peninjauan."
+            ? `Akun diblokir permanen setelah ${blokirPermanenSetelah} kali menjalani blokir sementara. Hubungi Admin untuk meminta peninjauan.`
             : "Masa blokir akun telah berakhir. Anda dapat mengajukan peminjaman kembali.",
           tautan: "/profil?tab=pelanggaran",
         },

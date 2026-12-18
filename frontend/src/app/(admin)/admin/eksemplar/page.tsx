@@ -2,7 +2,15 @@
 
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
-import { Boxes, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { Boxes, MoreHorizontal, Search } from "lucide-react";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
 interface EksemplarRow {
@@ -21,6 +29,8 @@ export default function EksemplarPage() {
   const [isLoading, setIsLoading] = React.useState(true);
   const [updatingId, setUpdatingId] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
+  const [isBulkUpdating, setIsBulkUpdating] = React.useState(false);
 
   const loadEksemplar = React.useCallback(async () => {
     const res = await fetch("/api/v1/admin/eksemplar", { cache: "no-store" });
@@ -91,6 +101,72 @@ export default function EksemplarPage() {
 
   const totalAvailable = items.filter((c) => c.status === "tersedia").length;
   const totalLoaned = items.filter((c) => c.status === "dipinjam").length;
+  const selectableFilteredIds = filtered
+    .filter((item) => ["tersedia", "rusak", "hilang"].includes(item.status))
+    .map((item) => item.id);
+  const allFilteredSelected =
+    selectableFilteredIds.length > 0 &&
+    selectableFilteredIds.every((id) => selectedIds.has(id));
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (allFilteredSelected) selectableFilteredIds.forEach((id) => next.delete(id));
+      else selectableFilteredIds.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  const handleBulkStatus = async (status: "tersedia" | "rusak" | "hilang") => {
+    if (isBulkUpdating || selectedIds.size === 0) return;
+    setIsBulkUpdating(true);
+    setFeedback(null);
+    let failed = 0;
+    for (const id of selectedIds) {
+      const res = await fetch("/api/v1/admin/eksemplar", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status }),
+      });
+      if (!res.ok) failed += 1;
+    }
+    await loadEksemplar();
+    setSelectedIds(new Set());
+    setFeedback({
+      type: failed ? "error" : "success",
+      message: failed
+        ? `${failed} eksemplar gagal diperbarui.`
+        : `Kondisi ${selectedIds.size} eksemplar berhasil diperbarui.`,
+    });
+    setIsBulkUpdating(false);
+  };
+
+  const exportSelected = () => {
+    const rows = items.filter((item) => selectedIds.has(item.id));
+    const csv = [
+      ["barcode", "judul", "lokasi", "status"].join(","),
+      ...rows.map((item) =>
+        [item.kode_barcode, item.judul_buku, item.lokasi_rak, item.status]
+          .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+          .join(",")
+      ),
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "eksemplar-terpilih.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-6">
@@ -159,10 +235,26 @@ export default function EksemplarPage() {
           </select>
         </div>
 
+        <BulkActionToolbar
+          count={selectedIds.size}
+          noun="eksemplar"
+          onExport={exportSelected}
+          onClear={() => setSelectedIds(new Set())}
+        >
+          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkStatus("tersedia")} className="h-8">
+            Jadikan Tersedia
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkStatus("rusak")} className="h-8">
+            Tandai Rusak
+          </Button>
+        </BulkActionToolbar>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
+                <th className="w-10 py-3 px-4">
+                  <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Pilih semua eksemplar yang ditampilkan" className="h-4 w-4" />
+                </th>
                 <th className="py-3 px-4">Barcode</th>
                 <th className="py-3 px-4">Judul Buku</th>
                 <th className="py-3 px-4">Lokasi Rak</th>
@@ -173,7 +265,7 @@ export default function EksemplarPage() {
             <tbody className="divide-y divide-border bg-card">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
                     Memuat data...
                   </td>
                 </tr>
@@ -185,6 +277,11 @@ export default function EksemplarPage() {
                     item.status === "hilang";
                   return (
                     <tr key={item.id} className="hover:bg-muted/40">
+                      <td className="py-3 px-4">
+                        {canEditCondition ? (
+                          <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => toggleSelected(item.id)} aria-label={`Pilih eksemplar ${item.kode_barcode}`} className="h-4 w-4" />
+                        ) : null}
+                      </td>
                       <td className="py-3 px-4 font-mono font-bold text-foreground">
                         {item.kode_barcode}
                       </td>
@@ -198,6 +295,18 @@ export default function EksemplarPage() {
                       <td className="py-3 px-4 text-right">
                         {canEditCondition ? (
                           <div className="flex items-center justify-end gap-2">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button type="button" variant="ghost" size="icon" aria-label={`Aksi eksemplar ${item.kode_barcode}`} className="h-8 w-8">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => handleStatusChange(item.id, "tersedia")}>Jadikan tersedia</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => handleStatusChange(item.id, "rusak")}>Tandai rusak</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => handleStatusChange(item.id, "hilang")}>Tandai hilang</DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                             <select
                               aria-label={`Ubah kondisi ${item.kode_barcode}`}
                               aria-busy={updatingId === item.id}

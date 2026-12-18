@@ -4,7 +4,14 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { AlertTriangle, CheckCircle2, MoreHorizontal } from "lucide-react";
 
 interface DendaRow {
   id: string;
@@ -27,6 +34,8 @@ export default function DendaAdminPage() {
     id: string;
     status: "lunas" | "dibebaskan";
   } | null>(null);
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
+  const [isBulkUpdating, setIsBulkUpdating] = React.useState(false);
 
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
@@ -80,6 +89,53 @@ export default function DendaAdminPage() {
     }
   };
 
+  const selectable = items.filter((item) => item.status === "belum_lunas");
+  const allSelected = selectable.length > 0 && selectable.every((item) => selectedIds.has(item.id));
+  const toggleSelected = (id: string) => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAll = () => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (allSelected) selectable.forEach((item) => next.delete(item.id));
+    else selectable.forEach((item) => next.add(item.id));
+    return next;
+  });
+  const handleBulkSettle = async (status: "lunas" | "dibebaskan") => {
+    if (isBulkUpdating || selectedIds.size === 0) return;
+    setIsBulkUpdating(true);
+    let failed = 0;
+    for (const id of selectedIds) {
+      const res = await fetch(`/api/v1/admin/denda/${id}/lunas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) failed += 1;
+    }
+    await loadData();
+    setSelectedIds(new Set());
+    toast({
+      message: failed ? `${failed} denda gagal diproses.` : `Denda terpilih berhasil ${status === "lunas" ? "dilunasi" : "dibebaskan"}.`,
+      variant: failed ? "error" : "success",
+    });
+    setIsBulkUpdating(false);
+  };
+  const exportSelected = () => {
+    const rows = items.filter((item) => selectedIds.has(item.id));
+    const csv = [["warga", "nomor_induk", "buku", "keterlambatan", "nominal", "status"].join(","), ...rows.map((item) =>
+      [item.nama_peminjam, item.nomor_induk, item.judul_buku, item.jumlah_hari_terlambat, item.nominal, item.status]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")
+    )].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "denda-terpilih.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   const totalBelumLunas = items
     .filter((d) => d.status === "belum_lunas")
     .reduce((acc, d) => acc + d.nominal, 0);
@@ -101,10 +157,15 @@ export default function DendaAdminPage() {
       </div>
 
       <div className="rounded-xl border border-border bg-card p-4">
+        <BulkActionToolbar count={selectedIds.size} noun="denda" onExport={exportSelected} onClear={() => setSelectedIds(new Set())}>
+          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkSettle("lunas")} className="h-8">Tandai Lunaskan</Button>
+          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkSettle("dibebaskan")} className="h-8">Bebaskan</Button>
+        </BulkActionToolbar>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
+                <th className="w-10 py-3 px-4"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Pilih semua denda yang belum lunas" className="h-4 w-4" /></th>
                 <th className="py-3 px-4">Warga</th>
                 <th className="py-3 px-4">Buku &amp; Barcode</th>
                 <th className="py-3 px-4">Keterlambatan</th>
@@ -116,19 +177,24 @@ export default function DendaAdminPage() {
             <tbody className="divide-y divide-border">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
                     Memuat data...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
                     Tidak ada catatan denda.
                   </td>
                 </tr>
               ) : (
                 items.map((d) => (
                   <tr key={d.id} className="hover:bg-muted/40">
+                    <td className="py-3 px-4">
+                      {d.status === "belum_lunas" ? (
+                        <input type="checkbox" checked={selectedIds.has(d.id)} onChange={() => toggleSelected(d.id)} aria-label={`Pilih denda ${d.nama_peminjam}`} className="h-4 w-4" />
+                      ) : null}
+                    </td>
                     <td className="py-3 px-4">
                       <div className="font-bold text-heading">{d.nama_peminjam}</div>
                       <div className="text-[11px] text-muted-foreground">{d.nomor_induk}</div>
@@ -151,30 +217,22 @@ export default function DendaAdminPage() {
                     </td>
                     <td className="py-3 px-4 text-right">
                       {d.status === "belum_lunas" && (
-                        <div className="flex justify-end gap-1.5">
-                          <Button
-                            size="sm"
-                            onClick={() => handleSettle(d.id, "lunas")}
-                            disabled={pendingAction !== null}
-                            loading={pendingAction?.id === d.id && pendingAction.status === "lunas"}
-                            loadingText="Melunasi..."
-                            className="h-7 text-[11px] gap-1"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>Lunasi</span>
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleSettle(d.id, "dibebaskan")}
-                            disabled={pendingAction !== null}
-                            loading={pendingAction?.id === d.id && pendingAction.status === "dibebaskan"}
-                            loadingText="Memproses..."
-                            className="h-7 text-[11px]"
-                          >
-                            Bebaskan
-                          </Button>
-                        </div>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button type="button" variant="ghost" size="icon" aria-label={`Aksi denda ${d.nama_peminjam}`} className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => handleSettle(d.id, "lunas")}>
+                              <CheckCircle2 className="mr-2 h-4 w-4" />
+                              Lunasi denda
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => handleSettle(d.id, "dibebaskan")}>
+                              Bebaskan denda
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       )}
                     </td>
                   </tr>

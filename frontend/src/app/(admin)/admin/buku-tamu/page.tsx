@@ -10,9 +10,17 @@ import {
   Users,
   CalendarDays,
   UserPlus,
+  MoreHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import { cn } from "@/lib/utils";
@@ -73,6 +81,7 @@ export default function BukuTamuPage() {
   const [dari, setDari] = React.useState("");
   const [sampai, setSampai] = React.useState("");
   const [isLoadingHistory, setIsLoadingHistory] = React.useState(true);
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
 
   const loadHistory = React.useCallback(
     async (targetPage = page) => {
@@ -261,6 +270,32 @@ export default function BukuTamuPage() {
     } finally {
       setIsSubmittingManual(false);
     }
+  };
+
+  const allSelected = rows.length > 0 && rows.every((row) => selectedIds.has(row.id));
+  const toggleSelected = (id: string) => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAll = () => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (allSelected) rows.forEach((row) => next.delete(row.id));
+    else rows.forEach((row) => next.add(row.id));
+    return next;
+  });
+  const exportSelected = () => {
+    const selectedRows = rows.filter((row) => selectedIds.has(row.id));
+    const csv = [["anggota", "nomor_induk", "kelas", "waktu", "metode", "admin"].join(","), ...selectedRows.map((row) =>
+      [row.nama_lengkap, row.nomor_induk, row.kelas_atau_jabatan, row.waktu_kunjungan, row.metode, row.admin_nama]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")
+    )].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "kunjungan-terpilih.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -500,33 +535,37 @@ export default function BukuTamuPage() {
           </div>
         </div>
 
+        <BulkActionToolbar count={selectedIds.size} noun="kunjungan" onExport={exportSelected} onClear={() => setSelectedIds(new Set())} />
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
+                <th className="w-10 py-3 px-4"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Pilih semua kunjungan yang ditampilkan" className="h-4 w-4" /></th>
                 <th className="py-3 px-4">Anggota</th>
                 <th className="py-3 px-4">Kelas / Jabatan</th>
                 <th className="py-3 px-4">Waktu Kunjungan</th>
                 <th className="py-3 px-4">Metode</th>
                 <th className="py-3 px-4">Admin Pencatat</th>
+                <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {isLoadingHistory ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
                     Memuat riwayat kunjungan...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
                     Belum ada catatan kunjungan untuk filter ini.
                   </td>
                 </tr>
               ) : (
                 rows.map((r) => (
                   <tr key={r.id} className="hover:bg-muted/40">
+                    <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleSelected(r.id)} aria-label={`Pilih kunjungan ${r.nama_lengkap}`} className="h-4 w-4" /></td>
                     <td className="py-3 px-4">
                       <div className="font-semibold text-heading">{r.nama_lengkap}</div>
                       <div className="font-mono text-[11px] text-muted-foreground">
@@ -543,6 +582,18 @@ export default function BukuTamuPage() {
                       </Badge>
                     </td>
                     <td className="py-3 px-4 text-muted-foreground">{r.admin_nama}</td>
+                    <td className="py-3 px-4 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon" aria-label={`Aksi kunjungan ${r.nama_lengkap}`} className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => toggleSelected(r.id)}>Pilih kunjungan</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
                   </tr>
                 ))
               )}

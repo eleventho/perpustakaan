@@ -1,12 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { BookMarked, Check, X, Search } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { BookMarked, MoreHorizontal, Search } from "lucide-react";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
-import { cn } from "@/lib/utils";
 
 interface PeminjamanRow {
   id: string;
@@ -22,23 +27,8 @@ interface PeminjamanRow {
   denda_total: number;
 }
 
-interface AjuanPerpanjanganRow {
-  id: string;
-  pinjaman_id: string;
-  nama_peminjam: string;
-  nomor_induk: string;
-  judul_buku: string;
-  kode_barcode: string;
-  durasi_hari_diminta: number;
-  alasan: string;
-  status: string;
-}
-
 function DaftarPeminjamanContent() {
-  const searchParams = useSearchParams();
-  const ajuanParam = searchParams.get("ajuan");
   const [pinjaman, setPinjaman] = React.useState<PeminjamanRow[]>([]);
-  const [ajuan, setAjuan] = React.useState<AjuanPerpanjanganRow[]>([]);
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("semua");
   const [page, setPage] = React.useState(1);
@@ -46,11 +36,7 @@ function DaftarPeminjamanContent() {
   const [totalPinjaman, setTotalPinjaman] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
-  const [pendingAction, setPendingAction] = React.useState<{
-    id: string;
-    keputusan: "disetujui" | "ditolak";
-  } | null>(null);
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const requestControllerRef = React.useRef<AbortController | null>(null);
 
   const loadData = React.useCallback(async () => {
@@ -76,14 +62,12 @@ function DaftarPeminjamanContent() {
       const data = await res.json();
       const halamanTotal = Math.max(Number(data.pagination?.total_pages) || 1, 1);
       setPinjaman(Array.isArray(data.pinjaman) ? data.pinjaman : []);
-      setAjuan(Array.isArray(data.ajuan_perpanjangan) ? data.ajuan_perpanjangan : []);
       setTotalPinjaman(Number(data.pagination?.total) || 0);
       setTotalPages(halamanTotal);
       if (page > halamanTotal) setPage(halamanTotal);
     } catch (error) {
       if (controller.signal.aborted) return;
       setPinjaman([]);
-      setAjuan([]);
       setTotalPinjaman(0);
       setLoadError(
         error instanceof Error ? error.message : "Peminjaman gagal dimuat."
@@ -113,40 +97,31 @@ function DaftarPeminjamanContent() {
     },
   });
 
-  const handleProsesAjuan = async (id: string, keputusan: "disetujui" | "ditolak") => {
-    if (pendingAction) return;
-    setFeedback(null);
-    setPendingAction({ id, keputusan });
-    try {
-      const res = await fetch(`/api/v1/admin/perpanjangan/${id}/proses`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keputusan }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setFeedback({ type: "error", message: err?.detail || "Gagal memproses ajuan perpanjangan." });
-        return;
-      }
-
-      setAjuan((curr) => curr.map((item) => (item.id === id ? { ...item, status: keputusan } : item)));
-      setFeedback({
-        type: "success",
-        message:
-          keputusan === "disetujui"
-            ? "Ajuan perpanjangan disetujui dan jatuh tempo diperbarui."
-            : "Ajuan perpanjangan ditolak.",
-      });
-      await loadData();
-    } catch (error) {
-      console.error("Pemrosesan ajuan perpanjangan gagal:", error);
-      setFeedback({ type: "error", message: "Gagal terhubung ke server saat memproses ajuan perpanjangan." });
-    } finally {
-      setPendingAction(null);
-    }
+  const allSelected = pinjaman.length > 0 && pinjaman.every((item) => selectedIds.has(item.id));
+  const toggleSelected = (id: string) => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAll = () => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (allSelected) pinjaman.forEach((item) => next.delete(item.id));
+    else pinjaman.forEach((item) => next.add(item.id));
+    return next;
+  });
+  const exportSelected = () => {
+    const rows = pinjaman.filter((item) => selectedIds.has(item.id));
+    const csv = [["peminjam", "nomor_induk", "buku", "barcode", "status"].join(","), ...rows.map((item) =>
+      [item.nama_peminjam, item.nomor_induk, item.judul_buku, item.kode_barcode, item.status]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")
+    )].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "peminjaman-terpilih.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
   };
-
-  const pendingAjuan = ajuan.filter((a) => a.status === "menunggu");
 
   return (
     <div className="space-y-6">
@@ -156,72 +131,6 @@ function DaftarPeminjamanContent() {
           <span>Daftar Peminjaman</span>
         </h1>
       </div>
-
-      {feedback && (
-        <div
-          className={cn(
-            "rounded-xl border px-4 py-3 text-xs font-medium",
-            feedback.type === "success"
-              ? "border-success-fg/30 bg-success-bg text-success-fg"
-              : "border-destructive/30 bg-danger-bg text-danger-fg"
-          )}
-        >
-          {feedback.message}
-        </div>
-      )}
-
-      {pendingAjuan.length > 0 && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
-          <h2 className="text-sm font-bold text-heading">
-            Ajuan Perpanjangan Menunggu ({pendingAjuan.length})
-          </h2>
-          <div className="space-y-2">
-            {pendingAjuan.map((a) => (
-              <div
-                key={a.id}
-                className={cn(
-                  "flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border bg-card p-3 text-xs transition-all",
-                  ajuanParam === a.id ? "border-primary ring-2 ring-primary/30 bg-primary-soft/20" : "border-border"
-                )}
-              >
-                <div>
-                  <div className="font-bold text-heading">
-                    {a.nama_peminjam} ({a.nomor_induk}) · {a.judul_buku} ({a.kode_barcode})
-                  </div>
-                  <div className="text-muted-foreground mt-0.5">
-                    Diminta: +{a.durasi_hari_diminta} hari · Alasan: {a.alasan}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    onClick={() => handleProsesAjuan(a.id, "disetujui")}
-                    disabled={pendingAction !== null}
-                    loading={pendingAction?.id === a.id && pendingAction.keputusan === "disetujui"}
-                    loadingText="Menyetujui..."
-                    className="h-8 text-xs gap-1"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    <span>Setujui</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleProsesAjuan(a.id, "ditolak")}
-                    disabled={pendingAction !== null}
-                    loading={pendingAction?.id === a.id && pendingAction.keputusan === "ditolak"}
-                    loadingText="Menolak..."
-                    className="h-8 text-xs text-destructive gap-1"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    <span>Tolak</span>
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="rounded-xl border border-border bg-card p-4 space-y-4">
         <div className="flex flex-col sm:flex-row gap-3 justify-between">
@@ -269,6 +178,7 @@ function DaftarPeminjamanContent() {
           </p>
         )}
 
+        <BulkActionToolbar count={selectedIds.size} noun="peminjaman" onExport={exportSelected} onClear={() => setSelectedIds(new Set())} />
         <div
           role="region"
           aria-label="Tabel daftar peminjaman"
@@ -280,23 +190,25 @@ function DaftarPeminjamanContent() {
             <caption className="sr-only">Daftar peminjaman warga</caption>
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
+                <th className="w-10 py-3 px-4"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Pilih semua peminjaman yang ditampilkan" className="h-4 w-4" /></th>
                 <th className="py-3 px-4">Peminjam</th>
                 <th className="py-3 px-4">Buku &amp; Barcode</th>
                 <th className="py-3 px-4">Tgl Pinjam</th>
                 <th className="py-3 px-4">Jatuh Tempo</th>
                 <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
                     Memuat data...
                   </td>
                 </tr>
               ) : pinjaman.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
                     {search.trim() || statusFilter !== "semua"
                       ? "Tidak ada peminjaman yang sesuai dengan pencarian ini."
                       : "Belum ada data peminjaman."}
@@ -305,6 +217,7 @@ function DaftarPeminjamanContent() {
               ) : (
                 pinjaman.map((p) => (
                   <tr key={p.id} className="hover:bg-muted/40">
+                    <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(p.id)} onChange={() => toggleSelected(p.id)} aria-label={`Pilih peminjaman ${p.nama_peminjam}`} className="h-4 w-4" /></td>
                     <td className="py-3 px-4">
                       <div className="font-bold text-heading">{p.nama_peminjam}</div>
                       <div className="text-[11px] text-muted-foreground">
@@ -334,6 +247,18 @@ function DaftarPeminjamanContent() {
                       >
                         {p.status}
                       </Badge>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon" aria-label={`Aksi peminjaman ${p.nama_peminjam}`} className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => toggleSelected(p.id)}>Pilih peminjaman</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                 ))
