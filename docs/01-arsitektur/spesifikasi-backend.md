@@ -70,7 +70,7 @@ Seluruh status wajib menggunakan enum Bahasa Indonesia `snake_case` yang konsist
   - `siap_diambil` $\rightarrow$ `selesai` (dikonfirmasi menjadi pinjaman di meja)
   - `siap_diambil` $\rightarrow$ `batal` (dibatalkan warga atau petugas dengan alasan `rusak`/`lainnya`)
   - `siap_diambil` $\rightarrow$ `ditolak` (ditolak petugas dengan alasan resmi)
-  - `siap_diambil` $\rightarrow$ `kedaluwarsa` (melewati 24 jam via Cron Job $\rightarrow$ catat poin *no-show*)
+  - `siap_diambil` $\rightarrow$ `kedaluwarsa` (saat tenggat lewat, diproses langsung dari hitung mundur atau oleh Cron Job sebagai cadangan $\rightarrow$ catat poin *no-show*)
 - Jenis `antre`:
   - `menunggu` (urutan antrean FIFO)
   - `menunggu` $\rightarrow$ jenis `pengajuan`, status `siap_diambil` (dipromosikan otomatis secara atomik saat ada eksemplar layak bebas)
@@ -138,7 +138,7 @@ Untuk mendukung Stock Opname yang nyaman dan akurat:
 - Saat email diaktifkan, catat status pengiriman di tabel `antrean_email` (`antre_kirim`, `terkirim`, `gagal`, `coba_ulang`) dengan `kunci_idempoten` agar tidak terjadi pengiriman ganda.
 
 ### 6.3 Tugas Latar Belakang (*Scheduled Cron Jobs*)
-1. **Job Pengajuan (tiap 15 menit):** Kirim notifikasi *in-app* saat sisa waktu pengambilan masuk ke rentang 18, 12, dan 6 jam. Cek `reservasi` `siap_diambil` yang melewati `waktu_tenggat` $\rightarrow$ ubah ke `kedaluwarsa` $\rightarrow$ lepas eksemplar & promosikan antrean `#1`.
+1. **Job Pengajuan (tiap 15 menit):** Kirim notifikasi *in-app* saat sisa waktu pengambilan masuk ke rentang 18, 12, dan 6 jam. Cron juga memproses pengajuan `siap_diambil` yang melewati `waktu_tenggat` sebagai cadangan untuk warga yang tidak sedang membuka halaman. Hitung mundur memicu pemrosesan langsung untuk pengajuan milik warga tersebut; kedua jalur memakai transaksi idempoten sebelum melepas eksemplar dan mempromosikan antrean `#1`.
 2. **Job Keterlambatan & Denda Harian (tiap hari pukul 00:05 WIB):** Cek pinjaman `aktif` yang lewat `tanggal_jatuh_tempo` $\rightarrow$ ubah status menjadi `terlambat` $\rightarrow$ kirim notifikasi. Nominal denda dihitung dinamis `selisih_hari * 500` dan dikunci ke tabel `denda` saat buku dikembalikan.
 3. **Job Pengingat Pengembalian:** Kirim pengingat H-3, H-1, dan Hari-H sebelum tanggal jatuh tempo pengembalian.
 

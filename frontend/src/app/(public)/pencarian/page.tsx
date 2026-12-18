@@ -4,6 +4,7 @@ import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { CatalogExplorer } from "@/components/catalog/catalog-explorer";
+import { PublicCatalogRealtimeSync } from "@/components/catalog/public-catalog-realtime-sync";
 import { getPaginatedCatalog } from "@/server/catalog";
 import { ambilSesiAktif } from "@/server/auth";
 
@@ -42,13 +43,21 @@ export default async function PencarianPage({ searchParams }: PencarianPageProps
     limit: 12,
     userId: sesi?.pengguna.id ?? null,
   });
+  const kunciKetersediaan = initial.books
+    .map(
+      (buku) =>
+        `${buku.id}:${buku.eksemplar_tersedia}:${buku.total_eksemplar}:${buku.jumlah_antrean ?? 0}:${buku.maks_antrean ?? 0}`
+    )
+    .join("|");
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <PublicCatalogRealtimeSync />
       <UtilityBar />
       <Header />
       <main className="flex-1 py-6 pb-24 md:py-8">
         <CatalogExplorer
+          key={kunciKetersediaan}
           initialBooks={initial.books}
           categories={initial.categories}
           initialTotal={initial.total}

@@ -15,7 +15,7 @@ export type RealtimeTopic =
 
 interface UseRealtimeSyncOptions {
   enabled: boolean;
-  konteks: "warga" | "admin";
+  konteks: "warga" | "admin" | "publik";
   userId?: string | null;
   topics: RealtimeTopic[];
   onSync: () => void;

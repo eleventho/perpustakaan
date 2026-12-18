@@ -311,6 +311,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reservasi/{id}/kedaluwarsa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Proses Pengajuan yang Melewati Batas Pengambilan
+         * @description Memproses kedaluwarsa pengajuan milik warga yang sedang masuk jika batas pengambilan telah lewat.
+         *     Operasi ini idempoten. Jika tenggat belum lewat, server mengembalikan status dan waktu server agar hitung mundur dapat mencoba kembali.
+         */
+        post: operations["prosesKedaluwarsaReservasi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pinjaman/saya": {
         parameters: {
             query?: never;
@@ -1403,6 +1424,41 @@ export interface operations {
             };
             401: components["responses"]["ProblemUnauthorized"];
             404: components["responses"]["ProblemNotFound"];
+        };
+    };
+    prosesKedaluwarsaReservasi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status pengajuan terbaru */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @enum {string} */
+                            status: "menunggu" | "siap_diambil" | "kedaluwarsa" | "selesai" | "batal" | "ditolak";
+                            /** Format: date-time */
+                            waktu_tenggat: string | null;
+                            /** Format: date-time */
+                            waktu_server: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            500: components["responses"]["ProblemInternalError"];
         };
     };
     getPinjamanSaya: {

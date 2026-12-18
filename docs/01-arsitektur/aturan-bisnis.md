@@ -86,7 +86,7 @@
 ## 6. Kedaluwarsa Pengajuan & Pemblokiran
 
 1. **Batas Pengambilan:** Pengajuan berstatus `siap_diambil` berlaku selama **24 jam**.
-2. **Mekanisme Otomatis:** Jika melewati 24 jam dan tidak diambil:
+2. **Mekanisme Otomatis:** Saat hitung mundur mencapai nol, server langsung memproses pengajuan yang bersangkutan. Cron tiap 15 menit tetap memproses pengajuan kedaluwarsa sebagai cadangan jika warga sedang tidak membuka halaman. Kedua jalur memakai transaksi idempoten. Jika pengajuan melewati 24 jam dan tidak diambil:
    - Status pengajuan otomatis berubah menjadi `kedaluwarsa`.
    - Eksemplar dilepaskan dan otomatis dipromosikan ke antrean `#1` (jika ada) atau kembali `tersedia`.
    - Tidak ada denda uang, tetapi warga mendapat catatan **Pengajuan Tidak Diambil**.

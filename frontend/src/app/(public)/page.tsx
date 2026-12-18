@@ -8,6 +8,7 @@ import { BannerCarousel } from "@/components/home/banner-carousel";
 import { CategoryChips } from "@/components/home/category-chips";
 import { BookRow } from "@/components/home/book-row";
 import { LainnyaGrid } from "@/components/home/lainnya-grid";
+import { PublicCatalogRealtimeSync } from "@/components/catalog/public-catalog-realtime-sync";
 import { getPaginatedCatalog } from "@/server/catalog";
 import { ambilSesiAktif } from "@/server/auth";
 
@@ -67,9 +68,16 @@ async function LainnyaSection({
     limit: 96,
     userId,
   });
+  const kunciKetersediaan = lainnya.books
+    .map(
+      (buku) =>
+        `${buku.id}:${buku.eksemplar_tersedia}:${buku.total_eksemplar}:${buku.jumlah_antrean ?? 0}:${buku.maks_antrean ?? 0}`
+    )
+    .join("|");
 
   return (
     <LainnyaGrid
+      key={kunciKetersediaan}
       initialBooks={lainnya.books}
       initialCursor={lainnya.nextCursor}
       initialHasMore={lainnya.hasMore}
@@ -97,6 +105,7 @@ export default async function HomePage() {
       <HomeAmbientAscii />
 
       <div className="relative z-10 flex min-h-screen flex-col">
+        <PublicCatalogRealtimeSync />
         <UtilityBar />
         <Header />
 

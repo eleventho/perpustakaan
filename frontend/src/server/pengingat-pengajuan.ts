@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/prisma";
 import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { invalidateCatalogCache } from "@/server/catalog";
@@ -7,6 +8,218 @@ import { catatAuditCommit } from "@/server/audit";
 import { catatPelanggaranPengajuan } from "@/server/pelanggaran-pengajuan";
 
 const JAM_DALAM_MS = 60 * 60 * 1000;
+
+type HasilKedaluwarsa = {
+  jenis: "kedaluwarsa";
+  pengguna_id: string;
+  reservasi_id: string;
+  eksemplar_id: string | null;
+  notifikasi_id: string;
+  dipromosikan: Awaited<ReturnType<typeof promosikanAntreanFIFO>>;
+  pelanggaran: Awaited<ReturnType<typeof catatPelanggaranPengajuan>>;
+};
+
+type HasilPemrosesanPengajuan =
+  | HasilKedaluwarsa
+  | {
+      jenis: "pengingat";
+      pengguna_id: string;
+      reservasi_id: string;
+      notifikasi_id: string;
+    }
+  | null;
+
+async function prosesReservasiDalamTransaksi(
+  tx: Prisma.TransactionClient,
+  id: string,
+  opsi: { pengguna_id?: string; hanya_kedaluwarsa?: boolean } = {}
+): Promise<HasilPemrosesanPengajuan> {
+  await tx.$queryRaw`
+    SELECT pg_advisory_xact_lock(hashtext(${id}), hashtext('pengingat_reservasi'))
+  `;
+
+  let reservasi = await tx.reservasi.findUnique({
+    where: { id },
+    include: { buku: { select: { judul: true } } },
+  });
+  if (
+    !reservasi ||
+    (opsi.pengguna_id && reservasi.pengguna_id !== opsi.pengguna_id) ||
+    reservasi.status !== "siap_diambil" ||
+    !reservasi.waktu_tenggat
+  ) {
+    return null;
+  }
+
+  if (reservasi.waktu_tenggat.getTime() <= Date.now()) {
+    await kunciBukuSirkulasi(tx, reservasi.buku_id);
+    reservasi = await tx.reservasi.findUnique({
+      where: { id },
+      include: { buku: { select: { judul: true } } },
+    });
+    const waktuKedaluwarsa = new Date();
+    if (
+      !reservasi ||
+      (opsi.pengguna_id && reservasi.pengguna_id !== opsi.pengguna_id) ||
+      reservasi.status !== "siap_diambil" ||
+      !reservasi.waktu_tenggat ||
+      reservasi.waktu_tenggat.getTime() > waktuKedaluwarsa.getTime()
+    ) {
+      return null;
+    }
+
+    await tx.reservasi.update({
+      where: { id },
+      data: {
+        status: "kedaluwarsa",
+        alasan_batal: "Batas waktu pengambilan telah berakhir.",
+      },
+    });
+    const pelanggaran = await catatPelanggaranPengajuan(tx, {
+      pengguna_id: reservasi.pengguna_id,
+      reservasi_id: reservasi.id,
+      sekarang: waktuKedaluwarsa,
+    });
+    await catatAuditCommit(tx, {
+      konteks_peran: "sistem_cron",
+      aksi: "reservasi_kedaluwarsa",
+      pesan_commit: `Pengajuan ${reservasi.kode_reservasi} untuk buku "${reservasi.buku.judul}" kedaluwarsa.`,
+      tabel: "reservasi",
+      entitas_id: reservasi.id,
+      data_lama: { status: "siap_diambil" },
+      data_baru: { status: "kedaluwarsa" },
+    });
+
+    const eksemplarId = reservasi.eksemplar_id;
+    const dipromosikan = eksemplarId
+      ? await promosikanAntreanFIFO(tx, reservasi.buku_id, eksemplarId)
+      : null;
+    const notifikasi = await tx.notifikasi.create({
+      data: {
+        pengguna_id: reservasi.pengguna_id,
+        target_peran: "warga",
+        judul: "Pengajuan Peminjaman Dibatalkan",
+        pesan: `Pengajuan peminjaman buku "${reservasi.buku.judul}" dibatalkan karena batas waktu pengambilan telah berakhir.`,
+        tautan: `/profil/peminjaman/${reservasi.id}`,
+      },
+    });
+
+    return {
+      jenis: "kedaluwarsa",
+      pengguna_id: reservasi.pengguna_id,
+      reservasi_id: reservasi.id,
+      eksemplar_id: eksemplarId,
+      notifikasi_id: notifikasi.id,
+      dipromosikan,
+      pelanggaran,
+    };
+  }
+
+  if (opsi.hanya_kedaluwarsa) return null;
+
+  const tahap = tentukanTahapPengingatPengajuan(
+    reservasi.waktu_tenggat,
+    new Date(),
+    reservasi.created_at
+  );
+  if (!tahap) return null;
+
+  const judul = `Pengingat Pengambilan Buku (${tahap} Jam Tersisa)`;
+  const tautan = `/profil/peminjaman/${reservasi.id}`;
+  const sudahAda = await tx.notifikasi.findFirst({
+    where: {
+      pengguna_id: reservasi.pengguna_id,
+      target_peran: "warga",
+      judul,
+      tautan,
+    },
+    select: { id: true },
+  });
+  if (sudahAda) return null;
+
+  const notifikasi = await tx.notifikasi.create({
+    data: {
+      pengguna_id: reservasi.pengguna_id,
+      target_peran: "warga",
+      judul,
+      pesan: `Pengajuan peminjaman buku "${reservasi.buku.judul}" masih menunggu diambil. Sisa waktu pengambilan sekitar ${tahap} jam.`,
+      tautan,
+    },
+  });
+
+  return {
+    jenis: "pengingat",
+    pengguna_id: reservasi.pengguna_id,
+    reservasi_id: reservasi.id,
+    notifikasi_id: notifikasi.id,
+  };
+}
+
+function terbitkanKedaluwarsa(hasil: HasilKedaluwarsa, invalidasiKatalog = true) {
+  emitRealtimeEvent({
+    topic: "reservasi",
+    action: "updated",
+    pengguna_id: hasil.pengguna_id,
+    entity_id: hasil.reservasi_id,
+  });
+  emitRealtimeEvent({
+    topic: "notifikasi",
+    action: "created",
+    pengguna_id: hasil.pengguna_id,
+    target_peran: "warga",
+    entity_id: hasil.notifikasi_id,
+  });
+  if (hasil.eksemplar_id) {
+    emitRealtimeEvent({
+      topic: "eksemplar",
+      action: "updated",
+      entity_id: hasil.eksemplar_id,
+    });
+  }
+  if (hasil.dipromosikan) {
+    emitPromosiAntrean(
+      hasil.dipromosikan.pengguna_id,
+      hasil.dipromosikan.id,
+      hasil.dipromosikan.eksemplar_id
+    );
+  }
+  if (hasil.pelanggaran.blokir_diperbarui) {
+    emitRealtimeEvent({
+      topic: "pengguna",
+      action: "updated",
+      pengguna_id: hasil.pengguna_id,
+      entity_id: hasil.pengguna_id,
+    });
+    if (hasil.pelanggaran.notifikasi_id) {
+      emitRealtimeEvent({
+        topic: "notifikasi",
+        action: "created",
+        pengguna_id: hasil.pengguna_id,
+        target_peran: "warga",
+        entity_id: hasil.pelanggaran.notifikasi_id,
+      });
+    }
+  }
+  if (invalidasiKatalog) invalidateCatalogCache();
+}
+
+export async function prosesKedaluwarsaPengajuan(
+  reservasi_id: string,
+  pengguna_id: string
+): Promise<HasilKedaluwarsa | null> {
+  const hasil = await prisma.$transaction(
+    (tx) =>
+      prosesReservasiDalamTransaksi(tx, reservasi_id, {
+        pengguna_id,
+        hanya_kedaluwarsa: true,
+      }),
+    { isolationLevel: "Serializable", timeout: 15_000 }
+  );
+  if (hasil?.jenis !== "kedaluwarsa") return null;
+
+  terbitkanKedaluwarsa(hasil);
+  return hasil;
+}
 
 async function prosesBlokirBerakhir(sekarang: Date) {
   const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
@@ -105,123 +318,7 @@ export async function prosesPengingatPengajuan() {
 
   for (const { id } of reservasiAktif) {
     const hasil = await prisma.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`
-          SELECT pg_advisory_xact_lock(hashtext(${id}), hashtext('pengingat_reservasi'))
-        `;
-
-        let reservasi = await tx.reservasi.findUnique({
-          where: { id },
-          include: { buku: { select: { judul: true } } },
-        });
-        if (
-          !reservasi ||
-          reservasi.status !== "siap_diambil" ||
-          !reservasi.waktu_tenggat
-        ) {
-          return null;
-        }
-
-        const waktuSekarang = new Date();
-        if (reservasi.waktu_tenggat.getTime() <= waktuSekarang.getTime()) {
-          await kunciBukuSirkulasi(tx, reservasi.buku_id);
-          reservasi = await tx.reservasi.findUnique({
-            where: { id },
-            include: { buku: { select: { judul: true } } },
-          });
-          if (
-            !reservasi ||
-            reservasi.status !== "siap_diambil" ||
-            !reservasi.waktu_tenggat ||
-            reservasi.waktu_tenggat.getTime() > new Date().getTime()
-          ) {
-            return null;
-          }
-
-          await tx.reservasi.update({
-            where: { id },
-            data: {
-              status: "kedaluwarsa",
-              alasan_batal: "Batas waktu pengambilan telah berakhir.",
-            },
-          });
-          const pelanggaran = await catatPelanggaranPengajuan(tx, {
-            pengguna_id: reservasi.pengguna_id,
-            reservasi_id: reservasi.id,
-            sekarang: waktuSekarang,
-          });
-          await catatAuditCommit(tx, {
-            konteks_peran: "sistem_cron",
-            aksi: "reservasi_kedaluwarsa",
-            pesan_commit: `Pengajuan ${reservasi.kode_reservasi} untuk buku "${reservasi.buku.judul}" kedaluwarsa.`,
-            tabel: "reservasi",
-            entitas_id: reservasi.id,
-            data_lama: { status: "siap_diambil" },
-            data_baru: { status: "kedaluwarsa" },
-          });
-
-          const eksemplarId = reservasi.eksemplar_id;
-          const dipromosikan = eksemplarId
-            ? await promosikanAntreanFIFO(tx, reservasi.buku_id, eksemplarId)
-            : null;
-          const notifikasi = await tx.notifikasi.create({
-            data: {
-              pengguna_id: reservasi.pengguna_id,
-              target_peran: "warga",
-              judul: "Pengajuan Peminjaman Kedaluwarsa",
-              pesan: `Batas waktu pengambilan buku "${reservasi.buku.judul}" telah berakhir. Eksemplar dikembalikan ke sirkulasi.`,
-              tautan: `/profil/peminjaman/${reservasi.id}`,
-            },
-          });
-
-          return {
-            jenis: "kedaluwarsa" as const,
-            pengguna_id: reservasi.pengguna_id,
-            reservasi_id: reservasi.id,
-            eksemplar_id: eksemplarId,
-            notifikasi_id: notifikasi.id,
-            dipromosikan,
-            pelanggaran,
-          };
-        }
-
-        const tahap = tentukanTahapPengingatPengajuan(
-          reservasi.waktu_tenggat,
-          new Date(),
-          reservasi.created_at
-        );
-        if (!tahap) return null;
-
-        const judul = `Pengingat Pengambilan Buku (${tahap} Jam Tersisa)`;
-        const tautan = `/profil/peminjaman/${reservasi.id}`;
-        const sudahAda = await tx.notifikasi.findFirst({
-          where: {
-            pengguna_id: reservasi.pengguna_id,
-            target_peran: "warga",
-            judul,
-            tautan,
-          },
-          select: { id: true },
-        });
-        if (sudahAda) return null;
-
-        const notifikasi = await tx.notifikasi.create({
-          data: {
-            pengguna_id: reservasi.pengguna_id,
-            target_peran: "warga",
-            judul,
-            pesan: `Pengajuan peminjaman buku "${reservasi.buku.judul}" masih menunggu diambil. Sisa waktu pengambilan sekitar ${tahap} jam.`,
-            tautan,
-          },
-        });
-
-        return {
-          jenis: "pengingat" as const,
-          pengguna_id: reservasi.pengguna_id,
-          reservasi_id: reservasi.id,
-          notifikasi_id: notifikasi.id,
-        };
-      },
+      (tx) => prosesReservasiDalamTransaksi(tx, id),
       { isolationLevel: "Serializable" }
     );
 
@@ -230,50 +327,9 @@ export async function prosesPengingatPengajuan() {
     if (hasil.jenis === "kedaluwarsa") {
       reservasiKedaluwarsa += 1;
       if (hasil.pelanggaran.tercatat) pelanggaranTercatat += 1;
-      emitRealtimeEvent({
-        topic: "reservasi",
-        action: "updated",
-        pengguna_id: hasil.pengguna_id,
-        entity_id: hasil.reservasi_id,
-      });
-      emitRealtimeEvent({
-        topic: "notifikasi",
-        action: "created",
-        pengguna_id: hasil.pengguna_id,
-        target_peran: "warga",
-        entity_id: hasil.notifikasi_id,
-      });
-      if (hasil.eksemplar_id) {
-        emitRealtimeEvent({
-          topic: "eksemplar",
-          action: "updated",
-          entity_id: hasil.eksemplar_id,
-        });
-      }
-      if (hasil.dipromosikan) {
-        emitPromosiAntrean(
-          hasil.dipromosikan.pengguna_id,
-          hasil.dipromosikan.id,
-          hasil.dipromosikan.eksemplar_id
-        );
-      }
+      terbitkanKedaluwarsa(hasil, false);
       if (hasil.pelanggaran.blokir_diperbarui) {
         blokirSementaraDiterapkan += 1;
-        emitRealtimeEvent({
-          topic: "pengguna",
-          action: "updated",
-          pengguna_id: hasil.pengguna_id,
-          entity_id: hasil.pengguna_id,
-        });
-        if (hasil.pelanggaran.notifikasi_id) {
-          emitRealtimeEvent({
-            topic: "notifikasi",
-            action: "created",
-            pengguna_id: hasil.pengguna_id,
-            target_peran: "warga",
-            entity_id: hasil.pelanggaran.notifikasi_id,
-          });
-        }
       }
     } else {
       pengingatTerkirim += 1;

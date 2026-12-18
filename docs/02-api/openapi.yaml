@@ -467,6 +467,50 @@ paths:
         '404':
           $ref: '#/components/responses/ProblemNotFound'
 
+  /reservasi/{id}/kedaluwarsa:
+    post:
+      summary: Proses Pengajuan yang Melewati Batas Pengambilan
+      description: |
+        Memproses kedaluwarsa pengajuan milik warga yang sedang masuk jika batas pengambilan telah lewat.
+        Operasi ini idempoten. Jika tenggat belum lewat, server mengembalikan status dan waktu server agar hitung mundur dapat mencoba kembali.
+      operationId: prosesKedaluwarsaReservasi
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Status pengajuan terbaru
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [status, waktu_tenggat, waktu_server]
+                    properties:
+                      status:
+                        type: string
+                        enum: [menunggu, siap_diambil, kedaluwarsa, selesai, batal, ditolak]
+                      waktu_tenggat:
+                        type: string
+                        format: date-time
+                        nullable: true
+                      waktu_server:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
   # ============================================================================
   # 4. PINJAMAN, PERPANJANGAN & DENDA
   # ============================================================================

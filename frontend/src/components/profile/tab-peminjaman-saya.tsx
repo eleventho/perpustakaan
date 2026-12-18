@@ -215,6 +215,47 @@ export function TabPeminjamanSaya({
     }
   };
 
+  const handleExpiredAjuan = React.useCallback(
+    async (reservasiId: string): Promise<number | null> => {
+      let res: Response;
+      try {
+        res = await fetch(`/api/v1/reservasi/${reservasiId}/kedaluwarsa`, {
+          method: "POST",
+        });
+      } catch (error) {
+        console.error("Pemrosesan kedaluwarsa pengajuan gagal:", error);
+        showToast("Gagal terhubung ke server saat memproses pengajuan.");
+        return null;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.detail || "Gagal memproses pengajuan yang melewati batas pengambilan.");
+        return null;
+      }
+
+      if (data?.data?.status === "siap_diambil") {
+        const waktuTenggat = Date.parse(data.data.waktu_tenggat || "");
+        const waktuServer = Date.parse(data.data.waktu_server || "");
+        if (!Number.isFinite(waktuTenggat) || !Number.isFinite(waktuServer)) {
+          console.error("Respons pemrosesan pengajuan tidak menyertakan waktu server yang valid.");
+          showToast("Waktu pengajuan belum dapat diverifikasi. Muat ulang halaman.");
+          return null;
+        }
+        return Math.min(30_000, Math.max(1_000, waktuTenggat - waktuServer + 250));
+      }
+
+      try {
+        await onRefresh?.();
+      } catch (error) {
+        console.error("Penyegaran daftar setelah pengajuan kedaluwarsa gagal:", error);
+        showToast("Status pengajuan diperbarui, tetapi daftar belum dapat dimuat ulang.");
+      }
+      return null;
+    },
+    [onRefresh, showToast]
+  );
+
   // Dismiss saat klik backdrop dialog
   const handleDialogBackdropClick = (
     e: React.MouseEvent<HTMLDialogElement>,
@@ -411,7 +452,11 @@ export function TabPeminjamanSaya({
                           {item.penulis_buku}
                         </p>
                         {item.status === "siap_diambil" && item.waktu_tenggat ? (
-                          <PengajuanCountdown waktuTenggat={item.waktu_tenggat} />
+                          <PengajuanCountdown
+                            reservasiId={item.id}
+                            waktuTenggat={item.waktu_tenggat}
+                            onKedaluwarsa={handleExpiredAjuan}
+                          />
                         ) : (
                           <p className="pt-0.5 text-xs text-muted-foreground">
                             Diajukan: {item.waktu_pengajuan}

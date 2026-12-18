@@ -170,8 +170,8 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   }, [fetchBookDetail, id]);
 
   useRealtimeSync({
-    enabled: Boolean(user?.id),
-    konteks: "warga",
+    enabled: true,
+    konteks: user?.id ? "warga" : "publik",
     userId: user?.id ?? null,
     topics: ["pinjaman", "reservasi", "eksemplar"],
     onSync: () => {

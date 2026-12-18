@@ -20,6 +20,17 @@ export interface RealtimeEventPayload {
   timestamp: string;
 }
 
+export function buatSinyalPublikRealtime(event: RealtimeEventPayload) {
+  if (event.topic !== "eksemplar") return null;
+
+  return {
+    id: event.id,
+    topic: event.topic,
+    action: event.action,
+    timestamp: event.timestamp,
+  };
+}
+
 const globalForRealtime = globalThis as unknown as {
   bilikRealtimeBus?: EventEmitter;
 };

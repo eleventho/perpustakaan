@@ -121,6 +121,11 @@ function MejaSirkulasiContent() {
       setDurasiStandarHari(durasiStandar);
       setWargaList(loadedWarga);
       setPinjamanAktif(data.pinjaman_aktif || []);
+      setSelectedWarga((terpilih) =>
+        terpilih
+          ? loadedWarga.find((warga) => warga.id === terpilih.id) ?? null
+          : null
+      );
 
       if (wargaParam && !deepLinkAppliedRef.current) {
         const matched = loadedWarga.find((w) => w.id === wargaParam);
@@ -155,6 +160,11 @@ function MejaSirkulasiContent() {
         setDurasiStandarHari(durasiStandar);
         setWargaList(loadedWarga);
         setPinjamanAktif(data.pinjaman_aktif || []);
+        setSelectedWarga((terpilih) =>
+          terpilih
+            ? loadedWarga.find((warga) => warga.id === terpilih.id) ?? null
+            : null
+        );
 
         if (wargaParam && !deepLinkAppliedRef.current) {
           const matched = loadedWarga.find((w) => w.id === wargaParam);
@@ -402,7 +412,7 @@ function MejaSirkulasiContent() {
                     ) : w.pinjaman_aktif_count > 0 ? (
                       <Badge variant="secondary" className="text-[10px]">Meminjam</Badge>
                     ) : w.reservasi_aktif?.status === "siap_diambil" ? (
-                      <Badge className="bg-amber-500/15 text-amber-700 border-amber-500/30 text-[10px]">
+                      <Badge className="bg-warning-bg text-warning-fg border-warning-fg/30 text-[10px]">
                         Siap Diambil
                       </Badge>
                     ) : (
@@ -419,24 +429,33 @@ function MejaSirkulasiContent() {
               <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-heading">{selectedWarga.nama_lengkap}</span>
-                  {selectedWarga.denda_aktif === 0 &&
-                  selectedWarga.status_blokir === "normal" &&
-                  selectedWarga.pinjaman_aktif_count === 0 &&
-                  !selectedWarga.reservasi_aktif ? (
-                    <span className="text-emerald-600 font-semibold flex items-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Memenuhi Syarat
-                    </span>
-                  ) : (
+                  {selectedWarga.status_blokir !== "normal" ||
+                  selectedWarga.denda_aktif > 0 ||
+                  selectedWarga.pinjaman_aktif_count > 0 ? (
                     <span className="text-destructive font-semibold flex items-center gap-1">
                       <ShieldAlert className="h-3.5 w-3.5" />
                       Tidak Memenuhi Syarat
                     </span>
+                  ) : selectedWarga.reservasi_aktif ? (
+                    <span className="text-warning-fg font-semibold flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" />
+                      {selectedWarga.reservasi_aktif.status === "siap_diambil"
+                        ? "Pengajuan Siap Diambil"
+                        : "Antrean Aktif"}
+                    </span>
+                  ) : (
+                    <span className="text-success-fg font-semibold flex items-center gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Memenuhi Syarat
+                    </span>
                   )}
                 </div>
                 {selectedWarga.reservasi_aktif && (
-                  <div className="rounded-md bg-amber-500/10 border border-amber-500/20 p-2 text-[11px] text-amber-900">
-                    Pengajuan aktif: <strong>{selectedWarga.reservasi_aktif.buku_judul}</strong> (
+                  <div className="rounded-md bg-warning-bg border border-warning-fg/20 p-2 text-[11px] text-warning-fg">
+                    {selectedWarga.reservasi_aktif.status === "siap_diambil"
+                      ? "Pengajuan aktif"
+                      : "Antrean aktif"}
+                    : <strong>{selectedWarga.reservasi_aktif.buku_judul}</strong> (
                     {selectedWarga.reservasi_aktif.kode_barcode || selectedWarga.reservasi_aktif.kode_reservasi})
                   </div>
                 )}
