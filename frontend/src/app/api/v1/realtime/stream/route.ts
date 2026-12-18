@@ -34,6 +34,9 @@ export async function GET(request: NextRequest) {
   const stream = new ReadableStream({
     start(controller) {
       let closed = false;
+      let unsubscribe: (() => void) | null = null;
+      let heartbeat: ReturnType<typeof setInterval> | null = null;
+      let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
       const send = (chunk: string) => {
         if (closed) return;
@@ -66,19 +69,33 @@ export async function GET(request: NextRequest) {
         return ev.pengguna_id === userId;
       };
 
-      const unsubscribe = subscribeRealtimeEvents((ev) => {
+      unsubscribe = subscribeRealtimeEvents((ev) => {
         if (!shouldDeliver(ev)) return;
         send(`event: update\ndata: ${JSON.stringify(ev)}\n\n`);
       });
 
-      const heartbeat = setInterval(() => {
+      heartbeat = setInterval(() => {
         send(`: ping ${Date.now()}\n\n`);
       }, 25000);
 
+      reconnectTimer = setTimeout(() => {
+        if (closed) return;
+        send(": reconnect\n\n");
+        closed = true;
+        if (heartbeat) clearInterval(heartbeat);
+        if (unsubscribe) unsubscribe();
+        try {
+          controller.close();
+        } catch {
+          // Stream already closed
+        }
+      }, 55000);
+
       request.signal.addEventListener("abort", () => {
         closed = true;
-        clearInterval(heartbeat);
-        unsubscribe();
+        if (heartbeat) clearInterval(heartbeat);
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        if (unsubscribe) unsubscribe();
         try {
           controller.close();
         } catch {
