@@ -1,5 +1,5 @@
 import { handleSchedule } from "@vercel/schedules";
-import { NextRequest } from "next/server";
+import { NextRequest } from "next/server.js";
 import { POST as prosesPinjamanDenda } from "../../src/app/api/v1/cron/harian/route.js";
 
 export const POST = handleSchedule(async (metadata) => {
