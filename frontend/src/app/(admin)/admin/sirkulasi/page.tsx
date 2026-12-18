@@ -10,7 +10,6 @@ import {
   ScanLine,
   Search,
   CheckCircle2,
-  AlertTriangle,
   RotateCcw,
   BookOpen,
   ShieldCheck,

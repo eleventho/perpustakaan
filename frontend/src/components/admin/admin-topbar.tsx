@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Menu } from "lucide-react";
 import { useNotifications } from "@/lib/notification-context";
-import { cn } from "@/lib/utils";
 
 interface AdminTopbarProps {
   onToggleMobileMenu: () => void;
