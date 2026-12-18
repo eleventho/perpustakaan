@@ -23,7 +23,7 @@ const Switch = React.forwardRef<
       className={cn(
         "pointer-events-none block h-4 w-4 rounded-full bg-white shadow-sm transition-transform",
         "data-[state=unchecked]:translate-x-1",
-        "data-[state=checked]:translate-x-7"
+        "data-[state=checked]:translate-x-6"
       )}
     />
   </SwitchPrimitive.Root>
