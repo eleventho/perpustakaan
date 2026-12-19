@@ -8,6 +8,7 @@ import { problemResponse } from "@/server/errors";
 import { emitRealtimeEvent } from "@/server/realtime";
 
 type RouteContext = { params: Promise<{ slug: string }> };
+const nomorIndukSchema = z.string().trim().min(1).max(128);
 const inputSchema = z.discriminatedUnion("aksi", [
   z.object({
     aksi: z.enum(["input", "ubah"]),
@@ -26,6 +27,85 @@ const inputSchema = z.discriminatedUnion("aksi", [
     peserta_id: z.string().min(1),
   }),
 ]);
+
+export async function GET(request: NextRequest, context: RouteContext) {
+  const mulai = performance.now();
+  let hasil = "gagal";
+  try {
+    const auth = await requireAdmin();
+    if ("error" in auth) {
+      hasil = "tidak_berwenang";
+      return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
+    }
+
+    const parsedNomor = nomorIndukSchema.safeParse(request.nextUrl.searchParams.get("nomor_induk"));
+    if (!parsedNomor.success) {
+      hasil = "validasi";
+      return problemResponse(422, "VALIDATION_ERROR", "Nomor Induk Tidak Valid", "Masukkan nomor induk warga.");
+    }
+
+    const { slug } = await context.params;
+    const sesi = await prisma.sesiLiterasi.findFirst({
+      where: { slug, deleted_at: null },
+      select: { id: true, status: true },
+    });
+    if (!sesi) {
+      hasil = "tidak_ditemukan";
+      return problemResponse(404, "NOT_FOUND", "Sesi Tidak Ditemukan", "Sesi Pekan Literasi tidak ditemukan.");
+    }
+    if (sesi.status !== "aktif") {
+      hasil = "konflik";
+      return problemResponse(409, "SESSION_CLOSED", "Sesi Sudah Selesai", "Input bacaan tidak tersedia setelah sesi selesai.");
+    }
+
+    const peserta = await prisma.pesertaLiterasi.findFirst({
+      where: {
+        sesi_id: sesi.id,
+        pengguna: { nomor_induk: { equals: parsedNomor.data, mode: "insensitive" } },
+      },
+      select: {
+        id: true,
+        status: true,
+        buku_id: true,
+        judul_buku: true,
+        penulis_buku: true,
+        halaman_dari: true,
+        halaman_sampai: true,
+        metode: true,
+        waktu_input: true,
+        pengguna: {
+          select: {
+            id: true,
+            nama_lengkap: true,
+            nomor_induk: true,
+            jabatan: true,
+            kelas: true,
+            jurusan: true,
+          },
+        },
+        penginput: { select: { nama_lengkap: true } },
+      },
+    });
+    if (!peserta) {
+      hasil = "tidak_ditemukan";
+      return problemResponse(404, "NOT_FOUND", "Warga Tidak Ditemukan", "Nomor induk tidak cocok dengan peserta sesi ini.");
+    }
+
+    hasil = "berhasil";
+    return NextResponse.json({
+      data: {
+        ...peserta,
+        waktu_input: peserta.waktu_input?.toISOString() ?? null,
+      },
+    });
+  } catch (error) {
+    console.error("Admin peserta Pekan Literasi scan GET error:", error);
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memeriksa kartu warga.");
+  } finally {
+    metric("literasi.peserta.kartu_diperiksa", 1, { outcome: hasil });
+    metric("literasi.peserta.kartu_diperiksa.duration_ms", performance.now() - mulai, { outcome: hasil });
+  }
+}
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const mulai = performance.now();

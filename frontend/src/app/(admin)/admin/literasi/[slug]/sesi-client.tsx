@@ -90,6 +90,10 @@ function pesanDariRespons(body: unknown, fallback: string) {
   return fallback;
 }
 
+function adalahLabelBarcode(nilai: string) {
+  return /^BK-[A-Z0-9]+(?:-[A-Z0-9]+)*$/i.test(nilai.trim());
+}
+
 function formatTanggal(value: string | null) {
   if (!value) return "-";
   return new Intl.DateTimeFormat("id-ID", {
@@ -129,9 +133,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
   const [judulBuku, setJudulBuku] = React.useState("");
   const [penulisBuku, setPenulisBuku] = React.useState("");
   const [bukuId, setBukuId] = React.useState<string | null>(null);
-  const [barcodeBuku, setBarcodeBuku] = React.useState("");
   const [dialogBacaanContainer, setDialogBacaanContainer] = React.useState<HTMLDivElement | null>(null);
-  const [galatBarcode, setGalatBarcode] = React.useState("");
   const [halamanDari, setHalamanDari] = React.useState("");
   const [halamanSampai, setHalamanSampai] = React.useState("");
   const [saranBuku, setSaranBuku] = React.useState<BukuSaran[]>([]);
@@ -162,6 +164,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
   const [filterJabatan, setFilterJabatan] = React.useState<"semua" | Jabatan>("semua");
   const [nomorKartu, setNomorKartu] = React.useState("");
   const [galatKartu, setGalatKartu] = React.useState("");
+  const [sedangCariKartu, setSedangCariKartu] = React.useState(false);
   const pilihan_saran_buku = saranBuku.slice(0, 5);
   const daftar_saran_buku_terbuka =
     saran_buku_terbuka && fokus_judul_buku && judulBuku.trim().length >= 2 && !bukuId;
@@ -251,13 +254,19 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
         if (controller.signal.aborted) return;
         if (!response.ok) throw new Error(pesanDariRespons(body, "Gagal mencari buku."));
         const data = Array.isArray(body.data) ? body.data as BukuSaran[] : [];
-        const barcodeMatch = data.find((buku) => buku.cocok_barcode === term);
+        const barcodeMatch = data.find(
+          (buku) => buku.cocok_barcode?.toLocaleUpperCase("id-ID") === term.toLocaleUpperCase("id-ID")
+        );
         if (barcodeMatch) {
           setBukuId(barcodeMatch.id);
           setJudulBuku(barcodeMatch.judul);
           setPenulisBuku(barcodeMatch.penulis);
           setSaranBuku([]);
           set_saran_buku_terbuka(false);
+        } else if (adalahLabelBarcode(term)) {
+          setSaranBuku([]);
+          set_galat_cari_buku(`Label buku ${term} tidak ditemukan. Periksa kode atau ketik judul buku.`);
+          set_saran_buku_terbuka(true);
         } else {
           setSaranBuku(data);
           set_indeks_saran_buku_aktif(-1);
@@ -316,32 +325,9 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     setBukuId(buku.id);
     setJudulBuku(buku.judul);
     setPenulisBuku(buku.penulis);
-    setBarcodeBuku("");
-    setGalatBarcode("");
     setSaranBuku([]);
     set_saran_buku_terbuka(false);
     set_indeks_saran_buku_aktif(-1);
-  };
-
-  const cariBarcodeBuku = async () => {
-    const barcode = barcodeBuku.trim();
-    if (!barcode) return;
-    setGalatBarcode("");
-    try {
-      const response = await fetch(`/api/v1/admin/literasi/buku?q=${encodeURIComponent(barcode)}`, { cache: "no-store" });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(pesanDariRespons(body, "Gagal mencari barcode buku."));
-      const data = Array.isArray(body?.data) ? body.data as BukuSaran[] : [];
-      const cocok = data.find((buku) => buku.cocok_barcode === barcode);
-      if (!cocok) {
-        setGalatBarcode("Barcode tidak ditemukan. Periksa kode atau ketik judul buku.");
-        return;
-      }
-      setSaranBuku(data);
-      pilihBuku(cocok);
-    } catch (error) {
-      setGalatBarcode(error instanceof Error ? error.message : "Gagal mencari barcode buku.");
-    }
   };
 
   const selesaikanSesi = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -375,8 +361,6 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     setHalamanDari(peserta.halaman_dari?.toString() ?? "");
     setHalamanSampai(peserta.halaman_sampai?.toString() ?? "");
     setGalatBacaan("");
-    setBarcodeBuku("");
-    setGalatBarcode("");
     setSaranBuku([]);
     set_fokus_judul_buku(false);
     set_saran_buku_terbuka(false);
@@ -456,17 +440,30 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     }
   };
 
-  const cariKartu = (event: React.FormEvent<HTMLFormElement>) => {
+  const cariKartu = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const nomor = nomorKartu.trim().toLowerCase();
-    const peserta = detail?.peserta.find((baris) => baris.pengguna.nomor_induk.toLowerCase() === nomor);
-    if (!peserta) {
-      setGalatKartu("Nomor kartu tidak ditemukan dalam daftar sesi.");
+    if (!nomor) {
+      setGalatKartu("Pindai kartu atau masukkan nomor induk.");
       return;
     }
     setGalatKartu("");
-    setNomorKartu("");
-    bukaFormBacaan(peserta, peserta.status === "hadir" ? "ubah" : "input");
+    setSedangCariKartu(true);
+    try {
+      const response = await fetch(
+        `/api/v1/admin/literasi/${encodeURIComponent(slug)}/peserta?nomor_induk=${encodeURIComponent(nomor)}`,
+        { cache: "no-store" }
+      );
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(pesanDariRespons(body, "Gagal memeriksa kartu warga."));
+      const peserta = body.data as Peserta;
+      setNomorKartu("");
+      bukaFormBacaan(peserta, peserta.status === "hadir" ? "ubah" : "input");
+    } catch (error) {
+      setGalatKartu(error instanceof Error ? error.message : "Gagal memeriksa kartu warga.");
+    } finally {
+      setSedangCariKartu(false);
+    }
   };
 
   const hasilCari = React.useMemo(() => {
@@ -588,30 +585,8 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
         </div>
       </section>
 
-      {detail.status === "aktif" && (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <form onSubmit={cariKartu} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <label htmlFor="nomor-kartu-literasi" className="text-sm font-medium text-heading">Nomor induk atau scan kartu warga</label>
-              <input
-                id="nomor-kartu-literasi"
-                name="nomor_induk"
-                value={nomorKartu}
-                onChange={(event) => setNomorKartu(event.target.value)}
-                aria-describedby={galatKartu ? "nomor-kartu-error" : undefined}
-                placeholder="Pindai kartu atau masukkan nomor induk"
-                autoComplete="off"
-                className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              />
-              {galatKartu && <p id="nomor-kartu-error" role="alert" className="text-sm text-destructive">{galatKartu}</p>}
-            </div>
-            <Button type="submit" variant="outline">Input bacaan warga</Button>
-          </form>
-        </section>
-      )}
-
       <section className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1fr)_12rem_12rem]">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,1.3fr)_minmax(12rem,1fr)_12rem_12rem]">
           <div className="space-y-1.5">
             <label htmlFor="cari-peserta-literasi" className="text-sm font-medium text-heading">Cari warga atau judul buku</label>
             <div className="relative">
@@ -625,6 +600,31 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
               />
             </div>
           </div>
+          {detail.status === "aktif" && (
+            <form onSubmit={cariKartu} className="min-w-0 space-y-1.5">
+              <label htmlFor="nomor-kartu-literasi" className="text-sm font-medium text-heading">Pindai kartu warga</label>
+              <div className="flex gap-2">
+                <input
+                  id="nomor-kartu-literasi"
+                  name="nomor_induk"
+                  value={nomorKartu}
+                  onChange={(event) => {
+                    setNomorKartu(event.target.value);
+                    setGalatKartu("");
+                  }}
+                  aria-describedby={galatKartu ? "nomor-kartu-error" : undefined}
+                  aria-invalid={Boolean(galatKartu)}
+                  placeholder="Pindai atau ketik nomor induk"
+                  autoComplete="off"
+                  className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                />
+                <Button type="submit" variant="outline" className="min-h-11 shrink-0" disabled={sedangCariKartu}>
+                  {sedangCariKartu ? "Memeriksa..." : "Cocokkan"}
+                </Button>
+              </div>
+              {galatKartu && <p id="nomor-kartu-error" role="alert" className="text-sm text-destructive">{galatKartu}</p>}
+            </form>
+          )}
           <div className="space-y-1.5">
             <label htmlFor="filter-status-literasi" className="text-sm font-medium text-heading">Status</label>
             <select
@@ -881,7 +881,9 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
                     }}
                     onKeyDown={(event) => {
                       if (event.nativeEvent.isComposing) return;
-                      if (event.key === "ArrowDown" && pilihan_saran_buku.length > 0) {
+                      if (event.key === "Enter" && adalahLabelBarcode(event.currentTarget.value)) {
+                        event.preventDefault();
+                      } else if (event.key === "ArrowDown" && pilihan_saran_buku.length > 0) {
                         event.preventDefault();
                         set_saran_buku_terbuka(true);
                         set_indeks_saran_buku_aktif((indeks) =>
@@ -955,28 +957,8 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
                 </PopoverContent>
               </Popover>
               <p id="judul-buku-hint" className="text-xs text-muted-foreground">
-                Ketik judul atau pilih saran katalog. Judul di luar katalog tetap dapat dicatat.
+                Ketik judul atau pindai label BK-xxxx. Judul di luar katalog tetap dapat dicatat.
               </p>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="barcode-buku-literasi" className="text-sm font-medium text-heading">Barcode buku (opsional)</label>
-              <input
-                id="barcode-buku-literasi"
-                name="kode_barcode"
-                value={barcodeBuku}
-                onChange={(event) => setBarcodeBuku(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    void cariBarcodeBuku();
-                  }
-                }}
-                aria-describedby={galatBarcode ? "barcode-buku-error" : "barcode-buku-hint"}
-                autoComplete="off"
-                className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              />
-              <p id="barcode-buku-hint" className="text-xs text-muted-foreground">Pindai label buku, lalu tekan Enter.</p>
-              {galatBarcode && <p id="barcode-buku-error" role="alert" className="text-sm text-destructive">{galatBarcode}</p>}
             </div>
             <div className="space-y-1.5">
               <label htmlFor="penulis-buku-literasi" className="text-sm font-medium text-heading">Penulis</label>

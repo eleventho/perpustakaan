@@ -286,7 +286,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Cocokkan Kartu Warga dengan Peserta Sesi
+         * @description Memeriksa nomor induk pada basis data dan mengembalikan peserta sesi aktif yang cocok.
+         */
+        get: operations["cocokkan_kartu_peserta_literasi"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1830,6 +1834,77 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+        };
+    };
+    cocokkan_kartu_peserta_literasi: {
+        parameters: {
+            query: {
+                nomor_induk: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Peserta ditemukan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: string;
+                            /** @enum {string} */
+                            status?: "hadir" | "tidak_hadir";
+                            buku_id?: string | null;
+                            judul_buku?: string | null;
+                            penulis_buku?: string | null;
+                            halaman_dari?: number | null;
+                            halaman_sampai?: number | null;
+                            /** @enum {string|null} */
+                            metode?: "kiosk" | "mandiri" | null;
+                            /** Format: date-time */
+                            waktu_input?: string | null;
+                            pengguna?: {
+                                id?: string;
+                                nama_lengkap?: string;
+                                nomor_induk?: string;
+                                /** @enum {string} */
+                                jabatan?: "siswa" | "guru" | "staf";
+                                kelas?: string;
+                                jurusan?: string;
+                            };
+                            penginput?: {
+                                nama_lengkap?: string;
+                            } | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            /** @description Sesi atau peserta tidak ditemukan */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sesi sudah selesai */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            422: components["responses"]["ProblemValidation"];
         };
     };
     ubah_bacaan_peserta_literasi: {
