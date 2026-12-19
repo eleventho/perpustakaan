@@ -68,6 +68,11 @@ interface BookDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
+function hitungInsetAtasSampul(lebar: number, tinggi: number): number {
+  const rasioBingkai = 2 / 3;
+  return Math.max(0, (1 - rasioBingkai / (lebar / tinggi)) * 50);
+}
+
 export default function BookDetailPage({ params }: BookDetailPageProps) {
   const { id } = React.use(params);
   const router = useRouter();
@@ -81,6 +86,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
   const [activeImageIndex, setActiveImageIndex] = React.useState(0);
   const [isCoverFullscreenOpen, setIsCoverFullscreenOpen] = React.useState(false);
+  const [insetAtasSampul, setInsetAtasSampul] = React.useState(0);
   const [selectedDuration, setSelectedDuration] = React.useState<number>(7);
   const [durationType, setDurationType] = React.useState<"7" | "custom">("7");
   const [customDays, setCustomDays] = React.useState("14");
@@ -587,31 +593,45 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
                   <DialogContent
                     showCloseButton={false}
-                    overlayClassName="!bg-black/90 !backdrop-blur-none !overflow-hidden !overscroll-contain"
-                    className="!left-0 !top-0 !z-[80] !h-[100dvh] !max-h-none !w-full !max-w-none !translate-x-0 !translate-y-0 !gap-0 !overflow-hidden !overscroll-contain !rounded-none !border-0 !bg-cover-viewer-background !p-0 !shadow-none"
+                    overlayClassName="!bg-black/70 !backdrop-blur-none !overflow-hidden !overscroll-contain"
+                    className="!left-0 !top-0 !z-[80] !h-[100dvh] !max-h-none !w-full !max-w-none !translate-x-0 !translate-y-0 !gap-0 !overflow-hidden !overscroll-contain !rounded-none !border-0 !bg-transparent !p-0 !shadow-none"
                   >
                     <DialogTitle className="sr-only">Sampul buku {book.judul}</DialogTitle>
                     <DialogClose asChild>
                       <button
                         type="button"
                         aria-label="Tutup tampilan sampul"
-                        className="absolute left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:left-auto lg:right-6 lg:top-6"
+                        className="absolute left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
                       >
-                        <ArrowLeft className="h-5 w-5 lg:hidden" aria-hidden="true" />
-                        <X className="hidden h-5 w-5 lg:block" aria-hidden="true" />
+                        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                       </button>
                     </DialogClose>
-                    <div className="absolute left-1/2 top-1/2 w-[min(calc(100vw_-_1.5rem),45dvh)] -translate-x-1/2 -translate-y-1/2 md:w-[min(calc(100vw_-_3rem),55dvh)] lg:w-[min(calc(100vw_-_4rem),60dvh)]">
-                      <BookCover
-                        src={galleryImages[activeImageIndex]}
-                        judul={book.judul}
-                        kategoriSlug={book.kategori_id.replace("cat-", "")}
-                        priority
-                        fit="contain"
-                        borderless
-                        sizes="(max-width: 767px) 95vw, (max-width: 1023px) 75vw, 60vh"
-                        className="w-full [&>img]:object-contain"
-                      />
+                    <div className="absolute left-1/2 top-1/2 w-[min(calc(100vw_-_7.5rem),45dvh)] -translate-x-1/2 -translate-y-1/2 sm:w-[min(calc(100vw_-_7.5rem),55dvh)] lg:w-[min(calc(100vw_-_6rem),60dvh)]">
+                      <div className="relative">
+                        <BookCover
+                          src={galleryImages[activeImageIndex]}
+                          judul={book.judul}
+                          kategoriSlug={book.kategori_id.replace("cat-", "")}
+                          priority
+                          fit="contain"
+                          borderless
+                          sizes="(max-width: 639px) 83vw, (max-width: 1023px) 72vw, 60vh"
+                          className="w-full !bg-transparent [&>img]:object-contain"
+                          onGambarDimuat={({ lebar, tinggi }) =>
+                            setInsetAtasSampul(hitungInsetAtasSampul(lebar, tinggi))
+                          }
+                        />
+                        <DialogClose asChild>
+                          <button
+                            type="button"
+                            aria-label="Tutup tampilan sampul"
+                            style={{ top: `${insetAtasSampul}%` }}
+                            className="absolute left-[calc(100%+0.75rem)] hidden h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:flex"
+                          >
+                            <X className="h-5 w-5" aria-hidden="true" />
+                          </button>
+                        </DialogClose>
+                      </div>
                     </div>
                   </DialogContent>
                 </Dialog>

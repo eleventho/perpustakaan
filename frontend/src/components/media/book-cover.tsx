@@ -15,6 +15,7 @@ interface BookCoverProps {
   fit?: "contain" | "cover";
   /** When true, removes border, shadow, and rounded corners (for card-embedded covers). */
   borderless?: boolean;
+  onGambarDimuat?: (ukuran: { lebar: number; tinggi: number }) => void;
 }
 
 // Map kategori slug ke default PNG modern (bukan SVG) sesuai inventaris
@@ -37,6 +38,7 @@ export function BookCover({
   sizes = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw",
   fit = "contain",
   borderless = false,
+  onGambarDimuat,
 }: BookCoverProps) {
   const [hasError, setHasError] = React.useState(false);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -78,7 +80,13 @@ export function BookCover({
           "transition-transform duration-300 group-hover:scale-[1.03]",
           isLoading ? "opacity-0" : "opacity-100"
         )}
-        onLoad={() => setIsLoading(false)}
+        onLoad={(event) => {
+          setIsLoading(false);
+          onGambarDimuat?.({
+            lebar: event.currentTarget.naturalWidth,
+            tinggi: event.currentTarget.naturalHeight,
+          });
+        }}
         onError={() => {
           if (
             !webpFallbackSrc &&
