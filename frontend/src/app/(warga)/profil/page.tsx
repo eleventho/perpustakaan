@@ -60,7 +60,7 @@ const VALID_TABS: ProfileTab[] = [
   "dashboard",
   "peminjaman",
   "antrean",
-  "riwayat",
+  "literasi",
   "ulasan",
   "favorit",
   "data-pribadi",
@@ -74,7 +74,7 @@ const TAB_LABELS: Record<ProfileTab, string> = {
   dashboard: "Dashboard",
   peminjaman: "Peminjaman Buku",
   antrean: "Antrean Buku",
-  riwayat: "Pekan Literasi",
+  literasi: "Pekan Literasi",
   ulasan: "Ulasan Anda",
   favorit: "Favorit",
   "data-pribadi": "Data Pribadi",
@@ -118,7 +118,12 @@ export default function ProfilPage() {
 
   const rawTab = searchParams.get("tab");
   const isMobileHub = !rawTab;
-  const normalizedTab = rawTab === "pengaturan" ? "data-pribadi" : rawTab;
+  const normalizedTab =
+    rawTab === "pengaturan"
+      ? "data-pribadi"
+      : rawTab === "riwayat"
+        ? "literasi"
+        : rawTab;
   const activeTab: ProfileTab =
     normalizedTab && VALID_TABS.includes(normalizedTab as ProfileTab)
       ? (normalizedTab as ProfileTab)
@@ -136,9 +141,9 @@ export default function ProfilPage() {
   }, [authLoading, user, router]);
 
   React.useEffect(() => {
-    if (rawTab !== "pengaturan") return;
+    if (rawTab !== "pengaturan" && rawTab !== "riwayat") return;
     const params = new URLSearchParams(searchParams.toString());
-    params.set("tab", "data-pribadi");
+    params.set("tab", rawTab === "pengaturan" ? "data-pribadi" : "literasi");
     router.replace(`/profil?${params.toString()}`, { scroll: false });
   }, [rawTab, router, searchParams]);
 
@@ -390,7 +395,7 @@ export default function ProfilPage() {
       {activeTab === "pelanggaran" && (
         <TabPelanggaran refreshKey={accountRefreshKey} />
       )}
-      {activeTab === "riwayat" && <TabRiwayatMembaca />}
+      {activeTab === "literasi" && <TabRiwayatMembaca previewLimit={3} />}
       {activeTab === "ulasan" && <TabUlasanAnda />}
       {activeTab === "peminjaman" && (
         isLoadingLoans ? (
@@ -546,7 +551,7 @@ export default function ProfilPage() {
                     </span>
                   </Link>
                   <Link
-                    href="/profil?tab=riwayat"
+                    href="/profil?tab=literasi"
                     className="flex min-h-[52px] items-center rounded-lg px-3 py-2.5 text-sm font-medium text-heading transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/50 active:scale-[0.98]"
                   >
                     <span className="flex items-center gap-3.5">
@@ -679,7 +684,7 @@ export default function ProfilPage() {
               {renderTabContent()}
             </main>
 
-            {(activeTab === "peminjaman" || activeTab === "antrean" || activeTab === "riwayat") && (
+            {(activeTab === "peminjaman" || activeTab === "antrean" || activeTab === "literasi") && (
               <MobileNav />
             )}
           </>

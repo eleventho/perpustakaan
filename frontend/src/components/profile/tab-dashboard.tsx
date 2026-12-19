@@ -15,7 +15,7 @@ import type { UserLoanItem } from "@/types/profile";
 
 interface TabDashboardProps {
   loans: UserLoanItem[];
-  onNavigateTab: (tab: "peminjaman" | "riwayat") => void;
+  onNavigateTab: (tab: "peminjaman" | "literasi") => void;
 }
 
 export function TabDashboard({ loans, onNavigateTab }: TabDashboardProps) {
@@ -194,7 +194,7 @@ export function TabDashboard({ loans, onNavigateTab }: TabDashboardProps) {
           <h3 className="text-base font-bold text-heading">Aktivitas Terakhir</h3>
           <button
             type="button"
-            onClick={() => onNavigateTab("riwayat")}
+            onClick={() => onNavigateTab("literasi")}
             className="text-xs font-semibold text-primary hover:text-heading flex items-center gap-1 transition-colors"
           >
             <span>Semua Riwayat</span>

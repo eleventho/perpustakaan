@@ -86,7 +86,16 @@ async function main() {
     buatAkunWarga("2425019", "Naufal Aziz Nabigh Siagian"),
     buatAkunWarga("2425020", "Rafarel Haidar Yastaqi"),
     buatAkunWarga("2425021", "Rafka Aditiya Ramadhan"),
-    buatAkunWarga("2425022", "Sutan Landung Ayunan")
+    buatAkunWarga("2425022", "Sutan Landung Ayunan"),
+    {
+      nomor_induk: "1234567",
+      nama_lengkap: "Udin Jaya",
+      jabatan: "guru",
+      kelas: "",
+      jurusan: "",
+      peran: ["warga"],
+      is_admin_master: false,
+    }
   );
 
   const existingAkbar = await prisma.pengguna.findFirst({

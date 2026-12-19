@@ -24,7 +24,7 @@ const slides: BannerSlide[] = [
   {
     id: "slide-hari-buku",
     image: "/images/banners/default-banner/2.webp",
-    link: "#",
+    link: "/profil?tab=literasi",
     alt: "Selamat Hari Buku Dunia 2026. Jadikan membaca buku sebagai budaya.",
   },
   {

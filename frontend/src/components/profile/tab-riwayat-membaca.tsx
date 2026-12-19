@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth-context";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
+import { BookCover } from "@/components/media/book-cover";
+import Link from "next/link";
 
 interface SesiWarga {
   id: string;
@@ -24,6 +26,9 @@ interface SesiWarga {
   halaman_sampai: number | null;
   metode: "kiosk" | "mandiri" | null;
   waktu_input: string | null;
+  buku_ada: boolean;
+  cover_url: string | null;
+  kategori_slug: string | null;
   dapat_input: boolean;
   sesi: {
     slug: string;
@@ -54,7 +59,11 @@ function formatTanggal(value: string) {
   }).format(new Date(value));
 }
 
-export function TabRiwayatMembaca() {
+interface TabRiwayatMembacaProps {
+  previewLimit?: number;
+}
+
+export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
   const { user } = useAuth();
   const [sesi, setSesi] = React.useState<SesiWarga[]>([]);
   const [sedangMemuat, setSedangMemuat] = React.useState(true);
@@ -206,12 +215,14 @@ export function TabRiwayatMembaca() {
         </div>
       ) : (
         <div className="space-y-3">
-          {sesi.map((baris) => (
+          {(previewLimit ? sesi.slice(0, previewLimit) : sesi).map((baris) => (
             <article key={baris.id} className="rounded-xl border border-border bg-card p-4 sm:p-5">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="break-words text-base font-semibold text-heading">{baris.sesi.judul}</h3>
+                    <h3 className={`break-words text-base font-semibold ${baris.status === "tidak_hadir" ? "line-through text-muted-foreground" : "text-heading"}`}>
+                      {baris.sesi.judul}
+                    </h3>
                     <span className={`inline-flex min-h-7 items-center rounded-md border px-2.5 text-xs font-semibold ${
                       baris.sesi.status === "aktif"
                         ? "border-emerald-700/30 bg-emerald-50 text-emerald-800"
@@ -238,6 +249,21 @@ export function TabRiwayatMembaca() {
               {baris.status === "hadir" ? (
                 <div className="mt-4 border-t border-border pt-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    {baris.buku_ada ? (
+                      <div className="w-16 shrink-0 overflow-hidden rounded-lg">
+                        <BookCover
+                          src={baris.cover_url}
+                          judul={baris.judul_buku ?? "Buku"}
+                          kategoriSlug={baris.kategori_slug ?? undefined}
+                          fit="cover"
+                          sizes="64px"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex aspect-[2/3] w-16 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
+                        None
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <p className="font-semibold text-heading">{baris.judul_buku}</p>
                       <p className="mt-0.5 text-sm text-muted-foreground">{baris.penulis_buku || "Penulis tidak dicatat"}</p>
@@ -260,12 +286,24 @@ export function TabRiwayatMembaca() {
                   <Button type="button" onClick={() => bukaForm(baris)}>Isi bacaan</Button>
                 </div>
               ) : (
-                <p className="mt-4 border-t border-border pt-4 text-sm text-muted-foreground">
-                  Bacaan belum dicatat. Minta petugas mencatat kehadiran Anda.
-                </p>
+                <div className="mt-4 flex gap-3 border-t border-border pt-4">
+                  <div className="flex aspect-[2/3] w-16 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
+                    None
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Bacaan belum dicatat. Minta petugas mencatat kehadiran Anda.
+                  </p>
+                </div>
               )}
             </article>
           ))}
+        </div>
+      )}
+      {previewLimit && sesi.length > previewLimit && (
+        <div className="flex justify-center pt-1">
+            <Button asChild variant="outline" className="min-h-[44px] min-w-[220px]">
+              <Link href="/profil/literasi">Muat Lebih Banyak</Link>
+            </Button>
         </div>
       )}
 

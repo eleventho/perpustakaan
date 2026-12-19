@@ -53,8 +53,8 @@ function inferCategoryAndHref(
   if (tautan && tautan.includes("tab=antrean")) {
     return { kategori: "antrean", href: "/profil?tab=antrean" };
   }
-  if (tautan && tautan.includes("tab=riwayat")) {
-    return { kategori: "riwayat", href: "/profil?tab=riwayat" };
+  if (tautan && (tautan.includes("tab=riwayat") || tautan.includes("tab=literasi"))) {
+    return { kategori: "riwayat", href: "/profil?tab=literasi" };
   }
   if (tautan && tautan.includes("tab=peminjaman")) {
     return { kategori: "peminjaman", href: "/profil?tab=peminjaman" };
@@ -65,7 +65,7 @@ function inferCategoryAndHref(
     return { kategori: "antrean", href: "/profil?tab=antrean" };
   }
   if (text.includes("riwayat") || text.includes("pekan literasi") || text.includes("e-book")) {
-    return { kategori: "riwayat", href: "/profil?tab=riwayat" };
+    return { kategori: "riwayat", href: "/profil?tab=literasi" };
   }
   return { kategori: "peminjaman", href: "/profil?tab=peminjaman" };
 }

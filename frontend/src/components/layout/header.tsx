@@ -33,7 +33,7 @@ export function Header() {
   const [books, setBooks] = React.useState<BookItem[]>([]);
   const searchContainerRef = React.useRef<HTMLDivElement>(null);
   const mobileSearchInputRef = React.useRef<HTMLInputElement>(null);
-  const hideMobileHeader = pathname.startsWith("/buku/") || ["/profil", "/pinjaman", "/favorit", "/notifikasi"].includes(pathname);
+  const hideMobileHeader = pathname.startsWith("/buku/") || ["/profil", "/profil/literasi", "/pinjaman", "/favorit", "/notifikasi"].includes(pathname);
 
   React.useEffect(() => {
     let active = true;

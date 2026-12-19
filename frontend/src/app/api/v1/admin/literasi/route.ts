@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
       .slice(0, 70);
     const slug = `${slugDasar || "pekan-literasi"}-${crypto.randomBytes(4).toString("hex")}`;
     const pin_hash = await bcrypt.hash(parsed.data.pin, 10);
-    const tautan = "/profil?tab=riwayat";
+    const tautan = "/profil?tab=literasi";
     const created = await prisma.$transaction(async (tx) => {
       const sesiBaru = await tx.sesiLiterasi.create({
         data: {

@@ -565,7 +565,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
           </p>
         </div>
         {detail.status === "aktif" && (
-          <Button type="button" variant="destructive" onClick={() => setDialogSelesai(true)}>
+          <Button type="button" variant="default" onClick={() => setDialogSelesai(true)}>
             Selesaikan sesi
           </Button>
         )}
@@ -817,7 +817,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
             {galatSelesai && <p role="alert" className="text-sm text-destructive">{galatSelesai}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogSelesai(false)}>Batal</Button>
-              <Button type="submit" variant="destructive" loading={sedangSelesai} loadingText="Menyelesaikan...">
+              <Button type="submit" variant="default" loading={sedangSelesai} loadingText="Menyelesaikan...">
                 Selesaikan sesi
               </Button>
             </DialogFooter>

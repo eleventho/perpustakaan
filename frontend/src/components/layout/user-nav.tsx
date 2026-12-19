@@ -103,7 +103,7 @@ export function UserNav({ user }: UserNavProps) {
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href="/profil?tab=riwayat" className="flex items-center gap-2.5 w-full cursor-pointer">
+            <Link href="/profil?tab=literasi" className="flex items-center gap-2.5 w-full cursor-pointer">
               <Sparkles className="h-4 w-4 text-muted-foreground" />
               <span>Pekan Literasi</span>
             </Link>
