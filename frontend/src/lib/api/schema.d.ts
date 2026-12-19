@@ -128,6 +128,26 @@ export interface paths {
         patch: operations["simpanPreferensiNotifikasi"];
         trace?: never;
     };
+    "/profil/animasi-ascii": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Simpan Preferensi Animasi ASCII
+         * @description Menyimpan pilihan animasi pada akun warga. Nilai awal untuk seluruh akun adalah mati.
+         */
+        patch: operations["simpanPreferensiAnimasiAscii"];
+        trace?: never;
+    };
     "/profil/pelanggaran": {
         parameters: {
             query?: never;
@@ -1353,6 +1373,39 @@ export interface operations {
                 content: {
                     "application/json": {
                         data?: components["schemas"]["PreferensiNotifikasi"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    simpanPreferensiAnimasiAscii: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    animasi_ascii_beranda: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Preferensi animasi berhasil disimpan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            animasi_ascii_beranda: boolean;
+                        };
                     };
                 };
             };

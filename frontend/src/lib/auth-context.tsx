@@ -36,6 +36,7 @@ export interface AuthUser {
   email: string | null;
   nomor_telepon: string | null;
   email_terverifikasi_pada: string | null;
+  animasi_ascii_beranda: boolean;
   jabatan: "siswa" | "guru" | "staf";
   kelas: string;
   jurusan: string;
@@ -65,6 +66,7 @@ export interface AuthContextType {
   login: (nomorInduk: string, password: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<AuthUser | null>;
+  setPreferensiAnimasiAscii: (aktif: boolean) => void;
 }
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
@@ -95,6 +97,7 @@ function mapApiUser(raw: Record<string, unknown>): AuthUser {
     email_terverifikasi_pada: raw.email_terverifikasi_pada
       ? String(raw.email_terverifikasi_pada)
       : null,
+    animasi_ascii_beranda: raw.animasi_ascii_beranda === true,
     jabatan,
     kelas,
     jurusan,
@@ -139,6 +142,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
+  }, []);
+
+  const setPreferensiAnimasiAscii = React.useCallback((aktif: boolean) => {
+    setUser((current) =>
+      current ? { ...current, animasi_ascii_beranda: aktif } : current
+    );
   }, []);
 
   React.useEffect(() => {
@@ -223,7 +232,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshSession }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isLoading,
+        login,
+        logout,
+        refreshSession,
+        setPreferensiAnimasiAscii,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

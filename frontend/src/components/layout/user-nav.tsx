@@ -31,7 +31,11 @@ interface UserNavProps {
 
 export function UserNav({ user }: UserNavProps) {
   const { logout } = useAuth();
-  const { enabled: asciiEnabled, setEnabled: setAsciiEnabled } = usePreferensiAscii();
+  const {
+    enabled: asciiEnabled,
+    isSaving: isSavingAscii,
+    setEnabled: setAsciiEnabled,
+  } = usePreferensiAscii();
 
   return (
     <DropdownMenu>
@@ -131,6 +135,7 @@ export function UserNav({ user }: UserNavProps) {
             id="ascii-animation-desktop"
             checked={asciiEnabled}
             onCheckedChange={setAsciiEnabled}
+            disabled={isSavingAscii}
             aria-label="Animasi ASCII beranda"
           />
         </div>

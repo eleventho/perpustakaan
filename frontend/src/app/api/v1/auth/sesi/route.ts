@@ -81,6 +81,7 @@ export async function GET() {
         nomor_telepon: u.nomor_telepon,
         email_terverifikasi_pada: u.email_terverifikasi_pada?.toISOString() ?? null,
         foto_url: (u as { foto_url?: string | null }).foto_url ?? null,
+        animasi_ascii_beranda: u.animasi_ascii_beranda,
         jabatan: u.jabatan,
         kelas: u.kelas,
         jurusan: u.jurusan,

@@ -134,7 +134,6 @@ export async function POST(request: NextRequest) {
       where: {
         deleted_at: null,
         peran: { has: "warga" },
-        NOT: [{ peran: { has: "admin" } }, { peran: { has: "admin_master" } }],
       },
       select: { id: true },
     });

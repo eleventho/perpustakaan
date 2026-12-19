@@ -134,7 +134,7 @@ Untuk mendukung Stock Opname yang nyaman dan akurat:
 
 ---
 
-## 6. Sistem Notifikasi & Cron Job Otomatis
+## 6. Sistem Notifikasi & Pemrosesan Otomatis
 
 ### 6.1 Kebijakan Saluran
 - **Warga:** Notifikasi *in-app* aktif. Email direncanakan setelah alur verifikasi alamat dan preferensi email disepakati.
@@ -145,17 +145,24 @@ Untuk mendukung Stock Opname yang nyaman dan akurat:
 - Saat email diaktifkan, catat status pengiriman di tabel `antrean_email` (`antre_kirim`, `terkirim`, `gagal`, `coba_ulang`) dengan `kunci_idempoten` agar tidak terjadi pengiriman ganda.
 
 ### 6.3 Pemicu Transaksi & Tugas Terjadwal
-1. **Kedaluwarsa Pengajuan:** Sebelum aksi yang memakai warga atau buku terkait, backend memproses pengajuan yang sudah melewati tenggat di dalam transaksi yang sama. Pengajuan dilepas dan antrean FIFO dipromosikan tanpa menunggu Cron. Jadwal tiap 15 menit menjadi rekonsiliasi cadangan dan pemicu pengingat, bukan syarat untuk memutuskan kelayakan aksi berikutnya.
-2. **Keterlambatan & Denda:** Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Perhitungan berhenti saat buku dikembalikan dan nilai final disimpan pada transaksi pengembalian. Job harian pukul 00:05 WIB merekonsiliasi status dan catatan denda serta mengirim pemberitahuan; tanpa pemicu terjadwal, serverless tidak dapat mengirim perubahan spontan saat sistem idle.
+1. **Kedaluwarsa Pengajuan:** Sebelum aksi yang memakai warga atau buku terkait, backend memproses pengajuan yang sudah melewati tenggat di dalam transaksi yang sama. Pengajuan dilepas dan antrean FIFO dipromosikan tanpa menunggu scheduler. Supabase Cron menjalankan rekonsiliasi cadangan dan pemicu pengingat setiap menit, bukan penentu kelayakan aksi berikutnya.
+2. **Keterlambatan & Denda:** Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Perhitungan berhenti saat buku dikembalikan dan nilai final disimpan pada transaksi pengembalian. Scheduler Supabase memanggil handler backend setiap menit untuk merekonsiliasi status dan catatan denda serta mengirim pemberitahuan. Tanpa pemicu terjadwal, serverless tidak dapat mengirim perubahan spontan saat sistem idle.
 3. **Job Pengingat Pengembalian:** Kirim pengingat H-3, H-1, dan Hari-H sebelum tanggal jatuh tempo pengembalian.
 
-Jadwal pengajuan didefinisikan di `frontend/vercel.json`. Untuk pengujian
-lokal, jalankan `vercel dev` dari folder `frontend`; `next dev` tidak
-menjalankan scheduler Vercel. Gunakan hanya database development yang
-terisolasi karena job ini mengubah status reservasi dan ketersediaan buku.
-Wrapper jadwal privat memanggil handler Next.js melalui `VERCEL_URL` dan
-`CRON_SECRET`; simpan `CRON_SECRET` sebagai Secret di environment Production
-Vercel dan jangan menaruh nilainya di repositori.
+Supabase Cron (`pg_cron`) mengirim HTTP POST melalui `pg_net` ke handler
+backend yang sama di Vercel. Scheduler berada di Supabase, sedangkan logika
+transaksi tetap berada di backend BILIK agar tidak diduplikasi ke SQL.
+Panggilan membawa `CRON_SECRET` yang disimpan di Supabase Vault dengan nama
+`bilik_cron_secret`; nilainya harus sama dengan Secret `CRON_SECRET` pada
+environment Production Vercel. Jangan menaruh secret di repositori atau chat.
+
+Siapkan secret di kedua platform sebelum menjalankan
+[`frontend/prisma/supabase-scheduler.sql`](../../frontend/prisma/supabase-scheduler.sql)
+melalui Supabase SQL Editor. Periksa `cron.job_run_details` untuk status
+jadwal dan `net._http_response` untuk hasil HTTP. Jadwal berjalan setiap menit
+agar status, denda, dan pengingat segera direkonsiliasi. Proses tetap dapat
+tertunda jika deployment backend Vercel tidak tersedia; eksekusi berikutnya
+akan mengulangi rekonsiliasi secara idempoten.
 
 ---
 

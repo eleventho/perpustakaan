@@ -43,3 +43,9 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 | `PATCH` | `/api/v1/profil/literasi/{pesertaId}` | Guru atau staf | Mengisi atau mengubah bacaan mandiri selama sesi aktif |
 
 Semua mutasi bacaan memvalidasi rentang halaman di backend dan mencatat perubahan pada riwayat sesi. Input mandiri hanya tersedia untuk guru dan staf. Rincian parameter, payload, dan respons ada di [`openapi.yaml`](openapi.yaml).
+
+## Preferensi Animasi ASCII
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `PATCH` | `/api/v1/profil/animasi-ascii` | Warga yang sudah masuk | Menyimpan pilihan animasi pada akun. Nilai awal akun dan kondisi sebelum masuk adalah mati. |

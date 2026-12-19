@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { usePreferensiAscii } from "@/lib/ambient-ascii-setting";
 
 const ASCII_CFG = {
   src: "/images/ambient/creation-of-adam-bazma.png",
@@ -33,10 +34,13 @@ interface AmbientAsciiBackgroundProps {
 export function AmbientAsciiBackground({
   variant = "fixed",
 }: AmbientAsciiBackgroundProps) {
+  const { enabled } = usePreferensiAscii();
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
 
   React.useEffect(() => {
+    if (!enabled) return;
+
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
@@ -294,7 +298,9 @@ export function AmbientAsciiBackground({
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, []);
+  }, [enabled]);
+
+  if (!enabled) return null;
 
   const isContained = variant === "contained";
 

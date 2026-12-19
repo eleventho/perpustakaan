@@ -1,39 +1,58 @@
 "use client";
 
 import * as React from "react";
-
-export const AMBIENT_ASCII_KEY = "bilik.animasi_ascii_beranda";
-export const AMBIENT_ASCII_EVENT = "bilik:animasi-ascii-beranda";
-
-export function bacaPreferensiAscii(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(AMBIENT_ASCII_KEY) === "on";
-}
-
-export function simpanPreferensiAscii(enabled: boolean) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(AMBIENT_ASCII_KEY, enabled ? "on" : "off");
-  window.dispatchEvent(new CustomEvent(AMBIENT_ASCII_EVENT, { detail: enabled }));
-}
+import { useToast } from "@/components/ui/toast";
+import { useAuth } from "@/lib/auth-context";
 
 export function usePreferensiAscii() {
-  const [enabled, setEnabled] = React.useState(false);
+  const { user, setPreferensiAnimasiAscii } = useAuth();
+  const { toast } = useToast();
+  const [isSaving, setIsSaving] = React.useState(false);
+  const penggunaId = user?.id ?? null;
 
-  React.useEffect(() => {
-    const sync = () => setEnabled(bacaPreferensiAscii());
-    sync();
-    window.addEventListener(AMBIENT_ASCII_EVENT, sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener(AMBIENT_ASCII_EVENT, sync);
-      window.removeEventListener("storage", sync);
-    };
-  }, []);
+  const setEnabled = React.useCallback(
+    async (aktif: boolean) => {
+      if (!penggunaId) {
+        setPreferensiAnimasiAscii(false);
+        return;
+      }
 
-  const setPreferensi = React.useCallback((next: boolean) => {
-    simpanPreferensiAscii(next);
-    setEnabled(next);
-  }, []);
+      setIsSaving(true);
+      try {
+        const respons = await fetch("/api/v1/profil/animasi-ascii", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ animasi_ascii_beranda: aktif }),
+        });
+        const hasil = await respons.json();
+        if (!respons.ok) {
+          throw new Error(hasil?.detail || "Gagal menyimpan pengaturan animasi.");
+        }
 
-  return { enabled, setEnabled: setPreferensi };
+        const tersimpan = hasil?.data?.animasi_ascii_beranda;
+        if (typeof tersimpan !== "boolean") {
+          throw new Error("Respons pengaturan animasi tidak valid.");
+        }
+        setPreferensiAnimasiAscii(tersimpan);
+      } catch (error) {
+        console.error("Penyimpanan preferensi Animasi ASCII gagal:", error);
+        toast({
+          message:
+            error instanceof Error
+              ? error.message
+              : "Gagal menyimpan pengaturan animasi.",
+          variant: "error",
+        });
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [penggunaId, setPreferensiAnimasiAscii, toast]
+  );
+
+  return {
+    enabled: user?.animasi_ascii_beranda ?? false,
+    isSaving,
+    setEnabled,
+  };
 }

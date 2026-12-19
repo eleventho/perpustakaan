@@ -130,6 +130,7 @@ model Pengguna {
   nomor_telepon                String?
   email_terverifikasi_pada     DateTime?
   foto_url                     String?
+  animasi_ascii_beranda        Boolean      @default(false)
   jabatan                      JabatanWarga
   kelas                        String
   jurusan                      String

@@ -215,6 +215,46 @@ paths:
         '500':
           $ref: '#/components/responses/ProblemInternalError'
 
+  /profil/animasi-ascii:
+    patch:
+      summary: Simpan Preferensi Animasi ASCII
+      description: Menyimpan pilihan animasi pada akun warga. Nilai awal untuk seluruh akun adalah mati.
+      operationId: simpanPreferensiAnimasiAscii
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - animasi_ascii_beranda
+              properties:
+                animasi_ascii_beranda:
+                  type: boolean
+      responses:
+        '200':
+          description: Preferensi animasi berhasil disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - animasi_ascii_beranda
+                    properties:
+                      animasi_ascii_beranda:
+                        type: boolean
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
   /profil/pelanggaran:
     get:
       summary: Ambil Riwayat Denda dan Pengajuan Tidak Diambil

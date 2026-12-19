@@ -86,7 +86,7 @@
 ## 6. Kedaluwarsa Pengajuan & Pemblokiran
 
 1. **Batas Pengambilan:** Pengajuan berstatus `siap_diambil` berlaku selama **24 jam**.
-2. **Mekanisme Otomatis:** Server memeriksa dan memproses pengajuan yang kedaluwarsa di dalam transaksi sebelum aksi lain yang memakai warga atau buku terkait, seperti pengajuan baru, antrean, konfirmasi pinjam, pembatalan, dan pengembalian. Karena itu, keputusan transaksi tidak bergantung pada Cron. Pemrosesan memakai transaksi idempoten dan mengirim pembaruan realtime setelah transaksi tersimpan. Jadwal Cron tetap menjadi rekonsiliasi cadangan ketika tidak ada aksi pengguna; tanpa scheduler atau worker, serverless tidak dapat menjalankan proses spontan saat sistem benar-benar idle. Jika pengajuan melewati 24 jam dan tidak diambil:
+2. **Mekanisme Otomatis:** Server memeriksa dan memproses pengajuan yang kedaluwarsa di dalam transaksi sebelum aksi lain yang memakai warga atau buku terkait, seperti pengajuan baru, antrean, konfirmasi pinjam, pembatalan, dan pengembalian. Karena itu, keputusan transaksi tidak bergantung pada scheduler. Pemrosesan memakai transaksi idempoten dan mengirim pembaruan realtime setelah transaksi tersimpan. Scheduler Supabase menjadi rekonsiliasi cadangan ketika tidak ada aksi pengguna; tanpa scheduler atau worker, serverless tidak dapat menjalankan proses spontan saat sistem benar-benar idle. Jika pengajuan melewati 24 jam dan tidak diambil:
    - Status pengajuan otomatis berubah menjadi `kedaluwarsa`.
    - Eksemplar dilepaskan dan otomatis dipromosikan ke antrean `#1` (jika ada) atau kembali `tersedia`.
    - Tidak ada denda uang, tetapi warga mendapat catatan **Pengajuan Tidak Diambil**.
@@ -99,8 +99,8 @@
 
 ## 7. Denda, Pelunasan, & Koreksi
 
-1. **Satu Denda Final per Pinjaman:** Setiap pinjaman hanya memiliki satu catatan denda. Cron harian dan proses pengembalian memperbarui catatan yang sama; denda tidak dibuat ganda.
-   Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Perhitungan berhenti saat buku dikembalikan, dan nilai final disimpan pada transaksi pengembalian. Cron merekonsiliasi catatan serta mengirim pemberitahuan, tetapi bukan penentu kelayakan transaksi.
+1. **Satu Denda Final per Pinjaman:** Setiap pinjaman hanya memiliki satu catatan denda. Scheduler Supabase dan proses pengembalian memperbarui catatan yang sama; denda tidak dibuat ganda.
+   Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Perhitungan berhenti saat buku dikembalikan, dan nilai final disimpan pada transaksi pengembalian. Scheduler Supabase merekonsiliasi catatan serta mengirim pemberitahuan, tetapi bukan penentu kelayakan transaksi.
 2. **Pelunasan Penuh (V1):** Denda hanya dapat dilunasi atau dibebaskan setelah pinjaman diselesaikan melalui pengembalian buku, termasuk konfirmasi petugas bila buku rusak atau hilang. Pembayaran dilakukan tunai/manual di meja petugas dan harus lunas penuh (`belum_lunas` $\rightarrow$ `lunas`); pembayaran sebagian belum didukung.
 3. **Pembukaan Blokir Otomatis:** Begitu seluruh denda warga berstatus `lunas` atau `dibebaskan`, hambatan pinjam karena denda seketika terbuka.
 4. **CRUD & Koreksi Massal:** Admin berwenang melakukan koreksi nominal atau pembebasan denda (termasuk memilih beberapa warga sekaligus / *batch*), dan setiap konfirmasi wajib menyertakan **catatan commit** ke dalam `log_audit`.

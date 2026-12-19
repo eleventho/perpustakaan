@@ -231,16 +231,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    await prisma.$transaction(async (tx) => {
-      await catatAuditCommit(tx, {
-        pengguna_id: authCheck.actorId,
-        konteks_peran: "sistem_cron",
-        aksi: "cron_harian",
-        pesan_commit: `Scheduler pinjaman/denda (${todayKey}): ${returnRemindersSent} pengingat kembali, ${overdueMarked} terlambat, ${finesAccrued} denda diperbarui`,
-        tabel: "pinjaman",
-        entitas_id: todayKey,
+    if (returnRemindersSent > 0 || overdueMarked > 0 || finesAccrued > 0) {
+      await prisma.$transaction(async (tx) => {
+        await catatAuditCommit(tx, {
+          pengguna_id: authCheck.actorId,
+          konteks_peran: "sistem_cron",
+          aksi: "cron_harian",
+          pesan_commit: `Scheduler pinjaman/denda (${todayKey}): ${returnRemindersSent} pengingat kembali, ${overdueMarked} terlambat, ${finesAccrued} denda diperbarui`,
+          tabel: "pinjaman",
+          entitas_id: todayKey,
+        });
       });
-    });
+    }
 
     if (returnRemindersSent > 0 || overdueMarked > 0 || finesAccrued > 0) {
       emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "all" });

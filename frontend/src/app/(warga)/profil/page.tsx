@@ -86,7 +86,11 @@ const TAB_LABELS: Record<ProfileTab, string> = {
 
 export default function ProfilPage() {
   const { user, isLoading: authLoading, logout, refreshSession } = useAuth();
-  const { enabled: asciiEnabled, setEnabled: setAsciiEnabled } = usePreferensiAscii();
+  const {
+    enabled: asciiEnabled,
+    isSaving: isSavingAscii,
+    setEnabled: setAsciiEnabled,
+  } = usePreferensiAscii();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -602,6 +606,7 @@ export default function ProfilPage() {
                     id="ascii-animation-mobile"
                     checked={asciiEnabled}
                     onCheckedChange={setAsciiEnabled}
+                    disabled={isSavingAscii}
                     aria-label="Animasi ASCII beranda"
                   />
                 </div>
