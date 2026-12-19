@@ -556,7 +556,7 @@ export default function ProfilPage() {
                   >
                     <span className="flex items-center gap-3.5">
                       <BookOpen className="h-5 w-5 text-foreground/80" />
-                      <span>Riwayat Membaca</span>
+                      <span>Pekan Literasi</span>
                     </span>
                   </Link>
                   <Link
@@ -605,14 +605,14 @@ export default function ProfilPage() {
 
                 <div className="my-1 flex min-h-[52px] items-center justify-between gap-3 rounded-lg px-3 py-2.5">
                   <label htmlFor="ascii-animation-mobile" className="text-sm font-medium text-heading cursor-pointer">
-                    Animasi ASCII
+                    Animasi Latar
                   </label>
                   <Switch
                     id="ascii-animation-mobile"
                     checked={asciiEnabled}
                     onCheckedChange={setAsciiEnabled}
                     disabled={isSavingAscii}
-                    aria-label="Animasi ASCII beranda"
+                    aria-label="Animasi Latar beranda"
                   />
                 </div>
 

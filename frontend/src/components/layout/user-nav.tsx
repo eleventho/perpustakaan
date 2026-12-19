@@ -129,14 +129,14 @@ export function UserNav({ user }: UserNavProps) {
 
         <div className="flex min-h-11 items-center justify-between gap-3 px-2 py-1.5">
           <label htmlFor="ascii-animation-desktop" className="text-sm font-medium text-heading cursor-pointer">
-            Animasi ASCII
+            Animasi Latar
           </label>
           <Switch
             id="ascii-animation-desktop"
             checked={asciiEnabled}
             onCheckedChange={setAsciiEnabled}
             disabled={isSavingAscii}
-            aria-label="Animasi ASCII beranda"
+            aria-label="Animasi Latar beranda"
           />
         </div>
 

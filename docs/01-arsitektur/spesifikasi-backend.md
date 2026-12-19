@@ -1,7 +1,7 @@
 # Spesifikasi Teknis Backend BILIK (Backend Technical Specification)
 
 **Status:** P1 — Acuan Resmi Tim Backend (Framework-Agnostic)  
-**Terakhir diperbarui:** 25 November 2026
+**Terakhir diperbarui:** 19 Desember 2026
 
 Dokumen ini merupakan pedoman teknis lengkap untuk implementasi backend permanen BILIK (terlepas dari framework atau bahasa backend yang dipilih, serta menjadi acuan penyelarasan prototipe Next.js). Tim Backend tidak perlu menebak aturan bisnis, struktur role, transisi status, maupun standar audit log.
 
@@ -164,9 +164,52 @@ agar status, denda, dan pengingat segera direkonsiliasi. Proses tetap dapat
 tertunda jika deployment backend Vercel tidak tersedia; eksekusi berikutnya
 akan mengulangi rekonsiliasi secara idempoten.
 
+### 6.4 Status notifikasi pada implementasi
+
+Notifikasi yang benar-benar dibuat saat ini dikirim melalui aplikasi. Warga
+menerima notifikasi pengajuan dan antrean, pengingat pengambilan dan
+pengembalian, perubahan peminjaman, keterlambatan dan denda, keputusan
+perpanjangan, pemblokiran akun, peringatan moderasi ulasan, serta sesi Pekan
+Literasi baru. Admin menerima notifikasi pengajuan baru, promosi antrean,
+ajuan perpanjangan, dan laporan ulasan.
+
+Notifikasi Admin menggunakan target `admin`; Admin Master dapat melihatnya
+melalui konteks Admin. Belum ditemukan produsen notifikasi tersimpan dengan
+target `admin_master`. Email dan push belum dikirim. Preferensi email yang
+disimpan di profil tidak mengaktifkan pengiriman email. Daftar terbaru
+dibatasi 40 notifikasi dan disegarkan melalui event realtime.
+
 ---
 
 ## 7. Catatan Teknis Keamanan Database (RLS & Auth)
 
 1. **Verifikasi Sesi Wajib:** Seluruh endpoint non-publik wajib memvalidasi token sesi `httpOnly` dari tabel `sesi` di backend. Dilarang memercayai header `x-user-id` dari klien di lingkungan produksi.
 2. **Kebijakan Row Level Security (RLS):** Jika migrasi database mengaktifkan `ENABLE ROW LEVEL SECURITY`, pastikan setiap tabel memiliki `CREATE POLICY` yang eksplisit atau koneksi backend menggunakan peran database dengan hak `BYPASSRLS` yang terkontrol ketat di server.
+
+---
+
+## 8. Status Implementasi Modul Prioritas
+
+Catatan ini membedakan spesifikasi target dari kondisi kode saat ini. Status
+berikut ditinjau pada 19 Desember 2026.
+
+| Modul | Kondisi implementasi | Pekerjaan logika yang tersisa |
+|---|---|---|
+| Buku Tamu | Pencatatan kartu dan manual, deduplikasi 10 detik, audit, pencarian, filter tanggal, ringkasan, pagination, ekspor, dan sinkronisasi realtime sudah tersedia. | Pemindaian kartu saat ini mencocokkan nilai yang dibaca dengan `nomor_induk`. Jika pembaca RFID mengirim UID kartu yang berbeda, diperlukan pemetaan UID ke warga dan pengujian dengan perangkat sebenarnya. |
+| Stock Opname | Ada sesi, snapshot eksemplar, pencatatan hasil pindai, pengesahan transaksi, dan audit. | Alur belum lengkap: UI hanya mengirim temuan `cocok`; eksemplar yang tidak dipindai tidak otomatis ditandai `hilang`; temuan `salah_lokasi` belum diterapkan; endpoint pindai belum memeriksa sesi masih berjalan; pembuatan sesi belum mencegah lebih dari satu sesi berjalan. |
+| Laporan & Statistik | UI statistik tersedia. Moderasi laporan ulasan memiliki daftar, detail, keputusan, dan notifikasi admin. | Kontrak API bertabrakan: halaman statistik meminta agregat dari `/api/v1/admin/laporan`, tetapi endpoint tersebut mengembalikan daftar laporan ulasan. Pisahkan kontrak statistik dari moderasi laporan ulasan sebelum modul ini dinyatakan berfungsi. |
+
+### Urutan penyelesaian
+
+1. Pisahkan endpoint dan bentuk respons statistik dari endpoint moderasi laporan
+   ulasan, lalu validasi seluruh agregat dan filter periode.
+2. Lengkapi alur selisih Stock Opname, validasi status sesi di backend, dan
+   terapkan hasil opname secara atomik serta tercatat di audit.
+3. Pastikan format keluaran pembaca kartu Buku Tamu. Tambahkan pemetaan UID
+   hanya jika perangkat menggunakan UID yang berbeda dari nomor induk.
+4. Setelah logika bisnis selesai, rencanakan modularisasi, perluasan pagination
+   lintas modul, dan PWA sebagai tahap terpisah. Ketiganya bukan fokus tahap ini.
+
+Notifikasi untuk aktivitas Buku Tamu dan Stock Opname belum dibuat. Pembatalan
+pengajuan oleh warga memicu sinkronisasi realtime admin, tetapi tidak membuat
+notifikasi admin tersimpan.

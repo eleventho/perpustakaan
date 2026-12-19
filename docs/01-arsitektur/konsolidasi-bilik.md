@@ -63,9 +63,8 @@ katalog buku atau aplikasi administrasi. Platform ini menggabungkan:
     identitas eksemplar/barcode.
 -   Pencatatan aktivitas/audit untuk tindakan operasional dan
     administratif.
--   Notifikasi dalam aplikasi untuk warga; email menyusul setelah alur
-    verifikasi dan preferensinya disepakati. Pustakawan dan Admin menerima
-    notifikasi internal aplikasi.
+-   Notifikasi dalam aplikasi untuk warga dan Admin. Email dan push belum
+    aktif; preferensi email yang tersimpan belum mengirimkan email.
 
 ## 1.1 Prinsip utama
 
@@ -372,8 +371,8 @@ Ketika eksemplar dilepaskan dan tersedia untuk antrean: 1. Sistem
 mencari anggota dengan urutan antrean paling awal. 2. Sistem
 mengalokasikan eksemplar kepada anggota tersebut. 3. Status antrean
 anggota berubah menjadi memperoleh giliran/alokasi. 4. Countdown
-pengambilan dimulai. 5. Anggota menerima notifikasi in-app dan email
-sesuai preferensi. 6. Anggota berikutnya tetap menunggu.
+pengambilan dimulai. 5. Anggota menerima notifikasi in-app. Pengiriman email
+belum aktif. 6. Anggota berikutnya tetap menunggu.
 
 Keputusan yang telah dinyatakan: ketika Udin berada di urutan pertama
 dan memperoleh promosi, Udin langsung menerima countdown dan notifikasi.
@@ -669,101 +668,55 @@ token, atau rahasia autentikasi dalam payload audit.
 
 ## 15.1 Kebijakan saluran
 
-Saat ini warga menerima notifikasi in-app. Email direncanakan setelah alur
-verifikasi alamat dan preferensi email disepakati. Pustakawan dan Admin
-menerima notifikasi in-app saja.
-
-Push notification belum menjadi kebutuhan tahap pertama.
+Implementasi saat ini menyimpan dan menampilkan notifikasi di dalam aplikasi.
+Email dan push notification belum aktif. Preferensi email yang tersimpan pada
+profil tidak berarti email sudah dikirim. Peran operasional sistem adalah
+Admin; tidak ada penerima notifikasi dengan peran terpisah Pustakawan.
 
 ## 15.2 Preferensi warga
 
-Pengaturan notifikasi tersedia di profil. Warga dapat mengatur
-preferensi email berdasarkan kategori informasi. Notifikasi penting
-dalam aplikasi tetap aktif. Email harus dikirim ke alamat yang telah
-diverifikasi sebelum digunakan.
+Warga dapat menyimpan preferensi email berdasarkan kategori melalui profil.
+Pengaturan tersebut belum mengubah pengiriman karena kanal email belum aktif.
+Notifikasi dalam aplikasi tetap berjalan terpisah dari preferensi email.
 
 ## 15.3 Event notifikasi warga
 
-  -------------------------------------------------------------------------
-  Event           Waktu                         In-app                Email
-  --------------- --------------- -------------------- --------------------
-  Pengajuan       Setelah                           Ya                   Ya
-  berhasil dibuat tersimpan                            
+| Peristiwa yang tersimpan | Penerima | Status kanal |
+|---|---|---|
+| Pengajuan peminjaman berhasil atau masuk antrean | Warga terkait | In-app |
+| Antrean dipromosikan menjadi pengajuan atau dibatalkan otomatis | Warga terkait | In-app |
+| Pengingat pengambilan pada sisa 18, 12, dan 6 jam; pengajuan kedaluwarsa | Warga terkait | In-app |
+| Pengajuan ditolak atau dibatalkan Admin | Warga terkait | In-app |
+| Peminjaman dikonfirmasi dan pengingat jatuh tempo H-3, H-1, Hari-H | Warga terkait | In-app |
+| Keterlambatan dan akumulasi denda | Warga terkait | In-app |
+| Pengembalian, pelunasan atau pembebasan denda | Warga terkait | In-app |
+| Keputusan perpanjangan disetujui atau ditolak | Warga terkait | In-app |
+| Akun diblokir, blokir dilepas, atau masa blokir berakhir | Warga terkait | In-app |
+| Peringatan moderasi ulasan | Warga terkait, jika keputusan moderasi menerbitkan peringatan | In-app |
+| Sesi Pekan Literasi baru | Warga aktif | In-app |
 
-  Berhasil masuk  Setelah antrean                   Ya                   Ya
-  antrean         tersimpan                            
+## 15.4 Event notifikasi Admin
 
-  Eksemplar       Setelah alokasi                   Ya                   Ya
-  dialokasikan    berhasil                             
+Notifikasi tersimpan dengan target `admin` mencakup pengajuan peminjaman baru,
+promosi antrean FIFO, ajuan perpanjangan pinjaman, dan laporan ulasan masuk.
+Admin Master dapat melihat notifikasi bertarget `admin` melalui konteks Admin.
+Belum ditemukan notifikasi tersimpan yang dibuat khusus dengan target
+`admin_master`.
 
-  Mendapat        Setelah promosi                   Ya                   Ya
-  giliran antrean FIFO                                 
+Pembatalan pengajuan oleh warga memicu sinkronisasi realtime di sisi Admin,
+tetapi tidak membuat notifikasi Admin yang tersimpan. Aktivitas Buku Tamu dan
+Stock Opname juga belum menghasilkan notifikasi tersimpan. Tidak setiap baris
+audit harus menghasilkan notifikasi.
 
-  Pengingat       Sebelum batas                     Ya                   Ya
-  pengambilan     waktu                                
+## 15.5 Siklus notifikasi
 
-  Pengajuan       Setelah                           Ya                   Ya
-  dibatalkan      pembatalan                           
-                  tersimpan                            
+Notifikasi in-app memiliki status sudah atau belum dibaca dan dapat ditandai
+dibaca atau dihapus satuan maupun massal. API memuat maksimal 40 notifikasi
+terbaru per konteks. Perubahan disinkronkan melalui event realtime.
 
-  Peminjaman      Setelah serah                     Ya                   Ya
-  dikonfirmasi    terima                               
-                  dikonfirmasi                         
-
-  Pengingat jatuh Sebelum jatuh                     Ya                   Ya
-  tempo           tempo                                
-
-  Pinjaman        Saat status                       Ya                   Ya
-  terlambat       terlambat                            
-                  terdeteksi                           
-
-  Denda tercatat  Setelah denda                     Ya                   Ya
-                  dibuat                               
-
-  Denda           Setelah petugas                   Ya                   Ya
-  dikonfirmasi    mengonfirmasi                        
-  lunas                                                
-
-  Pengembalian    Setelah                           Ya                   Ya
-  dikonfirmasi    pengembalian                         
-                  tersimpan                            
-  -------------------------------------------------------------------------
-
-Pengingat pengambilan dikirim melalui notifikasi *in-app* saat sisa waktu
-masuk ke rentang 18, 12, dan 6 jam. Pengingat pengembalian dikirim H-3,
-H-1, dan Hari-H. Pengulangan notifikasi keterlambatan setelah status
-berubah menjadi terlambat belum diputuskan.
-
-## 15.4 Event notifikasi Pustakawan
-
-Notifikasi internal dapat mencakup: - Permintaan online baru yang
-membutuhkan pemrosesan. - Aktivitas antrean yang membutuhkan tindakan. -
-Anggota datang dan pengajuan cocok dengan identitasnya, jika sistem
-menggunakan mekanisme check-in. - Pengembalian yang perlu diproses. -
-Buku terlambat yang perlu ditindaklanjuti. - Pembayaran yang menunggu
-konfirmasi jika ada tahap pelaporan pembayaran oleh warga.
-
-Notifikasi harus ditujukan kepada petugas/kelompok yang relevan, bukan
-otomatis membanjiri semua Pustakawan.
-
-## 15.5 Event notifikasi Admin
-
-Notifikasi internal dapat mencakup: - Perubahan role atau hak akses. -
-Perubahan pengaturan sistem. - Aktivitas sensitif yang perlu ditinjau. -
-Masalah operasional penting. - Peristiwa keamanan yang relevan.
-
-Tidak setiap baris audit harus menghasilkan notifikasi.
-
-## 15.6 Siklus notifikasi
-
-Status yang direkomendasikan: - Notifikasi in-app: `UNREAD`, `READ`. -
-Pengiriman email: `QUEUED`, `SENT`, `FAILED`, dan bila tersedia
-`RETRYING`.
-
-Kegagalan email tidak boleh membatalkan transaksi bisnis. Event dan
-pengiriman perlu idempotent agar satu event tidak membuat
-notifikasi/email ganda. Simpan riwayat notifikasi sesuai kebijakan
-retensi yang akan ditentukan.
+Status antrean email seperti `QUEUED`, `SENT`, `FAILED`, dan `RETRYING` hanya
+berlaku jika kanal email kelak diimplementasikan. Saat aktif, kegagalan email
+tidak boleh membatalkan transaksi bisnis dan pengiriman harus idempoten.
 
 ## 15.7 Template notifikasi
 
@@ -912,7 +865,8 @@ anggota lain.
 -   Warga mendapat countdown ketika memperoleh alokasi.
 -   Warga dengan denda belum lunas tidak dapat membuat pengajuan atau
     masuk antrean.
--   Warga menerima notifikasi sesuai preferensi.
+-   Warga menerima notifikasi in-app. Preferensi email belum mengaktifkan
+    pengiriman email.
 
 ## 19.2 Sirkulasi
 
@@ -942,10 +896,10 @@ anggota lain.
 ## 19.4 Notifikasi
 
 -   Satu event bisnis tidak menghasilkan notifikasi ganda.
--   Warga menerima notifikasi in-app. Email mengikuti tahap implementasi
-    setelah alur verifikasi dan preferensi disepakati.
--   Pustakawan dan Admin tidak menerima email sistem kecuali yang urgen seperti ajuan perpanjngan warga(sistem mengiirm email berisi penjelasan kondisi dan link spesifik ke tujuan, jika perpanjangan maka akan langsung dibawa ke halaman perpanjangan yang sudah terisi dengan alasan dan berapa durasi perpanjangan yang bisa diatur oleh pustakawan/admin).
--   Email gagal tidak membatalkan transaksi.
+-   Warga menerima notifikasi in-app sesuai event pada bagian 15.3.
+-   Admin menerima notifikasi in-app sesuai event pada bagian 15.4.
+-   Email dan push belum aktif; preferensi email tidak mengubah notifikasi
+    in-app.
 -   Notifikasi hanya dibuat setelah event bisnis berhasil.
 -   Pengingat tidak dikirim setelah transaksi tidak lagi relevan.
 
