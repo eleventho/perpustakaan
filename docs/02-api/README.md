@@ -36,6 +36,7 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 | `GET` | `/api/v1/admin/literasi/{slug}` | Admin | Detail sesi, peserta, dan ringkasan kehadiran |
 | `PATCH` | `/api/v1/admin/literasi/{slug}` | Admin | Menyelesaikan sesi dengan PIN |
 | `POST` | `/api/v1/admin/literasi/{slug}/pin` | Admin | Memverifikasi PIN sesi aktif |
+| `GET` | `/api/v1/admin/literasi/{slug}/peserta?nomor_induk={nomor_induk}` | Admin | Mencocokkan nomor induk ke peserta sesi aktif untuk input bacaan lewat pemindai kartu |
 | `PATCH` | `/api/v1/admin/literasi/{slug}/peserta` | Admin | Input, ubah, atau hapus catatan bacaan kiosk |
 | `GET` | `/api/v1/admin/literasi/{slug}/peserta/{pesertaId}` | Admin | Membaca jejak audit peserta |
 | `GET` | `/api/v1/admin/literasi/buku?q={kata_kunci}` | Admin | Mencari judul, penulis, atau barcode katalog |

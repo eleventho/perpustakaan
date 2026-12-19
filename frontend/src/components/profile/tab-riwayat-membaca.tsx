@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useAuth } from "@/lib/auth-context";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import { BookCover } from "@/components/media/book-cover";
@@ -75,8 +76,18 @@ export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
   const [halamanDari, setHalamanDari] = React.useState("");
   const [halamanSampai, setHalamanSampai] = React.useState("");
   const [saranBuku, setSaranBuku] = React.useState<BukuKatalog[]>([]);
+  const [fokus_judul_buku, set_fokus_judul_buku] = React.useState(false);
+  const [saran_buku_terbuka, set_saran_buku_terbuka] = React.useState(false);
+  const [indeks_saran_buku_aktif, set_indeks_saran_buku_aktif] = React.useState(-1);
+  const [buku_sedang_dicari, set_buku_sedang_dicari] = React.useState(false);
+  const [galat_cari_buku, set_galat_cari_buku] = React.useState("");
+  const [dialogBacaanContainer, setDialogBacaanContainer] = React.useState<HTMLDivElement | null>(null);
   const [galatForm, setGalatForm] = React.useState("");
   const [sedangMenyimpan, setSedangMenyimpan] = React.useState(false);
+  const id_daftar_saran_buku = React.useId();
+  const pilihan_saran_buku = saranBuku.slice(0, 5);
+  const daftar_saran_buku_terbuka =
+    saran_buku_terbuka && fokus_judul_buku && judulBuku.trim().length >= 2 && !bukuId;
 
   const muatSesi = React.useCallback(async () => {
     setSedangMemuat(true);
@@ -108,9 +119,12 @@ export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
 
   React.useEffect(() => {
     const term = judulBuku.trim();
-    if (!sesiDipilih || term.length < 2) return;
+    if (!sesiDipilih || term.length < 2 || bukuId || !fokus_judul_buku) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
+      set_buku_sedang_dicari(true);
+      set_galat_cari_buku("");
+      set_saran_buku_terbuka(true);
       try {
         const response = await fetch(`/api/v1/katalog?q=${encodeURIComponent(term)}&limit=5`, {
           cache: "no-store",
@@ -119,23 +133,34 @@ export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
         const body = await response.json().catch(() => null);
         if (!response.ok) throw new Error(pesanDariRespons(body, "Gagal mencari katalog buku."));
         const books = Array.isArray(body?.data) ? body.data as BukuKatalog[] : [];
-        setSaranBuku(books);
         const cocok = books.find((buku) => buku.judul.toLocaleLowerCase("id-ID") === term.toLocaleLowerCase("id-ID"));
         if (cocok) {
           setBukuId(cocok.id);
+          setJudulBuku(cocok.judul);
           setPenulisBuku(cocok.penulis);
+          setSaranBuku([]);
+          set_saran_buku_terbuka(false);
+          set_indeks_saran_buku_aktif(-1);
+        } else {
+          setSaranBuku(books);
+          set_indeks_saran_buku_aktif(-1);
+          set_saran_buku_terbuka(true);
         }
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setGalatForm(error instanceof Error ? error.message : "Gagal mencari katalog buku.");
+          set_galat_cari_buku(error instanceof Error ? error.message : "Gagal mencari katalog buku.");
+          setSaranBuku([]);
+          set_saran_buku_terbuka(true);
         }
+      } finally {
+        if (!controller.signal.aborted) set_buku_sedang_dicari(false);
       }
     }, 180);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [judulBuku, sesiDipilih]);
+  }, [judulBuku, sesiDipilih, bukuId, fokus_judul_buku]);
 
   const bukaForm = (baris: SesiWarga) => {
     setSesiDipilih(baris);
@@ -146,12 +171,21 @@ export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
     setHalamanSampai(baris.halaman_sampai?.toString() ?? "");
     setGalatForm("");
     setSaranBuku([]);
+    set_fokus_judul_buku(false);
+    set_saran_buku_terbuka(false);
+    set_indeks_saran_buku_aktif(-1);
+    set_buku_sedang_dicari(false);
+    set_galat_cari_buku("");
   };
 
   const pilihBuku = (buku: BukuKatalog) => {
     setBukuId(buku.id);
     setJudulBuku(buku.judul);
     setPenulisBuku(buku.penulis);
+    setSaranBuku([]);
+    set_saran_buku_terbuka(false);
+    set_indeks_saran_buku_aktif(-1);
+    set_galat_cari_buku("");
   };
 
   const simpanBacaan = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -308,7 +342,7 @@ export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
       )}
 
       <Dialog open={Boolean(sesiDipilih)} onOpenChange={(open) => { if (!open) setSesiDipilih(null); }}>
-        <DialogContent>
+        <DialogContent ref={setDialogBacaanContainer}>
           <DialogHeader>
             <DialogTitle id="form-mandiri-literasi-title">Catat bacaan</DialogTitle>
             <DialogDescription>{sesiDipilih?.sesi.judul}</DialogDescription>
@@ -316,37 +350,128 @@ export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
           <form aria-labelledby="form-mandiri-literasi-title" onSubmit={simpanBacaan} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="judul-mandiri-literasi" className="text-sm font-medium text-heading">Judul buku</label>
-              <input
-                id="judul-mandiri-literasi"
-                name="judul_buku"
-                required
-                maxLength={200}
-                value={judulBuku}
-                onChange={(event) => {
-                  setJudulBuku(event.target.value);
-                  setBukuId(null);
-                  setPenulisBuku("");
+              <Popover
+                open={daftar_saran_buku_terbuka}
+                onOpenChange={(open) => {
+                  set_saran_buku_terbuka(open);
+                  if (!open) set_indeks_saran_buku_aktif(-1);
                 }}
-                aria-describedby="judul-mandiri-hint"
-                className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              />
-              <p id="judul-mandiri-hint" className="text-xs text-muted-foreground">Pilih saran katalog atau tulis judul buku lainnya.</p>
-              {judulBuku.trim().length >= 2 && saranBuku.length > 0 && (
-                <ul aria-label="Saran judul buku" className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border p-1">
-                  {saranBuku.slice(0, 5).map((buku) => (
-                    <li key={buku.id}>
-                      <button
-                        type="button"
+              >
+                <PopoverAnchor asChild>
+                  <input
+                    id="judul-mandiri-literasi"
+                    name="judul_buku"
+                    required
+                    maxLength={200}
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={daftar_saran_buku_terbuka}
+                    aria-controls={daftar_saran_buku_terbuka && pilihan_saran_buku.length > 0 ? id_daftar_saran_buku : undefined}
+                    aria-activedescendant={
+                      daftar_saran_buku_terbuka && indeks_saran_buku_aktif >= 0
+                        ? `${id_daftar_saran_buku}-opsi-${indeks_saran_buku_aktif}`
+                        : undefined
+                    }
+                    aria-busy={buku_sedang_dicari}
+                    value={judulBuku}
+                    onFocus={() => {
+                      set_fokus_judul_buku(true);
+                      if (judulBuku.trim().length >= 2 && !bukuId) set_saran_buku_terbuka(true);
+                    }}
+                    onBlur={() => {
+                      set_fokus_judul_buku(false);
+                      set_saran_buku_terbuka(false);
+                      set_indeks_saran_buku_aktif(-1);
+                      set_buku_sedang_dicari(false);
+                    }}
+                    onChange={(event) => {
+                      setJudulBuku(event.target.value);
+                      setBukuId(null);
+                      setPenulisBuku("");
+                      setSaranBuku([]);
+                      set_saran_buku_terbuka(false);
+                      set_indeks_saran_buku_aktif(-1);
+                      set_buku_sedang_dicari(false);
+                      set_galat_cari_buku("");
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key === "ArrowDown" && pilihan_saran_buku.length > 0) {
+                        event.preventDefault();
+                        set_saran_buku_terbuka(true);
+                        set_indeks_saran_buku_aktif((indeks) =>
+                          indeks < 0 ? 0 : Math.min(indeks + 1, pilihan_saran_buku.length - 1)
+                        );
+                      } else if (event.key === "ArrowUp" && pilihan_saran_buku.length > 0) {
+                        event.preventDefault();
+                        set_saran_buku_terbuka(true);
+                        set_indeks_saran_buku_aktif((indeks) =>
+                          indeks <= 0 ? pilihan_saran_buku.length - 1 : indeks - 1
+                        );
+                      } else if (
+                        event.key === "Enter" &&
+                        daftar_saran_buku_terbuka &&
+                        indeks_saran_buku_aktif >= 0 &&
+                        pilihan_saran_buku[indeks_saran_buku_aktif]
+                      ) {
+                        event.preventDefault();
+                        pilihBuku(pilihan_saran_buku[indeks_saran_buku_aktif]);
+                      } else if (event.key === "Escape" && saran_buku_terbuka) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        set_saran_buku_terbuka(false);
+                        set_indeks_saran_buku_aktif(-1);
+                      }
+                    }}
+                    aria-describedby="judul-mandiri-hint"
+                    className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  />
+                </PopoverAnchor>
+                <PopoverContent
+                  portalContainer={dialogBacaanContainer}
+                  id={pilihan_saran_buku.length > 0 ? id_daftar_saran_buku : undefined}
+                  role={pilihan_saran_buku.length > 0 ? "listbox" : "presentation"}
+                  aria-label={pilihan_saran_buku.length > 0 ? "Saran buku katalog" : undefined}
+                  align="start"
+                  side="bottom"
+                  sideOffset={4}
+                  collisionPadding={8}
+                  onOpenAutoFocus={(event) => event.preventDefault()}
+                  className="z-[90] max-h-60 w-[var(--radix-popover-trigger-width)] overflow-y-auto p-1"
+                >
+                  {buku_sedang_dicari ? (
+                    <p role="status" className="px-3 py-2 text-sm text-muted-foreground">Mencari buku...</p>
+                  ) : galat_cari_buku ? (
+                    <p role="alert" className="px-3 py-2 text-sm text-destructive">{galat_cari_buku}</p>
+                  ) : pilihan_saran_buku.length > 0 ? (
+                    pilihan_saran_buku.map((buku, indeks) => (
+                      <div
+                        key={buku.id}
+                        id={`${id_daftar_saran_buku}-opsi-${indeks}`}
+                        role="option"
+                        aria-selected={indeks === indeks_saran_buku_aktif}
+                        onMouseDown={(event) => event.preventDefault()}
                         onClick={() => pilihBuku(buku)}
-                        className="min-h-11 w-full rounded-md px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className={`min-h-11 cursor-pointer rounded-md px-3 py-2 text-sm ${
+                          indeks === indeks_saran_buku_aktif
+                            ? "bg-primary-soft text-heading"
+                            : "text-foreground hover:bg-muted"
+                        }`}
                       >
-                        <span className="block text-sm font-medium text-heading">{buku.judul}</span>
+                        <span className="block font-medium">{buku.judul}</span>
                         <span className="block text-xs text-muted-foreground">{buku.penulis}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                      </div>
+                    ))
+                  ) : (
+                    <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+                      Tidak ada judul katalog yang cocok. Judul bebas tetap bisa dicatat.
+                    </p>
+                  )}
+                </PopoverContent>
+              </Popover>
+              <p id="judul-mandiri-hint" className="text-xs text-muted-foreground">
+                Ketik judul atau pilih saran katalog. Judul di luar katalog tetap dapat dicatat.
+              </p>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="penulis-mandiri-literasi" className="text-sm font-medium text-heading">Penulis</label>

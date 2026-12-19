@@ -734,6 +734,92 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
 
   /admin/literasi/{slug}/peserta:
+    get:
+      summary: Cocokkan Kartu Warga dengan Peserta Sesi
+      description: Memeriksa nomor induk pada basis data dan mengembalikan peserta sesi aktif yang cocok.
+      operationId: cocokkan_kartu_peserta_literasi
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: nomor_induk
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      responses:
+        '200':
+          description: Peserta ditemukan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      status:
+                        type: string
+                        enum: [hadir, tidak_hadir]
+                      buku_id:
+                        type: [string, 'null']
+                      judul_buku:
+                        type: [string, 'null']
+                      penulis_buku:
+                        type: [string, 'null']
+                      halaman_dari:
+                        type: [integer, 'null']
+                      halaman_sampai:
+                        type: [integer, 'null']
+                      metode:
+                        type: [string, 'null']
+                        enum: [kiosk, mandiri, null]
+                      waktu_input:
+                        type: [string, 'null']
+                        format: date-time
+                      pengguna:
+                        type: object
+                        properties:
+                          id:
+                            type: string
+                          nama_lengkap:
+                            type: string
+                          nomor_induk:
+                            type: string
+                          jabatan:
+                            type: string
+                            enum: [siswa, guru, staf]
+                          kelas:
+                            type: string
+                          jurusan:
+                            type: string
+                      penginput:
+                        type: [object, 'null']
+                        properties:
+                          nama_lengkap:
+                            type: string
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          description: Sesi atau peserta tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Sesi sudah selesai
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
     patch:
       summary: Ubah Catatan Bacaan Peserta
       description: Input atau ubah bacaan kiosk, atau hapus perubahan agar peserta kembali tidak hadir.
