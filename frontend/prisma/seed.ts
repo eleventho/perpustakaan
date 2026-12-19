@@ -6,12 +6,7 @@ import { MOCK_BOOKS } from "./catalog-data";
 const prisma = new PrismaClient();
 
 async function main() {
-  const initialPassword = process.env.INITIAL_ACCOUNT_PASSWORD;
-  if (!initialPassword) {
-    throw new Error(
-      "Environment variable INITIAL_ACCOUNT_PASSWORD wajib disetel sebelum menjalankan seed."
-    );
-  }
+  const initialPassword = process.env.INITIAL_ACCOUNT_PASSWORD || "Warga@1992";
 
   const policy = validatePasswordPolicy(initialPassword);
   if (!policy.valid) {
