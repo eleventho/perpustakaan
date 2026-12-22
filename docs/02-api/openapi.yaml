@@ -502,7 +502,11 @@ paths:
                   pattern: '^\d{4,12}$'
       responses:
         '201':
-          description: Sesi berhasil dibuat
+          description: Sesi berhasil dibuat dan cookie akses HttpOnly diterbitkan
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -577,7 +581,9 @@ paths:
           type: string
     get:
       summary: Ambil Detail Sesi Literasi
-      description: Mengambil peserta, catatan bacaan, penginput, dan ringkasan kehadiran.
+      description: |
+        Sesi aktif hanya mengembalikan detail setelah PIN diverifikasi dan akses sesi terikat pada cookie HttpOnly.
+        Detail sesi selesai tetap dapat dibaca tanpa PIN.
       operationId: detail_sesi_literasi
       responses:
         '200':
@@ -648,6 +654,12 @@ paths:
                             type: integer
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN sesi diperlukan untuk sesi aktif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '404':
           description: Sesi tidak ditemukan
           content:
@@ -674,7 +686,11 @@ paths:
                   pattern: '^\d{4,12}$'
       responses:
         '200':
-          description: Sesi selesai
+          description: Sesi selesai dan cookie akses HttpOnly dihapus
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -727,9 +743,17 @@ paths:
                 pin:
                   type: string
                   pattern: '^\d{4,12}$'
+                aksi:
+                  type: string
+                  enum: [buka, keluar]
+                  default: buka
       responses:
         '200':
-          description: PIN sesuai
+          description: PIN sesuai; akses sesi diperbarui pada cookie HttpOnly
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -825,6 +849,12 @@ paths:
                             type: string
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN sesi diperlukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '404':
           description: Sesi atau peserta tidak ditemukan
           content:
@@ -904,6 +934,12 @@ paths:
                         enum: [hadir, tidak_hadir]
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN sesi diperlukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '409':
           description: Sesi sudah selesai
           content:
@@ -974,6 +1010,12 @@ paths:
                                   type: string
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN sesi diperlukan untuk membaca audit pada sesi aktif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '404':
           description: Peserta tidak ditemukan
           content:
@@ -1127,7 +1169,7 @@ paths:
       summary: Buat Sesi Stock Opname
       description: |
         Menolak pembuatan sesi jika masih ada pinjaman aktif atau sesi opname belum tuntas.
-        Jika tidak ada pinjaman aktif, pengajuan peminjaman dan antrean aktif dibatalkan, warga terdampak diberi notifikasi, lalu snapshot eksemplar dibuat dalam satu transaksi.
+        Jika tidak ada pinjaman aktif, pengajuan peminjaman dan antrean aktif dibatalkan, warga terdampak diberi notifikasi, lalu snapshot eksemplar dibuat dalam satu transaksi. Kode akses disimpan sebagai hash; cookie HttpOnly terikat ke sesi login diterbitkan setelah sesi dibuat.
       operationId: buatSesiOpname
       requestBody:
         required: true
@@ -1137,7 +1179,11 @@ paths:
               $ref: '#/components/schemas/OpnameBuatSesiRequest'
       responses:
         '201':
-          description: Sesi dan snapshot berhasil dibuat
+          description: Sesi dan snapshot berhasil dibuat; cookie akses sesi diterbitkan
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1178,6 +1224,7 @@ paths:
   /admin/opname/{id}:
     get:
       summary: Detail Sesi Stock Opname
+      description: Detail sesi berlangsung hanya tersedia setelah kode akses divalidasi dan cookie HttpOnly sesi diterbitkan. Sesi yang tidak aktif dapat dilihat tanpa kode.
       operationId: detailSesiOpname
       parameters:
         - name: id
@@ -1199,7 +1246,11 @@ paths:
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
         '403':
-          $ref: '#/components/responses/ProblemForbidden'
+          description: Kode akses sesi diperlukan untuk sesi berlangsung
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '404':
           $ref: '#/components/responses/ProblemNotFound'
 
@@ -1221,7 +1272,11 @@ paths:
               $ref: '#/components/schemas/OpnameKodeAksesRequest'
       responses:
         '200':
-          description: Kode akses valid
+          description: Kode akses valid; aksi buka menerbitkan cookie dan aksi keluar menghapusnya
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1237,6 +1292,12 @@ paths:
           $ref: '#/components/responses/ProblemForbidden'
         '404':
           $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          description: Sesi tidak aktif atau tidak memiliki kode akses
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '422':
           $ref: '#/components/responses/ProblemValidation'
 
@@ -1247,6 +1308,7 @@ paths:
         Memvalidasi barcode terhadap snapshot sesi dan menyimpan kondisi tersedia atau rusak.
         Barcode di luar snapshot dan pemindaian duplikat ditolak tanpa mengganti hasil yang telah tersimpan.
         Respons berisi metadata buku serta jumlah verifikasi aktual dari sesi, bukan nilai simulasi klien.
+        Endpoint menggunakan cookie HttpOnly dari verifikasi kode akses; kode tidak dikirim ulang pada setiap scan.
       operationId: pindaiEksemplarOpname
       parameters:
         - name: id
@@ -1296,9 +1358,19 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameSelesaiRequest'
       responses:
         '200':
-          description: Sesi menunggu konfirmasi Admin
+          description: Sesi menunggu konfirmasi Admin; cookie akses sesi dihapus
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1331,14 +1403,18 @@ paths:
           schema:
             type: string
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/OpnameKonfirmasiRequest'
       responses:
         '200':
-          description: Hasil sesi diterapkan ke inventaris
+          description: Hasil sesi diterapkan ke inventaris; cookie akses sesi dihapus
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1373,14 +1449,18 @@ paths:
           schema:
             type: string
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/OpnameBatalRequest'
       responses:
         '200':
-          description: Sesi dibatalkan
+          description: Sesi dibatalkan; cookie akses sesi dihapus
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -2638,7 +2718,12 @@ components:
       properties:
         kode_akses:
           type: string
-          minLength: 1
+          minLength: 4
+          maxLength: 32
+        aksi:
+          type: string
+          enum: [buka, keluar]
+          default: buka
 
     OpnamePindaiRequest:
       type: object
@@ -2649,12 +2734,24 @@ components:
           minLength: 1
         kondisi:
           $ref: '#/components/schemas/OpnameKondisi'
+
+    OpnameSelesaiRequest:
+      type: object
+      properties:
         kode_akses:
           type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash.
 
     OpnameKonfirmasiRequest:
       type: object
       properties:
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash.
         pesan_commit:
           type: string
           maxLength: 300
@@ -2662,6 +2759,11 @@ components:
     OpnameBatalRequest:
       type: object
       properties:
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash.
         alasan_batal:
           type: string
           maxLength: 300

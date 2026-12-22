@@ -15,20 +15,37 @@ export const buatSesiOpnameSchema = z.object({
 });
 
 export const verifikasiKodeAksesSchema = z.object({
-  kode_akses: z.string().trim().min(1, "Kode akses wajib diisi."),
+  kode_akses: z
+    .string()
+    .trim()
+    .min(4, "Kode akses minimal 4 karakter.")
+    .max(32, "Kode akses maksimal 32 karakter."),
+  aksi: z.enum(["buka", "keluar"]).default("buka"),
 });
 
 export const pindaiOpnameSchema = z.object({
   kode_barcode: z.string().trim().min(1, "Barcode eksemplar wajib diisi."),
   kondisi: z.enum(["tersedia", "rusak"]),
-  kode_akses: z.string().trim().optional(),
 });
 
 export const selesaiOpnameSchema = z.object({
-  catatan: z.string().trim().max(300).optional(),
+  kode_akses: z
+    .string()
+    .trim()
+    .min(4, "Kode akses minimal 4 karakter.")
+    .max(32, "Kode akses maksimal 32 karakter.")
+    .optional()
+    .default(""),
 });
 
 export const konfirmasiOpnameSchema = z.object({
+  kode_akses: z
+    .string()
+    .trim()
+    .min(4, "Kode akses minimal 4 karakter.")
+    .max(32, "Kode akses maksimal 32 karakter.")
+    .optional()
+    .default(""),
   pesan_commit: z
     .string()
     .trim()
@@ -37,6 +54,13 @@ export const konfirmasiOpnameSchema = z.object({
 });
 
 export const batalOpnameSchema = z.object({
+  kode_akses: z
+    .string()
+    .trim()
+    .min(4, "Kode akses minimal 4 karakter.")
+    .max(32, "Kode akses maksimal 32 karakter.")
+    .optional()
+    .default(""),
   alasan_batal: z
     .string()
     .trim()

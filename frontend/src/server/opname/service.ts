@@ -44,6 +44,20 @@ function konteksPeran(actor: OpnameAdminActor) {
   return actor.is_admin_master ? "admin_master" : "admin";
 }
 
+function catatPenolakanKodeAkses(
+  aksi: "selesai" | "konfirmasi" | "batal",
+  kodeAlasan: string,
+  mulai: number
+) {
+  metric("opname.kode_akses.ditolak", 1, {
+    aksi,
+    alasan: kodeAlasan,
+  });
+  metric("opname.kode_akses.ditolak_durasi_ms", performance.now() - mulai, {
+    aksi,
+  });
+}
+
 function generateKodeSesi(): string {
   const year = new Date().getFullYear();
   const suffix = crypto.randomBytes(2).toString("hex").toUpperCase();
@@ -313,10 +327,10 @@ export async function buatSesiOpname(
 export async function verifikasiKodeAksesSesi(
   sesiId: string,
   kodeAkses: string
-): Promise<OpnameServiceResult<{ valid: true }>> {
+): Promise<OpnameServiceResult<{ valid: true; status: string }>> {
   const sesi = await prisma.opnameSesi.findUnique({
     where: { id: sesiId },
-    select: { id: true, kode_akses_hash: true },
+    select: { id: true, status: true, kode_akses_hash: true },
   });
 
   if (!sesi) {
@@ -332,7 +346,7 @@ export async function verifikasiKodeAksesSesi(
   }
 
   if (!sesi.kode_akses_hash) {
-    return { ok: true, data: { valid: true } };
+    return { ok: true, data: { valid: true, status: sesi.status } };
   }
 
   const match = await bcrypt.compare(kodeAkses, sesi.kode_akses_hash);
@@ -348,7 +362,7 @@ export async function verifikasiKodeAksesSesi(
     };
   }
 
-  return { ok: true, data: { valid: true } };
+  return { ok: true, data: { valid: true, status: sesi.status } };
 }
 
 export async function pindaiEksemplarOpname(
@@ -356,7 +370,6 @@ export async function pindaiEksemplarOpname(
     sesi_id: string;
     kode_barcode: string;
     kondisi: OpnameKondisiScan;
-    kode_akses?: string;
   },
   actor: OpnameAdminActor
 ): Promise<OpnameServiceResult<OpnameLastScan>> {
@@ -378,7 +391,7 @@ export async function pindaiEksemplarOpname(
 
   const sesiCheck = await prisma.opnameSesi.findUnique({
     where: { id: input.sesi_id },
-    select: { id: true, status: true, kode_akses_hash: true, kode_sesi: true },
+    select: { id: true, status: true, kode_sesi: true },
   });
 
   if (!sesiCheck) {
@@ -403,32 +416,6 @@ export async function pindaiEksemplarOpname(
         detail: "Sesi stock opname ini sudah tidak menerima pemindaian baru.",
       },
     };
-  }
-
-  if (sesiCheck.kode_akses_hash) {
-    if (!input.kode_akses) {
-      return {
-        ok: false,
-        error: {
-          status: 403,
-          code: "KODE_AKSES_DIPERLUKAN",
-          title: "Kode Akses Diperlukan",
-          detail: "Masukkan kode akses sesi sebelum melakukan pemindaian.",
-        },
-      };
-    }
-    const valid = await bcrypt.compare(input.kode_akses, sesiCheck.kode_akses_hash);
-    if (!valid) {
-      return {
-        ok: false,
-        error: {
-          status: 403,
-          code: "KODE_AKSES_TIDAK_VALID",
-          title: "Kode Akses Salah",
-          detail: "Kode akses sesi stock opname tidak sesuai.",
-        },
-      };
-    }
   }
 
   const txResult = await prisma.$transaction(async (tx) => {
@@ -579,9 +566,16 @@ export async function pindaiEksemplarOpname(
 
 export async function selesaikanSesiOpname(
   sesiId: string,
+  kodeAkses: string,
   actor: OpnameAdminActor
 ): Promise<OpnameServiceResult<{ id: string; status: "menunggu_konfirmasi" }>> {
   const mulai = performance.now();
+  const verifikasi = await verifikasiKodeAksesSesi(sesiId, kodeAkses);
+  if (!verifikasi.ok) {
+    catatPenolakanKodeAkses("selesai", verifikasi.error.code, mulai);
+    return verifikasi;
+  }
+
   const txResult = await prisma.$transaction(async (tx) => {
     const sesi = await tx.opnameSesi.findUnique({
       where: { id: sesiId },
@@ -694,10 +688,19 @@ export async function selesaikanSesiOpname(
 }
 
 export async function konfirmasiSesiOpname(
-  input: { sesi_id: string; pesan_commit?: string },
+  input: { sesi_id: string; kode_akses: string; pesan_commit?: string },
   actor: OpnameAdminActor
 ): Promise<OpnameServiceResult<{ id: string; status: "dikonfirmasi"; jumlah_perubahan: number }>> {
   const mulai = performance.now();
+  const verifikasi = await verifikasiKodeAksesSesi(
+    input.sesi_id,
+    input.kode_akses
+  );
+  if (!verifikasi.ok) {
+    catatPenolakanKodeAkses("konfirmasi", verifikasi.error.code, mulai);
+    return verifikasi;
+  }
+
   const txResult = await prisma.$transaction(
     async (tx) => {
       const sesi = await tx.opnameSesi.findUnique({
@@ -902,10 +905,19 @@ export async function konfirmasiSesiOpname(
 }
 
 export async function batalkanSesiOpname(
-  input: { sesi_id: string; alasan_batal?: string },
+  input: { sesi_id: string; kode_akses: string; alasan_batal?: string },
   actor: OpnameAdminActor
 ): Promise<OpnameServiceResult<{ id: string; status: "dibatalkan" }>> {
   const mulai = performance.now();
+  const verifikasi = await verifikasiKodeAksesSesi(
+    input.sesi_id,
+    input.kode_akses
+  );
+  if (!verifikasi.ok) {
+    catatPenolakanKodeAkses("batal", verifikasi.error.code, mulai);
+    return verifikasi;
+  }
+
   const txResult = await prisma.$transaction(async (tx) => {
     const sesi = await tx.opnameSesi.findUnique({
       where: { id: input.sesi_id },

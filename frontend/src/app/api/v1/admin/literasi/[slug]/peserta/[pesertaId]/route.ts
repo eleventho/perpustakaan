@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { punyaAksesSesi } from "@/server/akses-sesi";
 
 type RouteContext = { params: Promise<{ slug: string; pesertaId: string }> };
 
@@ -16,8 +17,28 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
     const { slug, pesertaId } = await context.params;
+    const sesi = await prisma.sesiLiterasi.findFirst({
+      where: { slug, deleted_at: null },
+      select: { id: true, status: true },
+    });
+    if (!sesi) {
+      hasil = "tidak_ditemukan";
+      return problemResponse(404, "NOT_FOUND", "Sesi Tidak Ditemukan", "Sesi Pekan Literasi tidak ditemukan.");
+    }
+    if (
+      sesi.status === "aktif" &&
+      !punyaAksesSesi(_request, auth, "literasi", slug)
+    ) {
+      hasil = "kode_diperlukan";
+      return problemResponse(
+        403,
+        "KODE_AKSES_DIPERLUKAN",
+        "PIN Sesi Diperlukan",
+        "Verifikasi PIN sesi sebelum membaca riwayat perubahan peserta."
+      );
+    }
     const peserta = await prisma.pesertaLiterasi.findFirst({
-      where: { id: pesertaId, sesi: { slug, deleted_at: null } },
+      where: { id: pesertaId, sesi_id: sesi.id },
       select: {
         id: true,
         status: true,

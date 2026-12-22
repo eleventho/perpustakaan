@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
+import { selesaiOpnameSchema } from "@/lib/opname-validation";
 import { selesaikanSesiOpname } from "@/server/opname/service";
+import { hapusCookieAksesSesi } from "@/server/akses-sesi";
 
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -19,7 +21,22 @@ export async function POST(
     }
 
     const { id } = await context.params;
-    const result = await selesaikanSesiOpname(id, auth.pengguna);
+    const body = await request.json().catch(() => null);
+    const parsed = selesaiOpnameSchema.safeParse(body);
+    if (!parsed.success) {
+      return problemResponse(
+        422,
+        "DATA_TIDAK_VALID",
+        "Validasi Gagal",
+        parsed.error.issues[0]?.message || "Kode akses sesi wajib diisi."
+      );
+    }
+
+    const result = await selesaikanSesiOpname(
+      id,
+      parsed.data.kode_akses,
+      auth.pengguna
+    );
     if (!result.ok) {
       return problemResponse(
         result.error.status,
@@ -29,7 +46,11 @@ export async function POST(
       );
     }
 
-    return NextResponse.json({ ok: true, data: result.data });
+    return hapusCookieAksesSesi(
+      NextResponse.json({ ok: true, data: result.data }),
+      "opname",
+      id
+    );
   } catch (err) {
     if (isTransactionConflict(err)) {
       return problemResponse(

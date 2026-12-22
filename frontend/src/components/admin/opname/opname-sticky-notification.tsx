@@ -72,12 +72,12 @@ export function OpnameStickyNotification({
       role="status"
       aria-live="polite"
       className={cn(
-        "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-2xl rounded-xl border border-success-border bg-card/95 p-3.5 shadow-lg backdrop-blur-md",
+        "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-2xl rounded-xl border border-primary/25 bg-card/95 p-3.5 shadow-lg backdrop-blur-md",
         className
       )}
     >
       <div className="flex items-center gap-3 min-w-0">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-success-fg">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
           <CheckCircle2 className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
@@ -87,10 +87,7 @@ export function OpnameStickyNotification({
             </span>
             <span
               className={cn(
-                "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                lastScan.kondisi === "tersedia"
-                  ? "bg-success-bg text-success-fg"
-                  : "bg-warning-bg text-warning-fg"
+                "rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
               )}
             >
               {lastScan.kondisi === "tersedia" ? "Tersedia" : "Rusak"}

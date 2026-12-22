@@ -6,6 +6,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { emitRealtimeEvent } from "@/server/realtime";
+import { punyaAksesSesi } from "@/server/akses-sesi";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 const nomorIndukSchema = z.string().trim().min(1).max(128);
@@ -56,6 +57,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (sesi.status !== "aktif") {
       hasil = "konflik";
       return problemResponse(409, "SESSION_CLOSED", "Sesi Sudah Selesai", "Input bacaan tidak tersedia setelah sesi selesai.");
+    }
+    if (!punyaAksesSesi(request, auth, "literasi", slug)) {
+      hasil = "kode_diperlukan";
+      return problemResponse(
+        403,
+        "KODE_AKSES_DIPERLUKAN",
+        "PIN Sesi Diperlukan",
+        "Verifikasi PIN sesi sebelum memindai kartu peserta."
+      );
     }
 
     const peserta = await prisma.pesertaLiterasi.findFirst({
@@ -134,6 +144,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (sesi.status !== "aktif") {
       hasil = "konflik";
       return problemResponse(409, "SESSION_CLOSED", "Sesi Sudah Selesai", "Data bacaan tidak dapat diubah setelah sesi selesai.");
+    }
+    if (!punyaAksesSesi(request, auth, "literasi", slug)) {
+      hasil = "kode_diperlukan";
+      return problemResponse(
+        403,
+        "KODE_AKSES_DIPERLUKAN",
+        "PIN Sesi Diperlukan",
+        "Verifikasi PIN sesi sebelum mengubah data bacaan."
+      );
     }
 
     const peserta = await prisma.pesertaLiterasi.findFirst({

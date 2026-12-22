@@ -175,6 +175,11 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     try {
       const response = await fetch(`/api/v1/admin/literasi/${encodeURIComponent(slug)}`, { cache: "no-store" });
       const body = await response.json().catch(() => null);
+      if (response.status === 403 && body?.code === "KODE_AKSES_DIPERLUKAN") {
+        setDetail(null);
+        setSudahBuka(false);
+        return;
+      }
       if (!response.ok) throw new Error(pesanDariRespons(body, "Gagal memuat detail sesi."));
       setDetail(body.data as SesiDetail);
       setSudahBuka(true);
@@ -288,11 +293,11 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     };
   }, [judulBuku, pesertaAktif, bukuId, fokus_judul_buku]);
 
-  const verifikasiPin = async (nilai: string) => {
+  const verifikasiPin = async (nilai: string, aksi: "buka" | "keluar" = "buka") => {
     const response = await fetch(`/api/v1/admin/literasi/${encodeURIComponent(slug)}/pin`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin: nilai }),
+      body: JSON.stringify({ pin: nilai, aksi }),
     });
     const body = await response.json().catch(() => null);
     if (!response.ok) throw new Error(pesanDariRespons(body, "PIN tidak cocok."));
@@ -314,7 +319,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     event.preventDefault();
     setGalatNavigasi("");
     try {
-      await verifikasiPin(pinNavigasi);
+      await verifikasiPin(pinNavigasi, "keluar");
       window.location.assign(tujuanNavigasi);
     } catch (error) {
       setGalatNavigasi(error instanceof Error ? error.message : "PIN tidak cocok.");

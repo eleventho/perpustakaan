@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { metric } from "@vercel/functions";
 import { requireAdmin } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { pindaiOpnameSchema } from "@/lib/opname-validation";
 import { pindaiEksemplarOpname } from "@/server/opname/service";
+import { punyaAksesSesi } from "@/server/akses-sesi";
+import { prisma } from "@/server/prisma";
 
 export async function POST(
   request: NextRequest,
@@ -20,6 +23,23 @@ export async function POST(
     }
 
     const { id } = await context.params;
+    const sesi = await prisma.opnameSesi.findUnique({
+      where: { id },
+      select: { kode_akses_hash: true },
+    });
+    if (
+      sesi?.kode_akses_hash &&
+      !punyaAksesSesi(request, auth, "opname", id)
+    ) {
+      metric("opname.pindai.ditolak_akses", 1, { hasil: "kode_diperlukan" });
+      return problemResponse(
+        403,
+        "KODE_AKSES_DIPERLUKAN",
+        "Kode Akses Diperlukan",
+        "Buka sesi dengan kode akses sebelum melakukan pemindaian."
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const parsed = pindaiOpnameSchema.safeParse(body);
     if (!parsed.success) {
@@ -36,7 +56,6 @@ export async function POST(
         sesi_id: id,
         kode_barcode: parsed.data.kode_barcode,
         kondisi: parsed.data.kondisi,
-        kode_akses: parsed.data.kode_akses,
       },
       auth.pengguna
     );
