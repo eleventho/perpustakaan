@@ -1009,8 +1009,10 @@ export default function StockOpnameDetailPage({
       <OpnameScannerModal
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
-        kondisi={scanKondisi}
         lastScan={lastScan}
+        hasil_terverifikasi={
+          sesi?.detail.filter((item) => item.sudah_dipindai) ?? []
+        }
         onScanCode={handleScanCode}
       />
       {/* Sticky Notification Hasil Pemindaian Terakhir */}

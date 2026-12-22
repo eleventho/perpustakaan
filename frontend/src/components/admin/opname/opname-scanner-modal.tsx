@@ -5,12 +5,9 @@ import type { Html5Qrcode } from "html5-qrcode";
 import {
   ArrowLeft,
   CameraOff,
-  CheckCircle2,
-  ChevronDown,
-  Flashlight,
   LoaderCircle,
   ShieldAlert,
-  X,
+  Zap,
 } from "lucide-react";
 import { BookCover } from "@/components/media/book-cover";
 import {
@@ -19,15 +16,15 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { OpnameKondisiScan, OpnameLastScan } from "@/types/opname";
+import type { OpnameDetailItem, OpnameLastScan } from "@/types/opname";
 import { cn } from "@/lib/utils";
 import { dapatGunakanPemindaiOpname } from "@/lib/pwa";
 
 interface OpnameScannerModalProps {
   open: boolean;
   onClose: () => void;
-  kondisi: OpnameKondisiScan;
   lastScan: OpnameLastScan | null;
+  hasil_terverifikasi: OpnameDetailItem[];
   onScanCode: (code: string) => Promise<{
     ok: boolean;
     title?: string;
@@ -39,8 +36,8 @@ interface OpnameScannerModalProps {
 export function OpnameScannerModal({
   open,
   onClose,
-  kondisi,
   lastScan,
+  hasil_terverifikasi,
   onScanCode,
 }: OpnameScannerModalProps) {
   const readerId = React.useId().replace(/:/g, "");
@@ -48,13 +45,19 @@ export function OpnameScannerModal({
   const processingRef = React.useRef(false);
   const lastReadRef = React.useRef<{ code: string; at: number } | null>(null);
   const onScanCodeRef = React.useRef(onScanCode);
+  const seretPanelRef = React.useRef<{
+    pointerId: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+  const abaikanKlikHandleRef = React.useRef(false);
 
   const [cameraState, setCameraState] = React.useState<
     "starting" | "active" | "error"
   >("starting");
   const [cameraError, setCameraError] = React.useState<string | null>(null);
   const [isProcessing, setIsProcessing] = React.useState(false);
-  const [resultsVisible, setResultsVisible] = React.useState(false);
+  const [hasilDiperluas, setHasilDiperluas] = React.useState(false);
   const [lampuKilatTersedia, setLampuKilatTersedia] = React.useState(false);
   const [lampuKilatAktif, setLampuKilatAktif] = React.useState(false);
   const [sedangMengubahLampuKilat, setSedangMengubahLampuKilat] =
@@ -67,6 +70,26 @@ export function OpnameScannerModal({
   React.useEffect(() => {
     onScanCodeRef.current = onScanCode;
   }, [onScanCode]);
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    const metaTema = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]'
+    );
+    if (!metaTema) return;
+
+    const temaSebelumnya = metaTema.content;
+    const warnaLatar = getComputedStyle(document.documentElement)
+      .getPropertyValue("--foreground")
+      .trim();
+    if (!warnaLatar) return;
+
+    metaTema.content = warnaLatar;
+    return () => {
+      metaTema.content = temaSebelumnya;
+    };
+  }, [open]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -136,8 +159,6 @@ export function OpnameScannerModal({
           { facingMode: "environment" },
           {
             fps: 10,
-            qrbox: { width: 240, height: 240 },
-            aspectRatio: 1.0,
           },
           async (decodedText) => {
             const cleaned = decodedText.trim();
@@ -154,12 +175,12 @@ export function OpnameScannerModal({
             lastReadRef.current = { code: cleaned, at: now };
             processingRef.current = true;
             setIsProcessing(true);
+            setHasilDiperluas(false);
 
             try {
               const result = await onScanCodeRef.current(cleaned);
               if (cancelled) return;
 
-              setResultsVisible(true);
               if (result.ok && result.scan) {
                 setFeedback(null);
               } else {
@@ -169,6 +190,7 @@ export function OpnameScannerModal({
                     result.detail ||
                     "Barcode tidak cocok dengan eksemplar pada sesi ini. Pastikan label inventaris yang dipindai benar.",
                 });
+                setHasilDiperluas(false);
               }
             } finally {
               if (!cancelled) {
@@ -214,10 +236,13 @@ export function OpnameScannerModal({
     const timer = setTimeout(() => {
       setCameraState("starting");
       setCameraError(null);
+      setIsProcessing(false);
       setFeedback(null);
-      setResultsVisible(false);
+      setHasilDiperluas(false);
       setLampuKilatTersedia(false);
       setLampuKilatAktif(false);
+      processingRef.current = false;
+      lastReadRef.current = null;
       void startScanner();
     }, 100);
 
@@ -252,7 +277,7 @@ export function OpnameScannerModal({
         detail:
           "Kamera pada perangkat ini tidak dapat mengaktifkan lampu kilat. Pemindaian tetap dapat dilanjutkan.",
       });
-      setResultsVisible(true);
+      setHasilDiperluas(false);
     } finally {
       setSedangMengubahLampuKilat(false);
     }
@@ -261,6 +286,62 @@ export function OpnameScannerModal({
   const jumlahLainnya = lastScan
     ? Math.max(lastScan.total_terverifikasi - 1, 0)
     : 0;
+  const daftarHasil = React.useMemo(
+    () =>
+      hasil_terverifikasi
+        .slice()
+        .sort((a, b) =>
+          (b.dipindai_pada ?? "").localeCompare(a.dipindai_pada ?? "")
+        ),
+    [hasil_terverifikasi]
+  );
+  const lastScanBelumDiDaftar = Boolean(
+    lastScan &&
+      !daftarHasil.some((item) => item.kode_barcode === lastScan.kode_barcode)
+  );
+
+  const mulaiSeretPanel = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!event.isPrimary || event.button !== 0) return;
+
+    seretPanelRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const gerakkanPanel = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const seretan = seretPanelRef.current;
+    if (!seretan || seretan.pointerId !== event.pointerId) return;
+
+    const selisihY = event.clientY - seretan.startY;
+    if (Math.abs(selisihY) < 8) return;
+
+    seretan.moved = true;
+    setHasilDiperluas(selisihY < 0);
+  };
+
+  const akhiriSeretPanel = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const seretan = seretPanelRef.current;
+    if (!seretan || seretan.pointerId !== event.pointerId) return;
+
+    abaikanKlikHandleRef.current = seretan.moved;
+    seretPanelRef.current = null;
+  };
+
+  const batalkanSeretPanel = () => {
+    seretPanelRef.current = null;
+  };
+
+  const alihkanPanelHasil = () => {
+    if (abaikanKlikHandleRef.current) {
+      abaikanKlikHandleRef.current = false;
+      return;
+    }
+
+    setHasilDiperluas((expanded) => !expanded);
+  };
 
   return (
     <Dialog
@@ -271,7 +352,7 @@ export function OpnameScannerModal({
     >
       <DialogContent
         showCloseButton={false}
-        overlayClassName="bg-foreground/90 backdrop-blur-none"
+        overlayClassName="bg-transparent backdrop-blur-none"
         onInteractOutside={(event) => event.preventDefault()}
         className="fixed inset-0 left-0 top-0 z-[95] flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-foreground p-0 text-white shadow-none sm:rounded-none sm:p-0"
       >
@@ -282,23 +363,15 @@ export function OpnameScannerModal({
           Kamera memindai barcode eksemplar dan memvalidasi hasilnya ke server.
         </DialogDescription>
 
-        <header className="relative z-20 grid min-h-16 grid-cols-[44px_1fr_44px] items-center gap-3 bg-foreground/90 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))]">
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-20 grid grid-cols-[44px_1fr_44px] items-start gap-3 px-[max(1rem,env(safe-area-inset-left))] pt-[max(1rem,env(safe-area-inset-top))]">
           <button
             type="button"
             onClick={onClose}
             aria-label="Kembali ke sesi stock opname"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-background text-foreground transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-foreground"
+            className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-background text-foreground shadow-sm transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-foreground"
           >
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />
           </button>
-          <div className="min-w-0 text-center">
-            <p className="truncate text-sm font-bold leading-tight text-white">
-              Stock Opname
-            </p>
-            <p className="mt-1 text-xs text-white/80">
-              Kondisi: {kondisi === "tersedia" ? "Tersedia" : "Rusak"}
-            </p>
-          </div>
           {lampuKilatTersedia ? (
             <button
               type="button"
@@ -311,45 +384,25 @@ export function OpnameScannerModal({
               }
               aria-pressed={lampuKilatAktif}
               className={cn(
-                "flex h-11 w-11 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-foreground disabled:cursor-not-allowed disabled:opacity-60",
+                "pointer-events-auto col-start-3 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-foreground disabled:cursor-not-allowed disabled:opacity-60",
                 lampuKilatAktif
                   ? "bg-primary text-primary-foreground"
                   : "bg-background text-foreground hover:bg-muted active:bg-muted/80"
               )}
             >
-              <Flashlight aria-hidden="true" className="h-5 w-5" />
+              <Zap aria-hidden="true" className="h-5 w-5" />
             </button>
           ) : (
-            <span aria-hidden="true" className="h-11 w-11" />
+            <span aria-hidden="true" className="col-start-3 h-11 w-11" />
           )}
         </header>
 
-        <div className="relative min-h-0 flex-1 overflow-hidden bg-foreground">
+        <div className="absolute inset-0 overflow-hidden bg-foreground">
           <div
             id={readerId}
             aria-hidden="true"
-            className="absolute inset-0 [&_video]:!h-full [&_video]:!w-full [&_video]:!object-cover"
+            className="absolute inset-0 [&_video]:!h-full [&_video]:!w-full [&_video]:!max-w-none [&_video]:!object-cover"
           />
-
-          {cameraState === "active" && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-6 pb-24">
-              <div className="relative h-60 w-60 max-h-[65vw] max-w-[65vw]">
-                <span className="absolute left-0 top-0 h-8 w-8 rounded-tl-2xl border-l-4 border-t-4 border-white" />
-                <span className="absolute right-0 top-0 h-8 w-8 rounded-tr-2xl border-r-4 border-t-4 border-white" />
-                <span className="absolute bottom-0 left-0 h-8 w-8 rounded-bl-2xl border-b-4 border-l-4 border-white" />
-                <span className="absolute bottom-0 right-0 h-8 w-8 rounded-br-2xl border-b-4 border-r-4 border-white" />
-                <div className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-white/80" />
-              </div>
-              <p
-                role="status"
-                className="mt-5 rounded-lg bg-foreground/85 px-4 py-2 text-center text-xs font-medium text-white"
-              >
-                {isProcessing
-                  ? "Memvalidasi barcode ke server..."
-                  : "Arahkan kamera ke label barcode inventaris"}
-              </p>
-            </div>
-          )}
 
           {cameraState === "starting" && (
             <div
@@ -393,121 +446,151 @@ export function OpnameScannerModal({
             </div>
           )}
 
-          {!resultsVisible && (lastScan || feedback) && (
-            <button
-              type="button"
-              onClick={() => setResultsVisible(true)}
-              className="absolute bottom-4 left-1/2 z-20 flex min-h-11 -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full bg-background px-4 text-sm font-semibold text-foreground shadow-lg transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              Lihat hasil pemindaian
-              <ChevronDown aria-hidden="true" className="h-4 w-4 rotate-180" />
-            </button>
-          )}
-
-          {resultsVisible && (
+          {cameraState !== "error" &&
+            (lastScan ||
+              feedback ||
+              isProcessing ||
+              hasil_terverifikasi.length > 0) && (
             <section
-              aria-label="Hasil pemindaian terakhir"
-              className="absolute inset-x-0 bottom-0 z-20 max-h-[48dvh] overflow-y-auto rounded-t-2xl bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-foreground shadow-2xl sm:left-1/2 sm:right-auto sm:w-full sm:max-w-[38rem] sm:-translate-x-1/2 sm:max-h-[28rem]"
+              aria-label="Hasil pemindaian"
+              className={cn(
+                "absolute inset-x-0 bottom-0 z-20 flex flex-col overflow-hidden rounded-t-[2rem] bg-background pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground shadow-2xl transition-[height] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none sm:left-1/2 sm:right-auto sm:w-full sm:-translate-x-1/2 sm:max-w-[38rem]",
+                hasilDiperluas
+                  ? "h-[76dvh] max-h-[42rem]"
+                  : "h-[calc(5.5rem+env(safe-area-inset-bottom))]"
+              )}
             >
               <button
                 type="button"
-                onClick={() => setResultsVisible(false)}
-                aria-label="Sembunyikan hasil pemindaian, scanner tetap aktif"
-                className="mx-auto mb-2 flex h-6 w-12 cursor-pointer items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                onClick={alihkanPanelHasil}
+                onPointerDown={mulaiSeretPanel}
+                onPointerMove={gerakkanPanel}
+                onPointerUp={akhiriSeretPanel}
+                onPointerCancel={batalkanSeretPanel}
+                onLostPointerCapture={batalkanSeretPanel}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setHasilDiperluas(true);
+                  } else if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setHasilDiperluas(false);
+                  }
+                }}
+                aria-label="Panel hasil pemindaian. Gunakan panah atas untuk membuka dan panah bawah untuk menciutkan."
+                aria-expanded={hasilDiperluas}
+                className="flex min-h-11 w-full cursor-pointer touch-none select-none items-center justify-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing"
               >
                 <span
                   aria-hidden="true"
                   className="h-1 w-9 rounded-full bg-muted-foreground/40"
                 />
               </button>
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-bold text-heading">
-                  Hasil pemindaian
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setResultsVisible(false)}
-                  aria-label="Tutup hasil pemindaian, scanner tetap aktif"
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                >
-                  <X aria-hidden="true" className="h-5 w-5" />
-                </button>
-              </div>
 
-              {feedback ? (
+              <p
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className={cn(
+                  "truncate px-4 pb-3 text-center text-sm font-semibold text-heading",
+                  feedback && "text-destructive"
+                )}
+              >
+                {isProcessing
+                  ? "Memvalidasi barcode..."
+                  : feedback
+                    ? feedback.title
+                    : lastScan
+                      ? jumlahLainnya === 0
+                        ? "1 dipindai"
+                        : `${jumlahLainnya} lainnya`
+                      : `${hasil_terverifikasi.length} dipindai`}
+              </p>
+
+              {hasilDiperluas && (
                 <div
-                  role="alert"
-                  className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3"
+                  role="region"
+                  aria-label="Daftar eksemplar yang sudah dipindai"
+                  tabIndex={0}
+                  className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain border-t border-border px-4 pb-3 pt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <ShieldAlert
-                    aria-hidden="true"
-                    className="mt-0.5 h-5 w-5 shrink-0 text-destructive"
-                  />
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-semibold text-foreground">
-                      {feedback.title}
-                    </p>
-                    <p className="text-sm leading-relaxed text-muted-foreground">
-                      {feedback.detail}
-                    </p>
-                  </div>
-                </div>
-              ) : lastScan ? (
-                <div className="space-y-3">
-                  <div
-                    role="status"
-                    className={cn(
-                      "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold",
-                      "border-primary/25 bg-primary-soft text-primary"
-                    )}
-                  >
-                    <CheckCircle2
-                      aria-hidden="true"
-                      className="h-5 w-5 shrink-0"
-                    />
-                    {lastScan.kondisi === "tersedia"
-                      ? "Eksemplar Tersedia"
-                      : "Eksemplar Rusak"}
-                  </div>
-
-                  <div className="flex min-w-0 gap-3">
-                    <BookCover
-                      src={lastScan.cover_url}
-                      judul={lastScan.judul_buku}
-                      className="w-16 shrink-0"
-                      sizes="64px"
-                    />
-                    <div className="min-w-0 flex-1 py-1">
-                      <h3 className="line-clamp-2 text-sm font-bold leading-snug text-heading">
-                        {lastScan.judul_buku}
-                      </h3>
-                      <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
-                        {lastScan.penulis_buku}
-                      </p>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Barcode
-                      </p>
-                      <p className="font-mono text-sm font-semibold text-foreground">
-                        {lastScan.kode_barcode}
-                      </p>
+                  {feedback && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3"
+                    >
+                      <ShieldAlert
+                        aria-hidden="true"
+                        className="mt-0.5 h-5 w-5 shrink-0 text-destructive"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-semibold text-foreground">
+                          {feedback.title}
+                        </p>
+                        <p className="text-sm leading-relaxed text-foreground">
+                          {feedback.detail}
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  <div className="rounded-lg bg-muted px-3 py-2.5">
-                    <p className="text-sm font-semibold text-foreground">
-                      {jumlahLainnya === 0
-                        ? "Belum ada eksemplar lain yang dipindai"
-                        : `${jumlahLainnya} lainnya berhasil dipindai`}
+                  {daftarHasil.length > 0 || lastScan ? (
+                    <>
+                      {lastScanBelumDiDaftar && lastScan && (
+                        <article
+                          key={lastScan.id}
+                          className="flex min-w-0 items-center gap-3 border-b border-border/70 py-2"
+                        >
+                          <BookCover
+                            src={lastScan.cover_url}
+                            judul={lastScan.judul_buku}
+                            className="w-12 shrink-0"
+                            sizes="48px"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-heading">
+                              {lastScan.judul_buku}
+                            </h2>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {lastScan.penulis_buku}
+                            </p>
+                            <p className="mt-1 font-mono text-xs font-medium text-foreground">
+                              {lastScan.kode_barcode}
+                            </p>
+                          </div>
+                        </article>
+                      )}
+                      {daftarHasil.map((item) => (
+                        <article
+                          key={item.id}
+                          className="flex min-w-0 items-center gap-3 border-b border-border/70 py-2 last:border-b-0"
+                        >
+                          <BookCover
+                            src={item.cover_url}
+                            judul={item.judul_buku}
+                            className="w-12 shrink-0"
+                            sizes="48px"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-heading">
+                              {item.judul_buku}
+                            </h2>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {item.penulis_buku}
+                            </p>
+                            <p className="mt-1 font-mono text-xs font-medium text-foreground">
+                              {item.kode_barcode}
+                            </p>
+                          </div>
+                        </article>
+                      ))}
+                    </>
+                  ) : (
+                    <p className="py-4 text-center text-sm text-muted-foreground">
+                      Belum ada eksemplar yang dipindai.
                     </p>
-                    <p className="mt-0.5 text-xs text-foreground/80">
-                      Jumlah dihitung dari verifikasi yang tersimpan di sesi.
-                    </p>
-                  </div>
+                  )}
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Belum ada hasil pemindaian pada sesi ini.
-                </p>
               )}
             </section>
           )}
