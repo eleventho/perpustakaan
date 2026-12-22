@@ -12,7 +12,8 @@ export type RealtimeTopic =
   | "denda"
   | "pengguna"
   | "buku_tamu"
-  | "literasi";
+  | "literasi"
+  | "opname";
 
 interface UseRealtimeSyncOptions {
   enabled: boolean;

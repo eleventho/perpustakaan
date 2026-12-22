@@ -24,7 +24,7 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 
 1. Seluruh endpoint warga dan staf wajib memverifikasi **sesi terautentikasi** dari cookie `httpOnly` (bukan header `x-user-id` bebas di produksi).
 2. Backend wajib memeriksa izin (*permission*) berdasarkan peran aktif (`warga`, `admin`, `admin_master`) sesuai matriks di [Spesifikasi Teknis Backend](../01-arsitektur/spesifikasi-backend.md) dan [Workflow Peran Backend](../01-arsitektur/workflow-peran-backend.md).
-3. Seluruh mutasi sensitif oleh staf (pembatalan petugas, koreksi denda, perpanjangan, pencabutan role, commit opname) wajib menerima field `pesan_commit` dan mencatatnya ke `log_audit`.
+3. Mutasi sensitif oleh staf harus dicatat ke `log_audit`. Endpoint Stock Opname memakai field khusus sesuai aksi: `pesan_commit` saat konfirmasi (opsional, dengan pesan audit bawaan), `alasan_batal` saat pembatalan, dan tidak meminta catatan saat sesi diselesaikan.
 
 ## 3. Pekan Literasi
 
@@ -45,8 +45,40 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 
 Semua mutasi bacaan memvalidasi rentang halaman di backend dan mencatat perubahan pada riwayat sesi. Input mandiri hanya tersedia untuk guru dan staf. Rincian parameter, payload, dan respons ada di [`openapi.yaml`](openapi.yaml).
 
+## Denda
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/denda` | Admin | Mengambil riwayat denda dan nominal denda berjalan dari pinjaman yang belum dikembalikan |
+| `GET` | `/api/v1/profil/pelanggaran` | Warga | Mengambil pelanggaran, riwayat denda, dan nominal denda berjalan milik akun |
+
+Nominal denda berjalan dihitung langsung dari waktu jatuh tempo dan tarif aktif.
+Scheduler tetap merekonsiliasi catatan denda serta mengirim notifikasi, sedangkan
+nilai final tercatat saat pengembalian buku.
+
 ## Preferensi Animasi ASCII
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
 | `PATCH` | `/api/v1/profil/animasi-ascii` | Warga yang sudah masuk | Menyimpan pilihan animasi pada akun. Nilai awal akun dan kondisi sebelum masuk adalah mati. |
+
+## Stock Opname
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/opname/prasyarat` | Admin | Mengembalikan kelayakan sesi dan jumlah pinjaman aktif |
+| `GET` | `/api/v1/admin/opname` | Admin | Daftar sesi dan prasyarat terbaru |
+| `POST` | `/api/v1/admin/opname` | Admin | Membuat snapshot sesi; bila tidak ada pinjaman aktif, membatalkan pengajuan dan antrean aktif serta mengirim notifikasi |
+| `GET` | `/api/v1/admin/opname/{id}` | Admin | Detail snapshot dan ringkasan hasil sesi |
+| `POST` | `/api/v1/admin/opname/{id}/akses` | Admin | Memverifikasi kode akses sesi |
+| `POST` | `/api/v1/admin/opname/{id}/pindai` | Admin | Memvalidasi barcode dan menyimpan kondisi eksemplar dari hasil backend |
+| `POST` | `/api/v1/admin/opname/{id}/selesai` | Admin | Menyelesaikan pemindaian dan menandai eksemplar yang belum ditemukan |
+| `POST` | `/api/v1/admin/opname/{id}/konfirmasi` | Admin | Menerapkan hasil ke inventaris dan mencatat audit |
+| `POST` | `/api/v1/admin/opname/{id}/batal` | Admin | Membatalkan sesi tanpa mengubah inventaris |
+
+Respons pemindaian menyertakan sampul, judul, penulis, barcode, kondisi, dan
+jumlah verifikasi tersimpan di sesi. Pemindaian duplikat atau barcode di luar
+snapshot ditolak. Selama sesi berlangsung atau menunggu konfirmasi, backend
+menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean.
+Manifest PWA menyediakan metadata aplikasi; scanner tetap membutuhkan
+koneksi server karena backend memvalidasi setiap barcode.

@@ -567,11 +567,17 @@ dicatat sesuai kebijakan audit.
 
 ## 12.3 Opname
 
-Pembahasan menyebutkan bahwa opname belum dilakukan secara penuh dan
-data ketersediaan dapat berbeda dengan kondisi fisik. BILIK perlu
-mendukung pembaruan kondisi/keberadaan eksemplar oleh petugas. Detail
-modul opname, jadwal, proses pencocokan, dan penanganan selisih belum
-ditetapkan.
+Admin membuat sesi dengan snapshot eksemplar, lalu memindai barcode satu
+per satu menggunakan kamera perangkat. Backend memvalidasi barcode dan
+menyimpan kondisi temuan. Eksemplar yang tidak dipindai ditandai hilang
+ketika sesi diselesaikan. Hasil tetap menunggu konfirmasi Admin sebelum
+mengubah inventaris, dan seluruh perubahan dicatat pada audit.
+
+Sesi tidak dapat dimulai jika ada pinjaman aktif. Jika tidak ada pinjaman
+aktif, backend membatalkan pengajuan peminjaman dan antrean yang masih
+berjalan serta mengirim notifikasi kepada warga terdampak. Selama sesi
+berlangsung atau menunggu konfirmasi, backend menahan transaksi peminjaman
+baru agar hasil sesi tetap konsisten.
 
 ------------------------------------------------------------------------
 
@@ -979,12 +985,12 @@ Apakah push notification akan masuk tahap berikutnya.
 
 ## 20.5 Opname dan inventaris
 
-1.  Bagaimana workflow opname fisik?
-2.  Apakah opname menggunakan scan barcode satu per satu? (Ya)
-3.  Bagaimana mencatat buku hilang, rusak, salah lokasi, atau tidak
-    ditemukan?(Sistem hanya menerima status konfirmasi admin/pustawakan dan menyimpannya untuk dipakai oleh logika sistem dalma transaksi dll.)
-4.  Siapa yang dapat menyelesaikan selisih opname?(Admin dan pustakawan, dan buku yang bisa dilakukan seluruh transaksi berarti adalah buku2 opname, ya gak?, jadi opname paling awal akan dimasukkan ke database, ya standarnya nggak sih, perpus uth kayak gimana)
-5.  Apakah perubahan status hasil opname membutuhkan persetujuan? (jelas Perlu, dan dilakukan oleh Pustakawan(sebenernya admin bisa tapi terkait perpuskan yang ngelola pustakawan)CRUDnya, paling commit sih, kita butuh sistem commit dan log yang standar)
+1. Admin memulai sesi dengan snapshot seluruh eksemplar. Periode pelaksanaan ditetapkan oleh kebijakan perpustakaan, bukan oleh pembatasan teknis aplikasi.
+2. Petugas memindai barcode eksemplar satu per satu melalui kamera. Backend menolak barcode yang tidak termasuk snapshot dan pemindaian duplikat.
+3. Jika pinjaman aktif masih ada, sesi ditolak dan reservasi tidak dibatalkan. Jika pinjaman aktif nol, pengajuan peminjaman dan antrean yang masih aktif dibatalkan dan warga terkait menerima notifikasi.
+4. Temuan pemindaian dicatat sebagai tersedia atau rusak. Eksemplar yang tidak dipindai ditandai hilang saat sesi diselesaikan.
+5. Penyelesaian sesi mengubah status menjadi `menunggu_konfirmasi`; hasil belum mengubah inventaris utama. Admin mengonfirmasi hasil untuk menerapkan perubahan secara atomik, atau membatalkan sesi tanpa mengubah inventaris.
+6. Pengajuan peminjaman, antrean, dan konfirmasi pinjam ditahan selama sesi berlangsung atau menunggu konfirmasi. Scanner menampilkan hasil backend dalam panel putih di atas area kamera dan memakai manifest PWA tanpa menyimpan data pemindaian secara offline.
 
 ## 20.6 Tenant dan SaaS
 

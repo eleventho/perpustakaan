@@ -98,7 +98,7 @@ Seluruh enum database, payload JSON, dan logika backend **wajib menggunakan 100%
 
 ### 3.5 Denda (`status_denda`) & Stock Opname (`status_opname`)
 - **Denda:** `belum_lunas` $\rightarrow$ `lunas` (pelunasan penuh tunai di meja) ATAU `belum_lunas` $\rightarrow$ `dibebaskan` (oleh Admin dengan `pesan_commit`).
-- **Stock Opname:** `draf` $\rightarrow$ `berjalan` $\rightarrow$ `selesai_commit` (final, mengubah tabel `eksemplar`) atau `dibatalkan`.
+- **Stock Opname:** `berlangsung` $\rightarrow$ `menunggu_konfirmasi` $\rightarrow$ `dikonfirmasi` (menerapkan hasil ke inventaris) atau `dibatalkan` (tanpa mengubah inventaris). Status lama `draf`, `berjalan`, dan `selesai_commit` dipertahankan untuk membaca data historis.
 
 ---
 
@@ -220,20 +220,21 @@ Mendukung dua jalur resmi:
    - Seluruh pembaruan dieksekusi dalam 1 transaksi DB + mencatat `log_audit` lengkap dengan `data_lama` dan `data_baru`.
 
 #### F. Stock Opname (*Fast-Scan & Commit*)
-1. **Buka Sesi (`POST /api/v1/admin/opname/sesi`):**
-   - Buat `opname_sesi` (`kode_sesi`, `judul`, `cakupan`: `semua`/`kategori`, `status = 'berjalan'`, `petugas_id`).
-   - Snapshot seluruh `eksemplar` sesuai cakupan ke `opname_detail` (`status_sistem_awal`, `sudah_dipindai = false`).
-2. **Fast-Scan Barcode (`POST /api/v1/admin/opname/sesi/{id}/pindai`):**
-   - Terima `kode_barcode` dan `status_fisik_temuan` (default `cocok`, atau `rusak` / `salah_lokasi`).
-   - Update `opname_detail` secara instan (`sudah_dipindai = true`, `dipindai_pada = NOW()`).
-3. **Tinjau Selisih / Diff (`GET /api/v1/admin/opname/sesi/{id}/selisih`):**
-   - Mengelompokkan hasil menjadi 3 kategori:
-     1. **Sesuai:** `sudah_dipindai = true` dan `status_fisik_temuan == 'cocok'`.
-     2. **Kondisi Berubah (Rusak/Salah Lokasi):** `sudah_dipindai = true` dan `status_fisik_temuan != 'cocok'`.
-     3. **Tidak Ditemukan (Hilang):** `sudah_dipindai = false` (kecuali yang memang sedang `dipinjam` aktif oleh warga).
-4. **Pengesahan / Commit Opname (`POST /api/v1/admin/opname/sesi/{id}/commit`):**
-   - Wajib `pesan_commit`.
-   - Dalam 1 transaksi DB: Perbarui massal status pada tabel `eksemplar` berdasarkan temuan akhir, ubah `opname_sesi.status = 'selesai_commit'`, `disahkan_pada = NOW()`, dan tulis 1 entri `log_audit` (`COMMIT_OPNAME`).
+1. **Prasyarat dan pembuatan sesi (`GET /api/v1/admin/opname/prasyarat`, `POST /api/v1/admin/opname`):**
+   - Backend menolak sesi jika terdapat pinjaman `aktif` atau `terlambat`. Penolakan tidak membatalkan reservasi.
+   - Jika tidak ada pinjaman aktif, backend membatalkan pengajuan `menunggu`/`siap_diambil` dan antrean `menunggu`, mengirim notifikasi kepada warga, lalu membuat snapshot seluruh eksemplar dalam satu transaksi.
+   - Snapshot menyimpan barcode, buku, penulis, sampul, lokasi rak, dan status eksemplar ketika sesi dibuat.
+2. **Fast-Scan Barcode (`POST /api/v1/admin/opname/{id}/pindai`):**
+   - Scanner kamera mengirim `kode_barcode`, kondisi `tersedia` atau `rusak`, dan kode akses sesi bila diperlukan.
+   - Backend memvalidasi eksemplar terhadap snapshot. Barcode tidak dikenal dan duplikat ditolak tanpa mengubah hasil sesi.
+   - Respons mengembalikan metadata buku dan jumlah verifikasi tersimpan pada sesi. UI tidak menghitung jumlah dari data simulasi.
+3. **Penyelesaian sesi (`POST /api/v1/admin/opname/{id}/selesai`):**
+   - Mengubah status sesi menjadi `menunggu_konfirmasi` dan menandai eksemplar yang tidak dipindai sebagai `hilang` pada hasil sesi saja.
+   - Inventaris utama belum berubah. Sesi tetap dapat dibatalkan sebelum konfirmasi.
+4. **Konfirmasi (`POST /api/v1/admin/opname/{id}/konfirmasi`):**
+   - Memeriksa ulang status eksemplar terhadap snapshot sebelum mengubah status sesi.
+   - Dalam satu transaksi, menerapkan kondisi akhir ke `eksemplar`, mengubah sesi menjadi `dikonfirmasi`, dan menulis audit.
+5. **Penahanan transaksi:** Konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean memakai advisory lock yang sama dengan pembuatan sesi. Backend menolak transaksi tersebut selama ada sesi `berlangsung` atau `menunggu_konfirmasi`.
 
 #### G. Manajemen Warga, Buka Blokir, & Hybrid Delete
 1. **CRUD Akun Warga:** Tambah, ubah profil/kelas/NIS/NIP, reset password, dan **Buka Blokir Sanksi Permanen** (`status_blokir = 'normal'`, `no_show_count = 0`, wajib `pesan_commit`).

@@ -70,11 +70,15 @@ enum StatusOpname {
   draf
   berjalan
   selesai_commit
+  berlangsung
+  menunggu_konfirmasi
+  dikonfirmasi
   dibatalkan
 }
 
 enum StatusTemuanOpname {
   cocok
+  tersedia
   rusak
   hilang
   salah_lokasi
@@ -159,6 +163,9 @@ model Pengguna {
   preferensi_notifikasi PreferensiNotifikasi?
   pelanggaran_pengajuan PelanggaranPengajuan[]
   opname_sesi           OpnameSesi[]
+  opname_dikonfirmasi   OpnameSesi[]           @relation("OpnameDikonfirmasi")
+  opname_dibatalkan     OpnameSesi[]           @relation("OpnameDibatalkan")
+  opname_detail_dipindai OpnameDetail[]        @relation("OpnameDetailDipindai")
   log_audit             LogAudit[]
   catatan_admin         CatatanAdmin[]
   kunjungan_tamu        KunjunganTamu[]        @relation("KunjunganPengunjung")
@@ -420,35 +427,56 @@ model PelanggaranPengajuan {
 }
 
 model OpnameSesi {
-  id            String       @id @default(uuid())
-  kode_sesi     String       @unique
-  judul         String
-  cakupan       String       @default("semua")
-  status        StatusOpname @default(berjalan)
-  petugas_id    String
-  pesan_commit  String?
-  dibuat_pada   DateTime     @default(now())
-  disahkan_pada DateTime?
+  id                   String       @id @default(uuid())
+  kode_sesi            String       @unique
+  judul                String
+  cakupan              String       @default("semua")
+  kode_akses_hash      String?
+  status               StatusOpname @default(berlangsung)
+  petugas_id           String
+  pesan_commit         String?
+  dibuat_pada          DateTime     @default(now())
+  dimulai_pada         DateTime     @default(now())
+  diselesaikan_pada    DateTime?
+  disahkan_pada        DateTime?
+  dikonfirmasi_oleh_id String?
+  dikonfirmasi_pada    DateTime?
+  dibatalkan_oleh_id   String?
+  dibatalkan_pada      DateTime?
+  alasan_batal         String?
 
-  petugas Pengguna       @relation(fields: [petugas_id], references: [id])
-  detail  OpnameDetail[]
+  petugas           Pengguna       @relation(fields: [petugas_id], references: [id])
+  dikonfirmasi_oleh Pengguna?      @relation("OpnameDikonfirmasi", fields: [dikonfirmasi_oleh_id], references: [id])
+  dibatalkan_oleh   Pengguna?      @relation("OpnameDibatalkan", fields: [dibatalkan_oleh_id], references: [id])
+  detail            OpnameDetail[]
 
+  @@index([status, dibuat_pada(sort: Desc)])
   @@map("opname_sesi")
 }
 
 model OpnameDetail {
-  id                  String              @id @default(uuid())
-  sesi_id             String
-  eksemplar_id        String
-  status_sistem_awal  StatusEksemplar
-  status_fisik_temuan StatusTemuanOpname?
-  sudah_dipindai      Boolean             @default(false)
-  dipindai_pada       DateTime?
+  id                    String              @id @default(uuid())
+  sesi_id               String
+  eksemplar_id          String
+  kode_barcode_snapshot String              @default("")
+  buku_id_snapshot      String              @default("")
+  judul_buku_snapshot   String              @default("")
+  penulis_buku_snapshot String              @default("")
+  cover_url_snapshot    String              @default("")
+  lokasi_rak_snapshot   String              @default("Rak A1")
+  status_sistem_awal    StatusEksemplar
+  status_fisik_temuan   StatusTemuanOpname?
+  sudah_dipindai        Boolean             @default(false)
+  dipindai_pada         DateTime?
+  dipindai_oleh_id      String?
 
-  sesi      OpnameSesi @relation(fields: [sesi_id], references: [id], onDelete: Cascade)
-  eksemplar Eksemplar  @relation(fields: [eksemplar_id], references: [id])
+  sesi          OpnameSesi @relation(fields: [sesi_id], references: [id], onDelete: Cascade)
+  eksemplar     Eksemplar  @relation(fields: [eksemplar_id], references: [id])
+  dipindai_oleh Pengguna?  @relation("OpnameDetailDipindai", fields: [dipindai_oleh_id], references: [id])
 
   @@unique([sesi_id, eksemplar_id])
+  @@index([sesi_id, sudah_dipindai])
+  @@index([sesi_id, kode_barcode_snapshot])
   @@map("opname_detail")
 }
 

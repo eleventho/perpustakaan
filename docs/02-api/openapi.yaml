@@ -255,10 +255,29 @@ paths:
         '500':
           $ref: '#/components/responses/ProblemInternalError'
 
+  /admin/denda:
+    get:
+      summary: Ambil Riwayat dan Denda Berjalan
+      description: Mengambil catatan denda yang tersimpan dan menghitung nominal berjalan untuk pinjaman yang belum dikembalikan.
+      operationId: daftar_denda_admin
+      responses:
+        '200':
+          description: Riwayat dan denda berjalan berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DendaAdminResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
   /profil/pelanggaran:
     get:
       summary: Ambil Riwayat Denda dan Pengajuan Tidak Diambil
-      description: Mengambil jumlah Pengajuan Tidak Diambil dalam 30 hari terakhir, riwayat catatan tersebut, dan denda warga.
+      description: Mengambil jumlah Pengajuan Tidak Diambil dalam 30 hari terakhir, riwayat catatan tersebut, denda tersimpan, dan nominal denda berjalan dari pinjaman yang belum dikembalikan.
       operationId: ambilPelanggaranProfil
       responses:
         '200':
@@ -1077,6 +1096,313 @@ paths:
         '404':
           $ref: '#/components/responses/ProblemNotFound'
 
+  # ============================================================================
+  # STOCK OPNAME
+  # ============================================================================
+  /admin/opname:
+    get:
+      summary: Daftar Sesi Stock Opname
+      description: Mengembalikan daftar sesi beserta jumlah pinjaman aktif yang menjadi prasyarat pembuatan sesi.
+      operationId: daftarSesiOpname
+      responses:
+        '200':
+          description: Daftar sesi dan prasyarat berhasil dimuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, prasyarat]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OpnameSesiRingkasan'
+                  prasyarat:
+                    $ref: '#/components/schemas/OpnamePrasyarat'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+    post:
+      summary: Buat Sesi Stock Opname
+      description: |
+        Menolak pembuatan sesi jika masih ada pinjaman aktif atau sesi opname belum tuntas.
+        Jika tidak ada pinjaman aktif, pengajuan peminjaman dan antrean aktif dibatalkan, warga terdampak diberi notifikasi, lalu snapshot eksemplar dibuat dalam satu transaksi.
+      operationId: buatSesiOpname
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameBuatSesiRequest'
+      responses:
+        '201':
+          description: Sesi dan snapshot berhasil dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpnameSesiDibuat'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/opname/prasyarat:
+    get:
+      summary: Periksa Prasyarat Stock Opname
+      operationId: cekPrasyaratOpname
+      responses:
+        '200':
+          description: Prasyarat sesi berhasil diperiksa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpnamePrasyarat'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+
+  /admin/opname/{id}:
+    get:
+      summary: Detail Sesi Stock Opname
+      operationId: detailSesiOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Snapshot dan hasil sesi berhasil dimuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpnameSesiDetail'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  /admin/opname/{id}/akses:
+    post:
+      summary: Verifikasi Kode Akses Sesi
+      operationId: verifikasiAksesOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameKodeAksesRequest'
+      responses:
+        '200':
+          description: Kode akses valid
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/opname/{id}/pindai:
+    post:
+      summary: Pindai Eksemplar Stock Opname
+      description: |
+        Memvalidasi barcode terhadap snapshot sesi dan menyimpan kondisi tersedia atau rusak.
+        Barcode di luar snapshot dan pemindaian duplikat ditolak tanpa mengganti hasil yang telah tersimpan.
+        Respons berisi metadata buku serta jumlah verifikasi aktual dari sesi, bukan nilai simulasi klien.
+      operationId: pindaiEksemplarOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnamePindaiRequest'
+      responses:
+        '200':
+          description: Eksemplar berhasil diverifikasi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OpnameHasilPindai'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/opname/{id}/selesai:
+    post:
+      summary: Selesaikan Pemindaian Stock Opname
+      description: Menetapkan sesi ke status menunggu konfirmasi dan menandai eksemplar yang belum dipindai sebagai hilang pada hasil sesi. Inventaris utama belum berubah.
+      operationId: selesaikanSesiOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sesi menunggu konfirmasi Admin
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OpnameStatusSesi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+
+  /admin/opname/{id}/konfirmasi:
+    post:
+      summary: Konfirmasi Hasil Stock Opname
+      description: Memeriksa status snapshot, menerapkan kondisi akhir ke inventaris dalam satu transaksi, dan mencatat audit.
+      operationId: konfirmasiSesiOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameKonfirmasiRequest'
+      responses:
+        '200':
+          description: Hasil sesi diterapkan ke inventaris
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OpnameKonfirmasiResult'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/opname/{id}/batal:
+    post:
+      summary: Batalkan Sesi Stock Opname
+      description: Membatalkan sesi tanpa mengubah status inventaris utama.
+      operationId: batalkanSesiOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameBatalRequest'
+      responses:
+        '200':
+          description: Sesi dibatalkan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OpnameStatusSesi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
   /buku/{id}/kelayakan:
     get:
       summary: Cek Kelayakan Pengajuan atau Antrean Pengguna
@@ -1129,6 +1455,7 @@ paths:
       description: |
         Mengajukan peminjaman untuk buku yang memiliki eksemplar berstatus 'tersedia'.
         Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan. `durasi_hari` mencatat permintaan warga, bukan persetujuan akhir.
+        Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
       operationId: createPengajuan
       requestBody:
         required: true
@@ -1168,6 +1495,7 @@ paths:
       description: |
         Mengantre judul buku yang tidak memiliki eksemplar berstatus tersedia.
         Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman dengan durasi permintaan tetap tersimpan.
+        Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
       operationId: createAntrean
       requestBody:
         required: true
@@ -1531,15 +1859,18 @@ paths:
           $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
         '404':
           $ref: '#/components/responses/ProblemNotFound'
 
-  /staff/sirkulasi/konfirmasi-pinjam:
+  /admin/sirkulasi/konfirmasi-pinjam:
     post:
       summary: Konfirmasi Peminjaman Buku di Meja Admin
       description: |
         Menyelesaikan transaksi peminjaman (baik alur Pengajuan Peminjaman Online maupun Pinjam Langsung Offline).
         Admin dapat menyetujui durasi yang diminta warga atau mengubahnya. Jika tidak ada reservasi, gunakan durasi standar dari kebijakan.
+        Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
       operationId: staffKonfirmasiPinjam
       requestBody:
         required: true
@@ -1560,6 +1891,8 @@ paths:
           $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
 
   /staff/sirkulasi/kembali:
     post:
@@ -1669,6 +2002,64 @@ components:
         email_aktivitas_literasi:
           type: boolean
 
+    DendaAdminResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nama_peminjam:
+                type: string
+              nomor_induk:
+                type: string
+              keterangan_warga:
+                type: string
+              judul_buku:
+                type: string
+              kode_barcode:
+                type: string
+              jumlah_hari_terlambat:
+                type: integer
+              nominal:
+                type: integer
+              status:
+                type: string
+                enum: [belum_lunas, lunas, dibebaskan]
+              dilunasi_pada:
+                type: [string, 'null']
+                format: date-time
+              created_at:
+                type: string
+                format: date-time
+        denda_berjalan:
+          type: array
+          items:
+            type: object
+            properties:
+              pinjaman_id:
+                type: string
+              nama_peminjam:
+                type: string
+              nomor_induk:
+                type: string
+              keterangan_warga:
+                type: string
+              judul_buku:
+                type: string
+              kode_barcode:
+                type: string
+              tanggal_jatuh_tempo:
+                type: string
+                format: date-time
+              jumlah_hari_terlambat:
+                type: integer
+              nominal:
+                type: integer
+
     PelanggaranProfilResponse:
       type: object
       properties:
@@ -1695,6 +2086,22 @@ components:
                     type: string
             total_denda_belum_lunas:
               type: integer
+            denda_berjalan:
+              type: array
+              items:
+                type: object
+                properties:
+                  pinjaman_id:
+                    type: string
+                  judul_buku:
+                    type: string
+                  tanggal_jatuh_tempo:
+                    type: string
+                    format: date-time
+                  jumlah_hari_terlambat:
+                    type: integer
+                  nominal:
+                    type: integer
             denda:
               type: array
               items:
@@ -2204,6 +2611,295 @@ components:
     # ============================================================================
     # RFC 9457 PROBLEM DETAILS FOR HTTP APIS (Standard Error Response)
     # ============================================================================
+    OpnameStatus:
+      type: string
+      enum: [berlangsung, menunggu_konfirmasi, dikonfirmasi, dibatalkan]
+
+    OpnameKondisi:
+      type: string
+      enum: [tersedia, rusak]
+
+    OpnameBuatSesiRequest:
+      type: object
+      required: [judul, kode_akses]
+      properties:
+        judul:
+          type: string
+          minLength: 3
+          maxLength: 120
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+
+    OpnameKodeAksesRequest:
+      type: object
+      required: [kode_akses]
+      properties:
+        kode_akses:
+          type: string
+          minLength: 1
+
+    OpnamePindaiRequest:
+      type: object
+      required: [kode_barcode, kondisi]
+      properties:
+        kode_barcode:
+          type: string
+          minLength: 1
+        kondisi:
+          $ref: '#/components/schemas/OpnameKondisi'
+        kode_akses:
+          type: string
+
+    OpnameKonfirmasiRequest:
+      type: object
+      properties:
+        pesan_commit:
+          type: string
+          maxLength: 300
+
+    OpnameBatalRequest:
+      type: object
+      properties:
+        alasan_batal:
+          type: string
+          maxLength: 300
+
+    OpnamePrasyarat:
+      type: object
+      required: [dapat_dimulai, jumlah_peminjaman_aktif]
+      properties:
+        dapat_dimulai:
+          type: boolean
+        jumlah_peminjaman_aktif:
+          type: integer
+          minimum: 0
+
+    OpnameRingkasan:
+      type: object
+      required:
+        - total_eksemplar
+        - total_terverifikasi
+        - total_belum_terverifikasi
+        - total_tersedia
+        - total_rusak
+        - total_hilang
+        - jumlah_perubahan_status
+      properties:
+        total_eksemplar:
+          type: integer
+        total_terverifikasi:
+          type: integer
+        total_belum_terverifikasi:
+          type: integer
+        total_tersedia:
+          type: integer
+        total_rusak:
+          type: integer
+        total_hilang:
+          type: integer
+        jumlah_perubahan_status:
+          type: integer
+
+    OpnameSesiRingkasan:
+      type: object
+      required:
+        - id
+        - kode_sesi
+        - judul
+        - status
+        - raw_status
+        - petugas_id
+        - petugas_nama
+        - dikonfirmasi_oleh_nama
+        - dibatalkan_oleh_nama
+        - alasan_batal
+        - pesan_commit
+        - punya_kode_akses
+        - dibuat_pada
+        - dimulai_pada
+        - diselesaikan_pada
+        - dikonfirmasi_pada
+        - dibatalkan_pada
+        - ringkasan
+      properties:
+        id:
+          type: string
+        kode_sesi:
+          type: string
+        judul:
+          type: string
+        status:
+          $ref: '#/components/schemas/OpnameStatus'
+        raw_status:
+          type: string
+        petugas_id:
+          type: string
+        petugas_nama:
+          type: string
+        dikonfirmasi_oleh_nama:
+          type: [string, 'null']
+        dibatalkan_oleh_nama:
+          type: [string, 'null']
+        alasan_batal:
+          type: [string, 'null']
+        pesan_commit:
+          type: [string, 'null']
+        punya_kode_akses:
+          type: boolean
+        dibuat_pada:
+          type: string
+          format: date-time
+        dimulai_pada:
+          type: string
+          format: date-time
+        diselesaikan_pada:
+          type: [string, 'null']
+          format: date-time
+        dikonfirmasi_pada:
+          type: [string, 'null']
+          format: date-time
+        dibatalkan_pada:
+          type: [string, 'null']
+          format: date-time
+        ringkasan:
+          $ref: '#/components/schemas/OpnameRingkasan'
+
+    OpnameDetailItem:
+      type: object
+      required:
+        - id
+        - eksemplar_id
+        - kode_barcode
+        - buku_id
+        - judul_buku
+        - penulis_buku
+        - cover_url
+        - lokasi_rak
+        - status_sistem_awal
+        - status_fisik_temuan
+        - sudah_dipindai
+        - dipindai_oleh_id
+        - dipindai_oleh_nama
+        - dipindai_pada
+      properties:
+        id:
+          type: string
+        eksemplar_id:
+          type: string
+        kode_barcode:
+          type: string
+        buku_id:
+          type: string
+        judul_buku:
+          type: string
+        penulis_buku:
+          type: string
+        cover_url:
+          type: string
+        lokasi_rak:
+          type: string
+        status_sistem_awal:
+          type: string
+        status_fisik_temuan:
+          oneOf:
+            - $ref: '#/components/schemas/OpnameKondisi'
+            - type: string
+              const: hilang
+            - type: 'null'
+        sudah_dipindai:
+          type: boolean
+        dipindai_oleh_id:
+          type: [string, 'null']
+        dipindai_oleh_nama:
+          type: [string, 'null']
+        dipindai_pada:
+          type: [string, 'null']
+          format: date-time
+
+    OpnameSesiDetail:
+      allOf:
+        - $ref: '#/components/schemas/OpnameSesiRingkasan'
+        - type: object
+          required: [detail]
+          properties:
+            detail:
+              type: array
+              items:
+                $ref: '#/components/schemas/OpnameDetailItem'
+
+    OpnameSesiDibuat:
+      type: object
+      required:
+        - id
+        - kode_sesi
+        - judul
+        - jumlah_pengajuan_dibatalkan
+        - jumlah_antrean_dibatalkan
+      properties:
+        id:
+          type: string
+        kode_sesi:
+          type: string
+        judul:
+          type: string
+        jumlah_pengajuan_dibatalkan:
+          type: integer
+        jumlah_antrean_dibatalkan:
+          type: integer
+
+    OpnameHasilPindai:
+      type: object
+      required:
+        - id
+        - kode_barcode
+        - judul_buku
+        - penulis_buku
+        - cover_url
+        - kondisi
+        - admin_nama
+        - dipindai_pada
+        - total_terverifikasi
+      properties:
+        id:
+          type: string
+        kode_barcode:
+          type: string
+        judul_buku:
+          type: string
+        penulis_buku:
+          type: string
+        cover_url:
+          type: string
+        kondisi:
+          $ref: '#/components/schemas/OpnameKondisi'
+        admin_nama:
+          type: string
+        dipindai_pada:
+          type: string
+          format: date-time
+        total_terverifikasi:
+          type: integer
+
+    OpnameStatusSesi:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/OpnameStatus'
+
+    OpnameKonfirmasiResult:
+      allOf:
+        - $ref: '#/components/schemas/OpnameStatusSesi'
+        - type: object
+          required: [jumlah_perubahan]
+          properties:
+            jumlah_perubahan:
+              type: integer
+
     ProblemDetails:
       type: object
       required: [type, title, status, code]
@@ -2235,6 +2931,24 @@ components:
             - STOK_HABIS
             - EKSEMPLAR_DIBOOKING_ORANG_LAIN
             - DURASI_TIDAK_VALID
+            - DATA_TIDAK_VALID
+            - KESALAHAN_INTERNAL
+            - TRANSAKSI_BERSAMAAN
+            - PINJAMAN_AKTIF_MENGHALANGI_OPNAME
+            - SESI_OPNAME_MASIH_BERLANGSUNG
+            - SESI_OPNAME_BERLANGSUNG
+            - SESI_OPNAME_TIDAK_DITEMUKAN
+            - SESI_OPNAME_TIDAK_BERLANGSUNG
+            - SESI_OPNAME_TIDAK_MENUNGGU_KONFIRMASI
+            - SESI_OPNAME_SUDAH_DIKONFIRMASI
+            - SESI_OPNAME_SUDAH_DIBATALKAN
+            - STATUS_SESI_OPNAME_TIDAK_VALID
+            - FORMAT_BARCODE_TIDAK_VALID
+            - EKSEMPLAR_TIDAK_ADA_DI_SNAPSHOT
+            - EKSEMPLAR_SUDAH_DIVERIFIKASI
+            - EKSEMPLAR_BERUBAH_SEJAK_SNAPSHOT
+            - KODE_AKSES_DIPERLUKAN
+            - KODE_AKSES_TIDAK_VALID
           example: "PINJAMAN_AKTIF"
         detail:
           type: string

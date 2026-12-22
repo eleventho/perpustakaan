@@ -148,6 +148,26 @@ export interface paths {
         patch: operations["simpanPreferensiAnimasiAscii"];
         trace?: never;
     };
+    "/admin/denda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ambil Riwayat dan Denda Berjalan
+         * @description Mengambil catatan denda yang tersimpan dan menghitung nominal berjalan untuk pinjaman yang belum dikembalikan.
+         */
+        get: operations["daftar_denda_admin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profil/pelanggaran": {
         parameters: {
             query?: never;
@@ -157,7 +177,7 @@ export interface paths {
         };
         /**
          * Ambil Riwayat Denda dan Pengajuan Tidak Diambil
-         * @description Mengambil jumlah Pengajuan Tidak Diambil dalam 30 hari terakhir, riwayat catatan tersebut, dan denda warga.
+         * @description Mengambil jumlah Pengajuan Tidak Diambil dalam 30 hari terakhir, riwayat catatan tersebut, denda tersimpan, dan nominal denda berjalan dari pinjaman yang belum dikembalikan.
          */
         get: operations["ambilPelanggaranProfil"];
         put?: never;
@@ -397,6 +417,164 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/opname": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar Sesi Stock Opname
+         * @description Mengembalikan daftar sesi beserta jumlah pinjaman aktif yang menjadi prasyarat pembuatan sesi.
+         */
+        get: operations["daftarSesiOpname"];
+        put?: never;
+        /**
+         * Buat Sesi Stock Opname
+         * @description Menolak pembuatan sesi jika masih ada pinjaman aktif atau sesi opname belum tuntas.
+         *     Jika tidak ada pinjaman aktif, pengajuan peminjaman dan antrean aktif dibatalkan, warga terdampak diberi notifikasi, lalu snapshot eksemplar dibuat dalam satu transaksi.
+         */
+        post: operations["buatSesiOpname"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/opname/prasyarat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Periksa Prasyarat Stock Opname */
+        get: operations["cekPrasyaratOpname"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/opname/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail Sesi Stock Opname */
+        get: operations["detailSesiOpname"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/opname/{id}/akses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verifikasi Kode Akses Sesi */
+        post: operations["verifikasiAksesOpname"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/opname/{id}/pindai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pindai Eksemplar Stock Opname
+         * @description Memvalidasi barcode terhadap snapshot sesi dan menyimpan kondisi tersedia atau rusak.
+         *     Barcode di luar snapshot dan pemindaian duplikat ditolak tanpa mengganti hasil yang telah tersimpan.
+         *     Respons berisi metadata buku serta jumlah verifikasi aktual dari sesi, bukan nilai simulasi klien.
+         */
+        post: operations["pindaiEksemplarOpname"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/opname/{id}/selesai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Selesaikan Pemindaian Stock Opname
+         * @description Menetapkan sesi ke status menunggu konfirmasi dan menandai eksemplar yang belum dipindai sebagai hilang pada hasil sesi. Inventaris utama belum berubah.
+         */
+        post: operations["selesaikanSesiOpname"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/opname/{id}/konfirmasi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Konfirmasi Hasil Stock Opname
+         * @description Memeriksa status snapshot, menerapkan kondisi akhir ke inventaris dalam satu transaksi, dan mencatat audit.
+         */
+        post: operations["konfirmasiSesiOpname"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/opname/{id}/batal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batalkan Sesi Stock Opname
+         * @description Membatalkan sesi tanpa mengubah status inventaris utama.
+         */
+        post: operations["batalkanSesiOpname"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/buku/{id}/kelayakan": {
         parameters: {
             query?: never;
@@ -451,6 +629,7 @@ export interface paths {
          * Ajukan Peminjaman Eksemplar Tersedia
          * @description Mengajukan peminjaman untuk buku yang memiliki eksemplar berstatus 'tersedia'.
          *     Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan. `durasi_hari` mencatat permintaan warga, bukan persetujuan akhir.
+         *     Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
          */
         post: operations["createPengajuan"];
         delete?: never;
@@ -472,6 +651,7 @@ export interface paths {
          * Masuk Antrean Online (FIFO)
          * @description Mengantre judul buku yang tidak memiliki eksemplar berstatus tersedia.
          *     Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman dengan durasi permintaan tetap tersimpan.
+         *     Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
          */
         post: operations["createAntrean"];
         delete?: never;
@@ -720,7 +900,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/staff/sirkulasi/konfirmasi-pinjam": {
+    "/admin/sirkulasi/konfirmasi-pinjam": {
         parameters: {
             query?: never;
             header?: never;
@@ -733,6 +913,7 @@ export interface paths {
          * Konfirmasi Peminjaman Buku di Meja Admin
          * @description Menyelesaikan transaksi peminjaman (baik alur Pengajuan Peminjaman Online maupun Pinjam Langsung Offline).
          *     Admin dapat menyetujui durasi yang diminta warga atau mengubahnya. Jika tidak ada reservasi, gunakan durasi standar dari kebijakan.
+         *     Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
          */
         post: operations["staffKonfirmasiPinjam"];
         delete?: never;
@@ -805,6 +986,36 @@ export interface components {
             email_koleksi_baru: boolean;
             email_aktivitas_literasi: boolean;
         };
+        DendaAdminResponse: {
+            data?: {
+                id?: string;
+                nama_peminjam?: string;
+                nomor_induk?: string;
+                keterangan_warga?: string;
+                judul_buku?: string;
+                kode_barcode?: string;
+                jumlah_hari_terlambat?: number;
+                nominal?: number;
+                /** @enum {string} */
+                status?: "belum_lunas" | "lunas" | "dibebaskan";
+                /** Format: date-time */
+                dilunasi_pada?: string | null;
+                /** Format: date-time */
+                created_at?: string;
+            }[];
+            denda_berjalan?: {
+                pinjaman_id?: string;
+                nama_peminjam?: string;
+                nomor_induk?: string;
+                keterangan_warga?: string;
+                judul_buku?: string;
+                kode_barcode?: string;
+                /** Format: date-time */
+                tanggal_jatuh_tempo?: string;
+                jumlah_hari_terlambat?: number;
+                nominal?: number;
+            }[];
+        };
         PelanggaranProfilResponse: {
             data?: {
                 jumlah_pengajuan_tidak_diambil_30_hari?: number;
@@ -817,6 +1028,14 @@ export interface components {
                     judul_buku?: string;
                 }[];
                 total_denda_belum_lunas?: number;
+                denda_berjalan?: {
+                    pinjaman_id?: string;
+                    judul_buku?: string;
+                    /** Format: date-time */
+                    tanggal_jatuh_tempo?: string;
+                    jumlah_hari_terlambat?: number;
+                    nominal?: number;
+                }[];
                 denda?: {
                     id?: string;
                     nominal?: number;
@@ -1078,6 +1297,112 @@ export interface components {
             /** @description Bernilai true jika antrean FIFO berubah menjadi pengajuan peminjaman */
             antrean_dipromosikan?: boolean;
         };
+        /** @enum {string} */
+        OpnameStatus: "berlangsung" | "menunggu_konfirmasi" | "dikonfirmasi" | "dibatalkan";
+        /** @enum {string} */
+        OpnameKondisi: "tersedia" | "rusak";
+        OpnameBuatSesiRequest: {
+            judul: string;
+            kode_akses: string;
+        };
+        OpnameKodeAksesRequest: {
+            kode_akses: string;
+        };
+        OpnamePindaiRequest: {
+            kode_barcode: string;
+            kondisi: components["schemas"]["OpnameKondisi"];
+            kode_akses?: string;
+        };
+        OpnameKonfirmasiRequest: {
+            pesan_commit?: string;
+        };
+        OpnameBatalRequest: {
+            alasan_batal?: string;
+        };
+        OpnamePrasyarat: {
+            dapat_dimulai: boolean;
+            jumlah_peminjaman_aktif: number;
+        };
+        OpnameRingkasan: {
+            total_eksemplar: number;
+            total_terverifikasi: number;
+            total_belum_terverifikasi: number;
+            total_tersedia: number;
+            total_rusak: number;
+            total_hilang: number;
+            jumlah_perubahan_status: number;
+        };
+        OpnameSesiRingkasan: {
+            id: string;
+            kode_sesi: string;
+            judul: string;
+            status: components["schemas"]["OpnameStatus"];
+            raw_status: string;
+            petugas_id: string;
+            petugas_nama: string;
+            dikonfirmasi_oleh_nama: string | null;
+            dibatalkan_oleh_nama: string | null;
+            alasan_batal: string | null;
+            pesan_commit: string | null;
+            punya_kode_akses: boolean;
+            /** Format: date-time */
+            dibuat_pada: string;
+            /** Format: date-time */
+            dimulai_pada: string;
+            /** Format: date-time */
+            diselesaikan_pada: string | null;
+            /** Format: date-time */
+            dikonfirmasi_pada: string | null;
+            /** Format: date-time */
+            dibatalkan_pada: string | null;
+            ringkasan: components["schemas"]["OpnameRingkasan"];
+        };
+        OpnameDetailItem: {
+            id: string;
+            eksemplar_id: string;
+            kode_barcode: string;
+            buku_id: string;
+            judul_buku: string;
+            penulis_buku: string;
+            cover_url: string;
+            lokasi_rak: string;
+            status_sistem_awal: string;
+            status_fisik_temuan: components["schemas"]["OpnameKondisi"] | "hilang" | null;
+            sudah_dipindai: boolean;
+            dipindai_oleh_id: string | null;
+            dipindai_oleh_nama: string | null;
+            /** Format: date-time */
+            dipindai_pada: string | null;
+        };
+        OpnameSesiDetail: components["schemas"]["OpnameSesiRingkasan"] & {
+            detail: components["schemas"]["OpnameDetailItem"][];
+        };
+        OpnameSesiDibuat: {
+            id: string;
+            kode_sesi: string;
+            judul: string;
+            jumlah_pengajuan_dibatalkan: number;
+            jumlah_antrean_dibatalkan: number;
+        };
+        OpnameHasilPindai: {
+            id: string;
+            kode_barcode: string;
+            judul_buku: string;
+            penulis_buku: string;
+            cover_url: string;
+            kondisi: components["schemas"]["OpnameKondisi"];
+            admin_nama: string;
+            /** Format: date-time */
+            dipindai_pada: string;
+            total_terverifikasi: number;
+        };
+        OpnameStatusSesi: {
+            id: string;
+            status: components["schemas"]["OpnameStatus"];
+        };
+        OpnameKonfirmasiResult: components["schemas"]["OpnameStatusSesi"] & {
+            jumlah_perubahan: number;
+        };
         ProblemDetails: {
             /**
              * Format: uri
@@ -1093,7 +1418,7 @@ export interface components {
              * @example PINJAMAN_AKTIF
              * @enum {string}
              */
-            code: "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "VALIDATION_ERROR" | "PINJAMAN_AKTIF" | "RESERVASI_AKTIF" | "DENDA_AKTIF" | "DIBLOKIR_SEMENTARA" | "DIBLOKIR_PERMANEN" | "ANTREAN_PENUH" | "STOK_HABIS" | "EKSEMPLAR_DIBOOKING_ORANG_LAIN" | "DURASI_TIDAK_VALID";
+            code: "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "VALIDATION_ERROR" | "PINJAMAN_AKTIF" | "RESERVASI_AKTIF" | "DENDA_AKTIF" | "DIBLOKIR_SEMENTARA" | "DIBLOKIR_PERMANEN" | "ANTREAN_PENUH" | "STOK_HABIS" | "EKSEMPLAR_DIBOOKING_ORANG_LAIN" | "DURASI_TIDAK_VALID" | "DATA_TIDAK_VALID" | "KESALAHAN_INTERNAL" | "TRANSAKSI_BERSAMAAN" | "PINJAMAN_AKTIF_MENGHALANGI_OPNAME" | "SESI_OPNAME_MASIH_BERLANGSUNG" | "SESI_OPNAME_BERLANGSUNG" | "SESI_OPNAME_TIDAK_DITEMUKAN" | "SESI_OPNAME_TIDAK_BERLANGSUNG" | "SESI_OPNAME_TIDAK_MENUNGGU_KONFIRMASI" | "SESI_OPNAME_SUDAH_DIKONFIRMASI" | "SESI_OPNAME_SUDAH_DIBATALKAN" | "STATUS_SESI_OPNAME_TIDAK_VALID" | "FORMAT_BARCODE_TIDAK_VALID" | "EKSEMPLAR_TIDAK_ADA_DI_SNAPSHOT" | "EKSEMPLAR_SUDAH_DIVERIFIKASI" | "EKSEMPLAR_BERUBAH_SEJAK_SNAPSHOT" | "KODE_AKSES_DIPERLUKAN" | "KODE_AKSES_TIDAK_VALID";
             /** @example Anda masih memiliki 1 pinjaman buku aktif yang belum dikembalikan. */
             detail?: string;
             /** @example /api/v1/reservasi/pengajuan */
@@ -1415,6 +1740,29 @@ export interface operations {
             };
             401: components["responses"]["ProblemUnauthorized"];
             422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    daftar_denda_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Riwayat dan denda berjalan berhasil diambil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DendaAdminResponse"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
             500: components["responses"]["ProblemInternalError"];
         };
     };
@@ -2120,6 +2468,280 @@ export interface operations {
             404: components["responses"]["ProblemNotFound"];
         };
     };
+    daftarSesiOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar sesi dan prasyarat berhasil dimuat */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpnameSesiRingkasan"][];
+                        prasyarat: components["schemas"]["OpnamePrasyarat"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+        };
+    };
+    buatSesiOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpnameBuatSesiRequest"];
+            };
+        };
+        responses: {
+            /** @description Sesi dan snapshot berhasil dibuat */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpnameSesiDibuat"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    cekPrasyaratOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prasyarat sesi berhasil diperiksa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpnamePrasyarat"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+        };
+    };
+    detailSesiOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Snapshot dan hasil sesi berhasil dimuat */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpnameSesiDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+        };
+    };
+    verifikasiAksesOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpnameKodeAksesRequest"];
+            };
+        };
+        responses: {
+            /** @description Kode akses valid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    pindaiEksemplarOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpnamePindaiRequest"];
+            };
+        };
+        responses: {
+            /** @description Eksemplar berhasil diverifikasi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                        data: components["schemas"]["OpnameHasilPindai"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    selesaikanSesiOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sesi menunggu konfirmasi Admin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                        data: components["schemas"]["OpnameStatusSesi"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+        };
+    };
+    konfirmasiSesiOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OpnameKonfirmasiRequest"];
+            };
+        };
+        responses: {
+            /** @description Hasil sesi diterapkan ke inventaris */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                        data: components["schemas"]["OpnameKonfirmasiResult"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    batalkanSesiOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OpnameBatalRequest"];
+            };
+        };
+        responses: {
+            /** @description Sesi dibatalkan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                        data: components["schemas"]["OpnameStatusSesi"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
     checkKelayakanBuku: {
         parameters: {
             query?: never;
@@ -2565,6 +3187,7 @@ export interface operations {
             401: components["responses"]["ProblemUnauthorized"];
             403: components["responses"]["ProblemForbidden"];
             404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
         };
     };
     staffKonfirmasiPinjam: {
@@ -2592,6 +3215,7 @@ export interface operations {
             400: components["responses"]["ProblemConflict"];
             401: components["responses"]["ProblemUnauthorized"];
             403: components["responses"]["ProblemForbidden"];
+            409: components["responses"]["ProblemConflict"];
         };
     };
     staffKembalikanBuku: {

@@ -4,6 +4,7 @@ import * as React from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type {
+  DendaBerjalanPelanggaranItem,
   DendaPelanggaranItem,
   PelanggaranPengajuanItem,
 } from "@/types/profile";
@@ -15,6 +16,7 @@ interface DataPelanggaran {
   batas_pengajuan_tidak_diambil: number;
   pengajuan_tidak_diambil: PelanggaranPengajuanItem[];
   total_denda_belum_lunas: number;
+  denda_berjalan: DendaBerjalanPelanggaranItem[];
   denda: DendaPelanggaranItem[];
 }
 
@@ -30,6 +32,7 @@ function isDataPelanggaran(value: unknown): value is DataPelanggaran {
     typeof data.batas_pengajuan_tidak_diambil === "number" &&
     Array.isArray(data.pengajuan_tidak_diambil) &&
     typeof data.total_denda_belum_lunas === "number" &&
+    Array.isArray(data.denda_berjalan) &&
     Array.isArray(data.denda)
   );
 }
@@ -197,16 +200,56 @@ export function TabPelanggaran({ refreshKey }: { refreshKey: number }) {
             <div className="flex flex-col gap-1 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h3 className="text-base font-semibold text-heading">Denda Keterlambatan</h3>
-                <p className="mt-1 text-sm text-muted-foreground">Total denda yang belum lunas.</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Total denda belum lunas, termasuk pinjaman yang masih berjalan.
+                </p>
               </div>
               <p className="text-lg font-bold tabular-nums text-destructive">
                 {formatRupiah(data.total_denda_belum_lunas)}
               </p>
             </div>
+            {data.denda_berjalan.length > 0 && (
+              <div className="space-y-3 border-b border-border py-4">
+                <div>
+                  <h4 className="text-sm font-semibold text-heading">Denda berjalan</h4>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Bertambah setiap 24 jam dan berhenti setelah buku dikembalikan.
+                  </p>
+                </div>
+                <ul className="divide-y divide-border">
+                  {data.denda_berjalan.map((item) => (
+                    <li
+                      key={item.pinjaman_id}
+                      className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                    >
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-medium text-heading">
+                          {item.judul_buku}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {item.jumlah_hari_terlambat} periode denda · Jatuh tempo{" "}
+                          {formatTanggal(item.tanggal_jatuh_tempo)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Berjalan
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums text-destructive">
+                          {formatRupiah(item.nominal)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {data.denda.length === 0 ? (
-              <p className="pt-4 text-sm text-muted-foreground">
-                Belum ada catatan denda keterlambatan.
-              </p>
+              data.denda_berjalan.length === 0 ? (
+                <p className="pt-4 text-sm text-muted-foreground">
+                  Belum ada catatan denda keterlambatan.
+                </p>
+              ) : null
             ) : (
               <ul className="divide-y divide-border">
                 {data.denda.map((item) => (

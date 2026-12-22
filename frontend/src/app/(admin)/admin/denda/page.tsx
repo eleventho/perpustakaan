@@ -11,7 +11,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
-import { AlertTriangle, CheckCircle2, MoreHorizontal } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  MoreHorizontal,
+  RefreshCw,
+} from "lucide-react";
 
 interface DendaRow {
   id: string;
@@ -26,10 +31,30 @@ interface DendaRow {
   created_at: string;
 }
 
+interface DendaBerjalanRow {
+  pinjaman_id: string;
+  nama_peminjam: string;
+  nomor_induk: string;
+  keterangan_warga: string;
+  judul_buku: string;
+  kode_barcode: string;
+  jumlah_hari_terlambat: number;
+  nominal: number;
+  tanggal_jatuh_tempo: string;
+}
+
+const formatTanggal = (tanggal: string) =>
+  new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(tanggal));
+
 export default function DendaAdminPage() {
   const { toast } = useToast();
   const [items, setItems] = React.useState<DendaRow[]>([]);
+  const [dendaBerjalan, setDendaBerjalan] = React.useState<DendaBerjalanRow[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [pendingAction, setPendingAction] = React.useState<{
     id: string;
     status: "lunas" | "dibebaskan";
@@ -39,31 +64,42 @@ export default function DendaAdminPage() {
 
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch("/api/v1/admin/denda", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setItems(data.data || []);
+      const data = await res.json().catch(() => null);
+      if (
+        !res.ok ||
+        !Array.isArray(data?.data) ||
+        !Array.isArray(data?.denda_berjalan)
+      ) {
+        throw new Error(
+          typeof data?.detail === "string"
+            ? data.detail
+            : "Gagal memuat data denda."
+        );
       }
+      setItems(data.data);
+      setDendaBerjalan(data.denda_berjalan);
+      setLoadError(null);
+    } catch (error) {
+      console.error("Pemuatan data denda admin gagal:", error);
+      setItems([]);
+      setDendaBerjalan([]);
+      setLoadError(
+        error instanceof Error ? error.message : "Gagal memuat data denda."
+      );
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/admin/denda", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setItems(data.data || []);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData]);
 
   const handleSettle = async (id: string, status: "lunas" | "dibebaskan") => {
     if (pendingAction) return;
@@ -138,7 +174,8 @@ export default function DendaAdminPage() {
 
   const totalBelumLunas = items
     .filter((d) => d.status === "belum_lunas")
-    .reduce((acc, d) => acc + d.nominal, 0);
+    .reduce((acc, d) => acc + d.nominal, 0) +
+    dendaBerjalan.reduce((acc, d) => acc + d.nominal, 0);
 
   return (
     <div className="space-y-6">
@@ -150,11 +187,88 @@ export default function DendaAdminPage() {
 
         <div className="rounded-lg border border-border bg-card px-4 py-2 text-xs">
           <span className="text-muted-foreground">Total Belum Lunas: </span>
-          <span className="font-bold text-destructive">
-            Rp {totalBelumLunas.toLocaleString("id-ID")}
-          </span>
+          {loadError ? (
+            <span className="font-semibold text-destructive">Tidak tersedia</span>
+          ) : (
+            <span className="font-bold text-destructive">
+              Rp {totalBelumLunas.toLocaleString("id-ID")}
+            </span>
+          )}
         </div>
       </div>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-col items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-sm text-destructive">{loadError}</p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isLoading}
+            onClick={() => void loadData()}
+            className="min-h-11 gap-2"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Coba Lagi
+          </Button>
+        </div>
+      )}
+
+      {dendaBerjalan.length > 0 && (
+        <section
+          aria-labelledby="denda-berjalan-heading"
+          className="rounded-xl border border-border bg-card p-4"
+        >
+          <div className="border-b border-border pb-3">
+            <h2
+              id="denda-berjalan-heading"
+              className="text-base font-semibold text-heading"
+            >
+              Denda berjalan
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Nominal dihitung selama pinjaman terlambat dan berhenti setelah buku dikembalikan.
+            </p>
+          </div>
+          <ul className="divide-y divide-border">
+            {dendaBerjalan.map((denda) => (
+              <li
+                key={denda.pinjaman_id}
+                className="flex min-w-0 flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold text-heading">
+                    {denda.nama_peminjam}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {denda.nomor_induk} · {denda.keterangan_warga}
+                  </p>
+                  <p className="mt-1 break-words text-sm text-foreground">
+                    {denda.judul_buku}
+                  </p>
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {denda.kode_barcode}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
+                  <div className="text-left sm:text-right">
+                    <p className="text-xs text-muted-foreground">
+                      {denda.jumlah_hari_terlambat} periode · Jatuh tempo{" "}
+                      {formatTanggal(denda.tanggal_jatuh_tempo)}
+                    </p>
+                    <p className="mt-1 text-sm font-bold tabular-nums text-destructive">
+                      Rp {denda.nominal.toLocaleString("id-ID")}
+                    </p>
+                  </div>
+                  <Badge variant="outline">Berjalan</Badge>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="rounded-xl border border-border bg-card p-4">
         <BulkActionToolbar count={selectedIds.size} noun="denda" onExport={exportSelected} onClear={() => setSelectedIds(new Set())}>
@@ -181,10 +295,16 @@ export default function DendaAdminPage() {
                     Memuat data...
                   </td>
                 </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
+                    Riwayat denda tidak dapat dimuat.
+                  </td>
+                </tr>
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-muted-foreground">
-                    Tidak ada catatan denda.
+                    Belum ada riwayat denda yang tercatat.
                   </td>
                 </tr>
               ) : (
