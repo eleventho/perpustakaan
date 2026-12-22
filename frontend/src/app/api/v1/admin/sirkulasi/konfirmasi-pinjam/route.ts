@@ -18,6 +18,10 @@ import {
   terbitkanKedaluwarsaBatch,
   type HasilKedaluwarsa,
 } from "@/server/pengingat-pengajuan";
+import {
+  cariSesiOpnameBelumTuntas,
+  kunciTransaksiOpname,
+} from "@/server/opname/lock";
 
 const konfirmasiSchema = z.object({
   pengguna_id: z.string().min(1),
@@ -42,6 +46,22 @@ export async function POST(request: NextRequest) {
 
     let kedaluwarsaDiproses: HasilKedaluwarsa[] = [];
     const hasilTransaksi = await prisma.$transaction(async (tx) => {
+      await kunciTransaksiOpname(tx);
+      const sesiOpname = await cariSesiOpnameBelumTuntas(tx);
+      if (sesiOpname) {
+        metric("sirkulasi.pinjaman.ditahan_opname", 1, {
+          hasil: "ditolak",
+        });
+        return {
+          error: {
+            status: 409,
+            code: "SESI_OPNAME_BERLANGSUNG",
+            title: "Peminjaman Ditahan",
+            detail: `Peminjaman baru ditahan selama sesi stock opname "${sesiOpname.judul}" belum dituntaskan.`,
+          },
+        };
+      }
+
       const eksemplarAwal = await tx.eksemplar.findFirst({
         where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
         select: { id: true, buku_id: true },

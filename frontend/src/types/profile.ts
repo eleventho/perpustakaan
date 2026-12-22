@@ -87,3 +87,11 @@ export interface DendaPelanggaranItem {
   created_at: string;
   judul_buku: string;
 }
+
+export interface DendaBerjalanPelanggaranItem {
+  pinjaman_id: string;
+  nominal: number;
+  jumlah_hari_terlambat: number;
+  tanggal_jatuh_tempo: string;
+  judul_buku: string;
+}

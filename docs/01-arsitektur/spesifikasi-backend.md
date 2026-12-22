@@ -121,16 +121,17 @@ Setiap baris commit wajib menyimpan:
 
 ---
 
-## 5. Standar Modul Stock Opname (*Fast-Scan & Commit*)
+## 5. Standar Modul Stock Opname
 
-Untuk mendukung Stock Opname yang nyaman dan akurat:
-1. **Tabel `opname_sesi`**: `id`, `kode_sesi`, `judul`, `cakupan` (`semua` / `kategori`), `kategori_id`, `status` (`draf`, `berjalan`, `selesai_commit`, `dibatalkan`), `petugas_id`, `pesan_commit`, `dibuat_pada`, `disahkan_pada`.
-2. **Tabel `opname_detail`**: `id`, `sesi_id`, `eksemplar_id`, `status_sistem_awal`, `status_fisik_temuan` (`cocok`, `rusak`, `hilang`, `salah_lokasi`), `sudah_dipindai` (boolean), `dipindai_pada`.
-3. **Alur Kerja Backend:**
-   - Buka Sesi $\rightarrow$ Mengambil snapshot seluruh eksemplar sesuai cakupan.
-   - Fast-Scan Barcode (`POST /api/v1/staf/opname/{id}/pindai`) $\rightarrow$ Menandai `sudah_dipindai = true` secara cepat per barcode.
-   - Tinjau Selisih (*Diff*) $\rightarrow$ Mengembalikan 3 kelompok: Sesuai, Kondisi Berubah (Rusak), dan Tidak Ditemukan (Hilang).
-   - Pengesahan (*Commit Opname*) $\rightarrow$ Memperbarui status tabel `eksemplar` secara massal dalam 1 transaksi database + menulis 1 entri `log_audit` lengkap dengan `pesan_commit`.
+1. `opname_sesi` menyimpan identitas sesi, petugas, kode akses, status, waktu mulai, waktu penyelesaian, waktu konfirmasi, dan alasan pembatalan.
+2. `opname_detail` menyimpan snapshot barcode, buku, penulis, sampul, lokasi rak, dan status eksemplar saat sesi dibuat. Snapshot menjaga hasil tetap merujuk pada data yang diperiksa meskipun katalog kemudian berubah.
+3. Admin hanya dapat membuat sesi jika tidak ada pinjaman berstatus `aktif` atau `terlambat` dan tidak ada sesi opname yang belum dituntaskan. Jika masih ada pinjaman aktif, backend menolak sesi tanpa membatalkan reservasi. Jika tidak ada pinjaman aktif, backend membatalkan pengajuan berstatus `menunggu` atau `siap_diambil` dan antrean berstatus `menunggu`, lalu membuat notifikasi in-app bagi warga terdampak dalam transaksi pembuatan sesi.
+4. Scanner mengirim barcode dan kondisi `tersedia` atau `rusak` ke `POST /api/v1/admin/opname/{id}/pindai`. Backend mencocokkan barcode ke snapshot, menolak duplikat, lalu mengembalikan metadata eksemplar dan jumlah hasil verifikasi yang tersimpan.
+5. Status sesi baru mengikuti alur `berlangsung` ke `menunggu_konfirmasi`, lalu `dikonfirmasi` atau `dibatalkan`. Eksemplar yang belum dipindai menjadi temuan `hilang` ketika sesi diselesaikan, tetapi belum mengubah inventaris.
+6. Konfirmasi memeriksa ulang snapshot, menerapkan kondisi akhir ke inventaris dalam satu transaksi, dan mencatat audit. Pembatalan sesi tidak mengubah inventaris.
+7. Backend menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean selama sesi berlangsung atau menunggu konfirmasi. Scanner membuka kamera hanya saat BILIK berjalan dalam mode standalone di ponsel Android atau iPhone. Manifest menyediakan ikon instalasi; panduan pemasangan mengikuti browser masing-masing. Pemeriksaan mode standalone dan jenis perangkat di klien adalah pembatas UX, bukan bukti keamanan untuk API. Endpoint tetap wajib memeriksa sesi, peran admin, dan kode akses sesi. Setiap hasil scan harus mendapat respons backend; pemindaian dan penyimpanan offline tidak tersedia.
+
+Nilai status lama `draf`, `berjalan`, dan `selesai_commit` tetap dibaca untuk data historis. Sesi baru memakai status terbaru di atas.
 
 ---
 
@@ -146,7 +147,7 @@ Untuk mendukung Stock Opname yang nyaman dan akurat:
 
 ### 6.3 Pemicu Transaksi & Tugas Terjadwal
 1. **Kedaluwarsa Pengajuan:** Sebelum aksi yang memakai warga atau buku terkait, backend memproses pengajuan yang sudah melewati tenggat di dalam transaksi yang sama. Pengajuan dilepas dan antrean FIFO dipromosikan tanpa menunggu scheduler. Supabase Cron menjalankan rekonsiliasi cadangan dan pemicu pengingat setiap menit, bukan penentu kelayakan aksi berikutnya.
-2. **Keterlambatan & Denda:** Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Perhitungan berhenti saat buku dikembalikan dan nilai final disimpan pada transaksi pengembalian. Scheduler Supabase memanggil handler backend setiap menit untuk merekonsiliasi status dan catatan denda serta mengirim pemberitahuan. Tanpa pemicu terjadwal, serverless tidak dapat mengirim perubahan spontan saat sistem idle.
+2. **Keterlambatan & Denda:** Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Profil warga dan daftar Admin menghitung denda berjalan dari pinjaman yang belum dikembalikan, sehingga tampilan nominal tidak menunggu scheduler. Perhitungan berhenti saat buku dikembalikan dan nilai final disimpan pada transaksi pengembalian. Scheduler Supabase memanggil handler backend setiap menit untuk merekonsiliasi status dan catatan denda serta mengirim pemberitahuan. Tanpa pemicu terjadwal, serverless tidak dapat mengirim perubahan spontan saat sistem idle.
 3. **Job Pengingat Pengembalian:** Kirim pengingat H-3, H-1, dan Hari-H sebelum tanggal jatuh tempo pengembalian.
 
 Supabase Cron (`pg_cron`) mengirim HTTP POST melalui `pg_net` ke handler
@@ -191,25 +192,27 @@ dibatasi 40 notifikasi dan disegarkan melalui event realtime.
 ## 8. Status Implementasi Modul Prioritas
 
 Catatan ini membedakan spesifikasi target dari kondisi kode saat ini. Status
-berikut ditinjau pada 19 Desember 2026.
+berikut ditinjau pada 22 Desember 2026.
 
 | Modul | Kondisi implementasi | Pekerjaan logika yang tersisa |
 |---|---|---|
 | Buku Tamu | Pencatatan kartu dan manual, deduplikasi 10 detik, audit, pencarian, filter tanggal, ringkasan, pagination, ekspor, dan sinkronisasi realtime sudah tersedia. | Pemindaian kartu saat ini mencocokkan nilai yang dibaca dengan `nomor_induk`. Jika pembaca RFID mengirim UID kartu yang berbeda, diperlukan pemetaan UID ke warga dan pengujian dengan perangkat sebenarnya. |
-| Stock Opname | Ada sesi, snapshot eksemplar, pencatatan hasil pindai, pengesahan transaksi, dan audit. | Alur belum lengkap: UI hanya mengirim temuan `cocok`; eksemplar yang tidak dipindai tidak otomatis ditandai `hilang`; temuan `salah_lokasi` belum diterapkan; endpoint pindai belum memeriksa sesi masih berjalan; pembuatan sesi belum mencegah lebih dari satu sesi berjalan. |
+| Stock Opname | Sesi dan snapshot menyimpan metadata eksemplar; pemindaian kamera memvalidasi barcode ke backend; hasil duplikat ditolak; sesi menunggu konfirmasi sebelum inventaris berubah; perubahan inventaris dicatat dalam audit; transaksi peminjaman ditahan selama sesi belum tuntas. Dua migrasi Prisma sudah diterapkan ke basis data yang terhubung dan status migrasi serta kolom snapshot sudah diverifikasi. Manifest menyediakan ikon 192×192 dan 512×512, metadata aplikasi iOS, serta mode standalone. UI scanner membatasi kamera ke ponsel Android/iPhone yang membuka BILIK sebagai aplikasi terpasang dan menyediakan panduan pemasangan. | Izin kamera dan pemindaian melalui perangkat nyata pada origin HTTPS belum diuji. Scan tetap memerlukan koneksi backend; service worker dan cache offline sengaja tidak digunakan agar data sesi tidak disajikan sebagai hasil valid saat koneksi terputus. Pemeriksaan standalone/perangkat di klien bukan kontrol keamanan API. |
 | Laporan & Statistik | UI statistik tersedia. Moderasi laporan ulasan memiliki daftar, detail, keputusan, dan notifikasi admin. | Kontrak API bertabrakan: halaman statistik meminta agregat dari `/api/v1/admin/laporan`, tetapi endpoint tersebut mengembalikan daftar laporan ulasan. Pisahkan kontrak statistik dari moderasi laporan ulasan sebelum modul ini dinyatakan berfungsi. |
 
 ### Urutan penyelesaian
 
 1. Pisahkan endpoint dan bentuk respons statistik dari endpoint moderasi laporan
    ulasan, lalu validasi seluruh agregat dan filter periode.
-2. Lengkapi alur selisih Stock Opname, validasi status sesi di backend, dan
-   terapkan hasil opname secara atomik serta tercatat di audit.
+2. Pengguna menguji izin kamera dan pemindaian Stock Opname pada perangkat
+   nyata melalui origin HTTPS. Jangan menganggap pembatasan UI PWA sebagai
+   kontrol keamanan API.
 3. Pastikan format keluaran pembaca kartu Buku Tamu. Tambahkan pemetaan UID
    hanya jika perangkat menggunakan UID yang berbeda dari nomor induk.
-4. Setelah logika bisnis selesai, rencanakan modularisasi, perluasan pagination
-   lintas modul, dan PWA sebagai tahap terpisah. Ketiganya bukan fokus tahap ini.
+4. Dukungan pemindaian offline tidak termasuk karena setiap barcode perlu
+   divalidasi backend.
 
-Notifikasi untuk aktivitas Buku Tamu dan Stock Opname belum dibuat. Pembatalan
-pengajuan oleh warga memicu sinkronisasi realtime admin, tetapi tidak membuat
-notifikasi admin tersimpan.
+Stock Opname membuat notifikasi in-app untuk warga yang pengajuan atau
+antreannya dibatalkan saat sesi dimulai. Sistem belum mengirim notifikasi
+terpisah kepada Admin untuk perubahan status sesi. Aktivitas Buku Tamu juga
+belum membuat notifikasi.

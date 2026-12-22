@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { prisma } from "@/server/prisma";
+import { hitungDendaBerjalan } from "@/server/denda-keterlambatan";
 
 const BATAS_HARI = 30;
 const MILIDETIK_PER_HARI = 24 * 60 * 60 * 1000;
@@ -18,9 +19,16 @@ export async function GET() {
       return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
     }
 
-    const batasWaktu = new Date(Date.now() - BATAS_HARI * MILIDETIK_PER_HARI);
-    const [jumlahPengajuanTidakDiambil, pelanggaran, dendaAktif, dendaTerbaru] =
-      await Promise.all([
+    const sekarang = new Date();
+    const batasWaktu = new Date(sekarang.getTime() - BATAS_HARI * MILIDETIK_PER_HARI);
+    const [
+      jumlahPengajuanTidakDiambil,
+      pelanggaran,
+      dendaAktif,
+      dendaTerbaru,
+      pinjamanTerlambat,
+      kebijakan,
+    ] = await Promise.all([
         prisma.pelanggaranPengajuan.count({
           where: {
             pengguna_id: sesi.pengguna.id,
@@ -62,6 +70,7 @@ export async function GET() {
             created_at: true,
             pinjaman: {
               select: {
+                id: true,
                 eksemplar: {
                   select: { buku: { select: { judul: true } } },
                 },
@@ -71,7 +80,60 @@ export async function GET() {
           orderBy: { created_at: "desc" },
           take: 10,
         }),
+        prisma.pinjaman.findMany({
+          where: {
+            pengguna_id: sesi.pengguna.id,
+            status: { in: ["aktif", "terlambat"] },
+            tanggal_kembali: null,
+            tanggal_jatuh_tempo: { lt: sekarang },
+          },
+          select: {
+            id: true,
+            tanggal_jatuh_tempo: true,
+            denda: { select: { nominal: true, status: true } },
+            eksemplar: {
+              select: { buku: { select: { judul: true } } },
+            },
+          },
+        }),
+        prisma.kebijakanSistem.findUnique({
+          where: { id: "default" },
+          select: { denda_per_hari: true },
+        }),
       ]);
+
+    const tarifPer24Jam = kebijakan?.denda_per_hari ?? 500;
+    const pinjamanBerjalanIds = new Set(pinjamanTerlambat.map((item) => item.id));
+    const dendaBerjalan = pinjamanTerlambat.flatMap((item) => {
+      if (item.denda && item.denda.status !== "belum_lunas") return [];
+
+      const rincian = hitungDendaBerjalan(
+        item.tanggal_jatuh_tempo,
+        tarifPer24Jam,
+        sekarang
+      );
+      if (!rincian) return [];
+
+      return [{
+        pinjaman_id: item.id,
+        judul_buku: item.eksemplar.buku.judul,
+        tanggal_jatuh_tempo: item.tanggal_jatuh_tempo.toISOString(),
+        ...rincian,
+      }];
+    });
+    const nominalTersimpanBerjalan = pinjamanTerlambat.reduce(
+      (total, item) =>
+        total +
+        (item.denda?.status === "belum_lunas" ? item.denda.nominal : 0),
+      0
+    );
+    const nominalBerjalan = dendaBerjalan.reduce(
+      (total, item) => total + item.nominal,
+      0
+    );
+    const dendaRiwayat = dendaTerbaru.filter(
+      (item) => !pinjamanBerjalanIds.has(item.pinjaman.id)
+    );
 
     hasil = "berhasil";
     return NextResponse.json({
@@ -86,8 +148,12 @@ export async function GET() {
           kode_reservasi: item.reservasi.kode_reservasi,
           judul_buku: item.reservasi.buku.judul,
         })),
-        total_denda_belum_lunas: dendaAktif._sum.nominal ?? 0,
-        denda: dendaTerbaru.map((item) => ({
+        total_denda_belum_lunas:
+          (dendaAktif._sum.nominal ?? 0) -
+          nominalTersimpanBerjalan +
+          nominalBerjalan,
+        denda_berjalan: dendaBerjalan,
+        denda: dendaRiwayat.map((item) => ({
           id: item.id,
           nominal: item.nominal,
           jumlah_hari_terlambat: item.jumlah_hari_terlambat,

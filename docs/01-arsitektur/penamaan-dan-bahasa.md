@@ -33,7 +33,7 @@ Tim Backend dan Frontend wajib mengikuti standar penamaan berikut saat melakukan
 | **Status Pinjaman** | `ACTIVE`, `OVERDUE`, `RETURNED` | **`aktif`**, **`terlambat`**, **`selesai`** |
 | **Status Denda** | `UNPAID`, `PAID`, `WAIVED` | **`belum_lunas`**, **`lunas`**, **`dibebaskan`** |
 | **Status Perpanjangan** | `PENDING`, `APPROVED`, `REJECTED` | **`menunggu`**, **`disetujui`**, **`ditolak`** |
-| **Status Opname** | — | **`draf`**, **`berjalan`**, **`selesai_commit`**, **`dibatalkan`** |
+| **Status Opname** | `draf`, `berjalan`, `selesai_commit` (data historis) | **`berlangsung`**, **`menunggu_konfirmasi`**, **`dikonfirmasi`**, **`dibatalkan`** |
 | **Status Pengiriman Email** | `QUEUED`, `SENT`, `FAILED` | **`antre_kirim`**, **`terkirim`**, **`gagal`**, **`coba_ulang`** |
 | **Filter Status Sirkulasi** | `menunggu_booking` | **`menunggu_pengambilan`** |
 | **Alasan Pembatalan** | — | **`rusak`**, **`batal_warga`**, **`lainnya`** |
@@ -46,3 +46,4 @@ Tim Backend dan Frontend wajib mengikuti standar penamaan berikut saat melakukan
 - **Endpoint REST API:** Gunakan kata benda jamak/domain Bahasa Indonesia (`/api/v1/katalog`, `/api/v1/reservasi/pengajuan`, `/api/v1/reservasi/antre`, `/api/v1/staf/sirkulasi/konfirmasi-pinjam`, `/api/v1/staf/opname`).
 - **Tipe & Interface TypeScript / Backend DTO:** Gunakan *PascalCase* untuk nama tipe (`StatusEksemplar`, `AjuanPerpanjangan`), dan `snake_case` Bahasa Indonesia untuk properti payload JSON agar selaras 1:1 dengan respons API dan kolom database.
 - **Pesan Sistem & Error Code:** Gunakan kode error uppercase Bahasa Indonesia (`EKSEMPLAR_DIRESERVASI_ORANG_LAIN`, `DENDA_BELUM_LUNAS`, `ANTREAN_PENUH`, `KUOTA_PINJAM_PENUH`, `AKSES_DITOLAK`) dengan detail pesan ramah pengguna dalam Bahasa Indonesia baku.
+- Status lama Stock Opname (`draf`, `berjalan`, `selesai_commit`) hanya dipertahankan untuk kompatibilitas data historis. Sesi baru menggunakan status pada pemetaan terbaru.

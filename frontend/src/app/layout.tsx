@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
@@ -23,10 +23,23 @@ export const metadata: Metadata = {
   title: "Perpustakaan Digital SMK TI Bazma",
   description:
     "Sistem informasi perpustakaan digital berbasis web untuk SMK TI Bazma - Yayasan BAZMA Pertamina",
+  applicationName: "BILIK",
+  appleWebApp: {
+    capable: true,
+    title: "BILIK",
+    statusBarStyle: "default",
+  },
   icons: {
     icon: "/FAV.ico",
     shortcut: "/FAV.ico",
+    apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#132B6D",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default async function RootLayout({

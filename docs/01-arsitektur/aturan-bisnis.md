@@ -100,7 +100,7 @@
 ## 7. Denda, Pelunasan, & Koreksi
 
 1. **Satu Denda Final per Pinjaman:** Setiap pinjaman hanya memiliki satu catatan denda. Scheduler Supabase dan proses pengembalian memperbarui catatan yang sama; denda tidak dibuat ganda.
-   Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Perhitungan berhenti saat buku dikembalikan, dan nilai final disimpan pada transaksi pengembalian. Scheduler Supabase merekonsiliasi catatan serta mengirim pemberitahuan, tetapi bukan penentu kelayakan transaksi.
+   Backend mengenakan denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Profil warga dan daftar Admin menghitung denda berjalan dari pinjaman yang belum dikembalikan, sehingga nominalnya tidak menunggu scheduler. Perhitungan berhenti saat buku dikembalikan, dan nilai final disimpan pada transaksi pengembalian. Scheduler Supabase merekonsiliasi catatan serta mengirim pemberitahuan, tetapi bukan penentu kelayakan transaksi.
 2. **Pelunasan Penuh (V1):** Denda hanya dapat dilunasi atau dibebaskan setelah pinjaman diselesaikan melalui pengembalian buku, termasuk konfirmasi petugas bila buku rusak atau hilang. Pembayaran dilakukan tunai/manual di meja petugas dan harus lunas penuh (`belum_lunas` $\rightarrow$ `lunas`); pembayaran sebagian belum didukung.
 3. **Pembukaan Blokir Otomatis:** Begitu seluruh denda warga berstatus `lunas` atau `dibebaskan`, hambatan pinjam karena denda seketika terbuka.
 4. **CRUD & Koreksi Massal:** Admin berwenang melakukan koreksi nominal atau pembebasan denda (termasuk memilih beberapa warga sekaligus / *batch*), dan setiap konfirmasi wajib menyertakan **catatan commit** ke dalam `log_audit`.
@@ -112,3 +112,12 @@
 3. Jabatan `siswa` wajib memiliki nilai `kelas` dan `jurusan`.
 4. Jabatan `guru` dan `staf` menyimpan `-` pada `kelas` dan `jurusan`; kedua kolom tidak dapat diubah pada formulir data warga.
 5. Migrasi data roster lama menetapkan data yang sudah ada sebagai `siswa`, kelas `XII`, jurusan `SIJA`.
+
+## 9. Stock Opname
+
+1. Admin hanya dapat memulai sesi ketika tidak ada pinjaman berstatus `aktif` atau `terlambat`. Jika masih ada, backend menolak pembuatan sesi dan tidak membatalkan reservasi.
+2. Jika pinjaman aktif berjumlah nol, backend membatalkan pengajuan berstatus `menunggu` atau `siap_diambil` serta antrean berstatus `menunggu` dalam transaksi yang sama dengan pembuatan sesi. Setiap warga terdampak menerima notifikasi berisi alasan dan informasi bahwa pengajuan atau antrean dapat dibuat kembali setelah sesi selesai.
+3. Sesi menyimpan snapshot eksemplar, termasuk barcode, judul, penulis, sampul, lokasi rak, dan status awal. Pemindaian hanya memvalidasi eksemplar yang tercatat pada snapshot.
+4. Status pemindaian `tersedia` atau `rusak` berasal dari respons backend. Barcode tidak valid dan duplikat ditolak tanpa mengubah hasil sesi. Eksemplar yang belum dipindai ditandai `hilang` saat sesi diselesaikan, tetapi perubahan inventaris menunggu konfirmasi Admin.
+5. Backend menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean selama sesi berstatus `berlangsung` atau `menunggu_konfirmasi`. Setelah sesi dibatalkan atau hasilnya dikonfirmasi, transaksi baru dapat diproses kembali.
+6. Konfirmasi menerapkan hasil ke inventaris dalam satu transaksi dan mencatat audit. Pembatalan sesi tidak mengubah status inventaris.

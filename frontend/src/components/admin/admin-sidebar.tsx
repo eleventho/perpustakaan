@@ -29,6 +29,7 @@ import {
   UserCheck,
   CalendarPlus,
   PackageCheck,
+  AlertTriangle,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -82,6 +83,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Peminjaman Buku", href: "/admin/peminjaman", icon: BookMarked },
       { label: "Pengajuan Perpanjangan", href: "/admin/perpanjangan", icon: CalendarPlus },
       { label: "Transaksi", href: "/admin/transaksi", icon: History },
+      { label: "Denda & Pelanggaran", href: "/admin/denda", icon: AlertTriangle },
       { label: "Katalog Buku", href: "/admin/buku", icon: BookOpen },
       { label: "Eksemplar", href: "/admin/eksemplar", icon: Boxes },
       { label: "Data Warga", href: "/admin/pengguna", icon: Users },
@@ -240,12 +242,13 @@ export function AdminSidebar({
                       href={item.href}
                       onClick={onCloseMobile}
                       className={cn(
-                        "group relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                        "group relative flex min-h-11 items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:min-h-0",
                         collapsed && "justify-center px-0 py-2.5",
                         isActive
                           ? "bg-primary text-white shadow-2xs font-bold"
                           : "text-muted-foreground hover:bg-muted/70 hover:text-heading"
                       )}
+                      aria-current={isActive ? "page" : undefined}
                       title={collapsed ? item.label : undefined}
                     >
                       <Icon

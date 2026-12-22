@@ -232,11 +232,92 @@ export default function LiterasiAdminPage() {
           </div>
         )}
 
+        <section aria-labelledby="daftar-sesi-literasi-mobile" className="mt-5 xl:hidden">
+          <h2 id="daftar-sesi-literasi-mobile" className="sr-only">Daftar sesi Pekan Literasi</h2>
+          {sedangMemuat ? (
+            <p role="status" className="rounded-lg border border-border px-4 py-8 text-center text-sm text-muted-foreground">
+              Memuat sesi Pekan Literasi...
+            </p>
+          ) : galat ? (
+            <p className="rounded-lg border border-border px-4 py-8 text-center text-sm text-muted-foreground">
+              Daftar sesi tidak tersedia. Periksa pesan di atas, lalu coba muat ulang.
+            </p>
+          ) : sesi.length === 0 ? (
+            <div className="rounded-lg border border-border px-4 py-10 text-center">
+              <CalendarDays className="mx-auto mb-3 h-6 w-6 text-muted-foreground" aria-hidden="true" />
+              <p className="font-semibold text-heading">
+                {cari || tanggalDari || tanggalSampai ? "Tidak ada sesi yang cocok" : "Belum ada sesi Pekan Literasi"}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {cari || tanggalDari || tanggalSampai
+                  ? "Ubah kata pencarian atau rentang tanggal."
+                  : "Buat sesi untuk mulai mencatat bacaan warga."}
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-3">
+              {sesi.map((baris) => (
+                <li key={baris.id} className="rounded-lg border border-border bg-card p-3.5">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <label className={`flex h-11 w-11 shrink-0 items-center justify-center ${
+                      baris.status === "aktif" ? "cursor-not-allowed" : "cursor-pointer"
+                    }`}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Pilih sesi ${baris.judul}`}
+                        checked={terpilih.includes(baris.id)}
+                        disabled={baris.status === "aktif"}
+                        onChange={() => toggleSesi(baris.id)}
+                        className="h-5 w-5 cursor-pointer accent-primary disabled:cursor-not-allowed"
+                      />
+                    </label>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                        <h3 className="min-w-0 flex-1 break-words font-semibold text-heading">
+                          {baris.judul}
+                        </h3>
+                        <span className={`inline-flex min-h-7 shrink-0 items-center rounded-md border px-2.5 text-xs font-semibold ${
+                          baris.status === "aktif"
+                            ? "border-success-fg/30 bg-success-bg text-success-fg"
+                            : "border-border bg-muted text-muted-foreground"
+                        }`}>
+                          {baris.status === "aktif" ? "Aktif" : "Selesai"}
+                        </span>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+                        <div className="min-w-0">
+                          <dt className="text-muted-foreground">Waktu dibuat</dt>
+                          <dd className="mt-1 break-words font-medium text-heading">{formatTanggal(baris.created_at)}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-muted-foreground">Kehadiran</dt>
+                          <dd className="mt-1 font-medium text-heading">{baris.hadir} / {baris.total_warga} hadir</dd>
+                        </div>
+                        <div className="col-span-2 min-w-0">
+                          <dt className="text-muted-foreground">Dibuat oleh</dt>
+                          <dd className="mt-1 break-words font-medium text-heading">{baris.dibuat_oleh}</dd>
+                        </div>
+                      </dl>
+                      <div className="mt-3 flex justify-end">
+                        <Button asChild type="button" variant="outline" size="sm">
+                          <Link href={`/admin/literasi/${baris.slug}`}>
+                            {baris.status === "aktif" ? "Buka sesi" : "Lihat detail"}
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         <div
           role="region"
           aria-label="Daftar sesi Pekan Literasi"
           tabIndex={0}
-          className="mt-5 max-w-full overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="mt-5 hidden max-w-full overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:block"
         >
           <table className="w-full min-w-[760px] border-collapse text-left text-sm">
             <caption className="sr-only">Sesi Pekan Literasi yang dapat dibuka dan diarsipkan</caption>

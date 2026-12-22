@@ -1,326 +1,462 @@
 "use client";
 
 import * as React from "react";
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardCheck,
+  ExternalLink,
+  Plus,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
-import { ClipboardCheck, CheckCircle2, AlertCircle, Plus } from "lucide-react";
-
-interface OpnameDetailRow {
-  id: string;
-  kode_barcode: string;
-  judul_buku: string;
-  lokasi_rak: string;
-  status_sistem_awal: string;
-  status_fisik_temuan: string | null;
-  sudah_dipindai: boolean;
-}
-
-interface OpnameSesiRow {
-  id: string;
-  kode_sesi: string;
-  judul: string;
-  status: string;
-  petugas_nama: string;
-  pesan_commit: string | null;
-  detail: OpnameDetailRow[];
-}
+import { useRealtimeSync } from "@/lib/use-realtime-sync";
+import { OpnameStatusBadge } from "@/components/admin/opname/opname-status-badge";
+import { OpnameCreateModal } from "@/components/admin/opname/opname-create-modal";
+import { OpnameConfirmModal } from "@/components/admin/opname/opname-confirm-modal";
+import type { OpnameSesiSummary } from "@/types/opname";
 
 export default function StockOpnamePage() {
+  const router = useRouter();
   const { toast } = useToast();
-  const [sesiList, setSesiList] = React.useState<OpnameSesiRow[]>([]);
-  const [judulBaru, setJudulBaru] = React.useState("");
-  const [barcodeScan, setBarcodeScan] = React.useState("");
-  const [commitMsg, setCommitMsg] = React.useState("");
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [pendingAction, setPendingAction] = React.useState<"buat_sesi" | "pindai" | "commit" | null>(null);
-  const [pendingBarcode, setPendingBarcode] = React.useState<string | null>(null);
 
-  const loadData = React.useCallback(async () => {
-    setIsLoading(true);
+  const [sesiList, setSesiList] = React.useState<OpnameSesiSummary[]>([]);
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [kesalahanMuat, setKesalahanMuat] = React.useState<string | null>(null);
+  const [isCheckingPrasyarat, setIsCheckingPrasyarat] = React.useState(false);
+
+  const [isCreateOpen, setIsCreateOpen] = React.useState(false);
+  const [isCreating, setIsCreating] = React.useState(false);
+
+  const [blockedLoanCount, setBlockedLoanCount] = React.useState<number | null>(
+    null
+  );
+
+  const [confirmTarget, setConfirmTarget] =
+    React.useState<OpnameSesiSummary | null>(null);
+  const [isConfirming, setIsConfirming] = React.useState(false);
+
+  const muatData = React.useCallback(async () => {
+    const res = await fetch("/api/v1/admin/opname", { cache: "no-store" });
+    const json = (await res.json().catch(() => null)) as {
+      data?: OpnameSesiSummary[];
+      detail?: string;
+    } | null;
+    if (!res.ok) {
+      throw new Error(json?.detail || "Gagal memuat riwayat sesi stock opname.");
+    }
+    if (!Array.isArray(json?.data)) {
+      throw new Error("Respons riwayat sesi dari server tidak valid.");
+    }
+    return json.data;
+  }, []);
+
+  const sinkronkanData = React.useCallback(async () => {
     try {
-      const res = await fetch("/api/v1/admin/opname", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setSesiList(data.data || []);
-      }
+      setSesiList(await muatData());
+      setKesalahanMuat(null);
+    } catch (error) {
+      const pesan =
+        error instanceof Error
+          ? error.message
+          : "Koneksi ke server gagal saat memuat riwayat sesi stock opname.";
+      setKesalahanMuat(pesan);
+      console.error("Admin opname list load error:", error);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [muatData]);
+
+  const handleRetryLoad = () => {
+    setIsLoading(true);
+    void sinkronkanData();
+  };
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/admin/opname", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
+    let dibatalkan = false;
+    void muatData()
       .then((data) => {
-        if (!cancelled && data) setSesiList(data.data || []);
+        if (dibatalkan) return;
+        setSesiList(data);
+        setKesalahanMuat(null);
+      })
+      .catch((error: unknown) => {
+        if (dibatalkan) return;
+        setKesalahanMuat(
+          error instanceof Error
+            ? error.message
+            : "Koneksi ke server gagal saat memuat riwayat sesi stock opname."
+        );
+        console.error("Admin opname list load error:", error);
       })
       .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!dibatalkan) setIsLoading(false);
       });
+
     return () => {
-      cancelled = true;
+      dibatalkan = true;
     };
-  }, []);
+  }, [muatData]);
 
-  const activeSession = sesiList.find((s) => s.status === "berjalan") || sesiList[0];
+  useRealtimeSync({
+    enabled: true,
+    konteks: "admin",
+    topics: ["opname"],
+    onSync: sinkronkanData,
+  });
 
-  const handleCreateSession = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!judulBaru.trim() || pendingAction) return;
-    setPendingAction("buat_sesi");
+  const handleClickTambahSesi = async () => {
+    if (isCheckingPrasyarat) return;
+    setIsCheckingPrasyarat(true);
+    try {
+      const res = await fetch("/api/v1/admin/opname/prasyarat", {
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.data) {
+        toast({
+          message:
+            json?.detail || "Gagal memeriksa prasyarat pembuatan sesi opname.",
+          variant: "error",
+        });
+        return;
+      }
+
+      if (!json.data.dapat_dimulai) {
+        setBlockedLoanCount(Number(json.data.jumlah_peminjaman_aktif) || 1);
+        return;
+      }
+
+      setIsCreateOpen(true);
+    } catch {
+      toast({
+        message: "Gagal terhubung ke server saat memeriksa peminjaman aktif.",
+        variant: "error",
+      });
+    } finally {
+      setIsCheckingPrasyarat(false);
+    }
+  };
+
+  const handleCreateSession = async (payload: {
+    judul: string;
+    kode_akses: string;
+  }) => {
+    setIsCreating(true);
     try {
       const res = await fetch("/api/v1/admin/opname", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "buat_sesi", judul: judulBaru.trim() }),
+        body: JSON.stringify(payload),
       });
-      const data = await res.json().catch(() => ({}));
+      const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast({ message: data?.detail || "Gagal membuat sesi stock opname.", variant: "error" });
+        if (json?.code === "PINJAMAN_AKTIF_MENGHALANGI_OPNAME") {
+          setIsCreateOpen(false);
+          const match = String(json.detail || "").match(/\d+/);
+          setBlockedLoanCount(match ? Number(match[0]) : 1);
+          return;
+        }
+        toast({
+          message: json?.detail || "Gagal membuat sesi stock opname.",
+          variant: "error",
+        });
         return;
       }
-      setJudulBaru("");
-      await loadData();
-    } catch (error) {
-      console.error("Pembuatan sesi stock opname gagal:", error);
-      toast({ message: "Gagal terhubung ke server saat membuat sesi.", variant: "error" });
+
+      sessionStorage.setItem(
+        `opname_access_${json.data.id}`,
+        payload.kode_akses
+      );
+      setIsCreateOpen(false);
+      const jumlahPengajuan = Number(
+        json.data.jumlah_pengajuan_dibatalkan || 0
+      );
+      const jumlahAntrean = Number(json.data.jumlah_antrean_dibatalkan || 0);
+      toast({
+        message:
+          jumlahPengajuan + jumlahAntrean > 0
+            ? `Sesi "${json.data.judul}" dibuat. Dibatalkan: ${jumlahPengajuan} pengajuan peminjaman dan ${jumlahAntrean} antrean.`
+            : `Sesi "${json.data.judul}" berhasil dibuat.`,
+        variant: "success",
+      });
+      router.push(`/admin/stock-opname/${json.data.id}`);
+    } catch {
+      toast({
+        message: "Gagal terhubung ke server saat membuat sesi.",
+        variant: "error",
+      });
     } finally {
-      setPendingAction(null);
+      setIsCreating(false);
     }
   };
 
-  const handleScan = async (kodeBarcode: string) => {
-    if (!activeSession || activeSession.status !== "berjalan" || pendingAction) return;
-    setPendingAction("pindai");
-    setPendingBarcode(kodeBarcode);
+  const handleConfirmSession = async (pesanCommit?: string) => {
+    if (!confirmTarget || isConfirming) return;
+    setIsConfirming(true);
     try {
-      const res = await fetch("/api/v1/admin/opname", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "pindai",
-          sesi_id: activeSession.id,
-          kode_barcode: kodeBarcode,
-          temuan: "cocok",
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const res = await fetch(
+        `/api/v1/admin/opname/${confirmTarget.id}/konfirmasi`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pesan_commit: pesanCommit }),
+        }
+      );
+      const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast({ message: data?.detail || "Gagal memproses pemindaian.", variant: "error" });
+        toast({
+          message: json?.detail || "Gagal mengonfirmasi hasil stock opname.",
+          variant: "error",
+        });
         return;
       }
-      setBarcodeScan("");
-      await loadData();
-    } catch (error) {
-      console.error("Pemindaian stock opname gagal:", error);
-      toast({ message: "Gagal terhubung ke server saat memindai eksemplar.", variant: "error" });
-    } finally {
-      setPendingAction(null);
-      setPendingBarcode(null);
-    }
-  };
 
-  const handleCommit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeSession || !commitMsg.trim() || pendingAction) return;
-    setPendingAction("commit");
-    try {
-      const res = await fetch("/api/v1/admin/opname", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "commit",
-          sesi_id: activeSession.id,
-          pesan_commit: commitMsg.trim(),
-        }),
+      toast({
+        message: `Hasil stock opname berhasil diterapkan (${json?.data?.jumlah_perubahan ?? 0} perubahan status).`,
+        variant: "success",
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast({ message: data?.detail || "Gagal mengesahkan stock opname.", variant: "error" });
-        return;
-      }
-      setCommitMsg("");
-      await loadData();
-      toast({ message: "Stock opname berhasil disahkan.", variant: "success" });
-    } catch (error) {
-      console.error("Pengesahan stock opname gagal:", error);
-      toast({ message: "Gagal terhubung ke server saat mengesahkan opname.", variant: "error" });
+      setConfirmTarget(null);
+      await sinkronkanData();
+    } catch {
+      toast({
+        message: "Gagal terhubung ke server saat mengonfirmasi hasil.",
+        variant: "error",
+      });
     } finally {
-      setPendingAction(null);
+      setIsConfirming(false);
     }
   };
-
-  const totalDetail = activeSession?.detail.length || 0;
-  const scannedCount = activeSession?.detail.filter((d) => d.sudah_dipindai).length || 0;
-  const progressPercent = totalDetail > 0 ? Math.round((scannedCount / totalDetail) * 100) : 0;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-          <ClipboardCheck className="h-7 w-7 text-primary" />
-          <span>Stock Opname</span>
-        </h1>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-heading flex items-center gap-2.5">
+            <ClipboardCheck className="h-7 w-7 text-primary shrink-0" />
+            <span>Stock Opname</span>
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
+            Audit fisik seluruh eksemplar buku dan terapkan hasilnya ke inventaris setelah konfirmasi.
+          </p>
+        </div>
 
-        <form onSubmit={handleCreateSession} className="flex gap-2">
-          <input
-            type="text"
-            value={judulBaru}
-            onChange={(e) => setJudulBaru(e.target.value)}
-            placeholder="Judul sesi opname baru..."
-            className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
-          />
-          <Button
-            type="submit"
-            size="sm"
-            disabled={pendingAction !== null}
-            loading={pendingAction === "buat_sesi"}
-            loadingText="Membuat sesi..."
-            className="text-xs gap-1"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Buat Sesi</span>
-          </Button>
-        </form>
+        <Button
+          type="button"
+          onClick={handleClickTambahSesi}
+          loading={isCheckingPrasyarat}
+          loadingText="Memeriksa..."
+          className="min-h-[44px] gap-1.5 font-semibold shrink-0"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Tambah Sesi</span>
+        </Button>
       </div>
 
-      {isLoading ? (
-        <div className="py-12 flex justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+      {kesalahanMuat && sesiList.length > 0 && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3"
+        >
+          <p className="text-sm text-foreground">{kesalahanMuat}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleRetryLoad}
+            disabled={isLoading}
+          >
+            {isLoading ? "Memuat..." : "Coba lagi"}
+          </Button>
         </div>
-      ) : !activeSession ? (
-        <div className="rounded-xl border border-dashed border-border p-12 text-center text-xs text-muted-foreground">
-          Belum ada sesi stock opname. Buat sesi baru di atas untuk memulai audit fisik.
+      )}
+
+      {isLoading ? (
+        <div className="rounded-xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
+          Memuat riwayat sesi stock opname...
+        </div>
+      ) : kesalahanMuat && sesiList.length === 0 ? (
+        <div
+          role="alert"
+          className="space-y-4 rounded-xl border border-destructive/30 bg-card p-6 text-center sm:p-10"
+        >
+          <p className="text-sm text-foreground">{kesalahanMuat}</p>
+          <Button type="button" onClick={handleRetryLoad}>
+            Coba lagi
+          </Button>
+        </div>
+      ) : sesiList.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-card p-12 text-center space-y-2">
+          <ClipboardCheck className="h-9 w-9 mx-auto text-muted-foreground/60" />
+          <p className="text-sm font-semibold text-heading">
+            Belum ada sesi stock opname
+          </p>
+          <p className="text-xs text-muted-foreground max-w-md mx-auto">
+            Pastikan seluruh peminjaman aktif telah dikembalikan, lalu tekan Tambah Sesi untuk memulai pemeriksaan fisik.
+          </p>
         </div>
       ) : (
-        <>
-          <div className="rounded-xl border border-border bg-card p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-bold text-heading">
-                  {activeSession.judul} ({activeSession.kode_sesi})
-                </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {scannedCount} dari {totalDetail} eksemplar dipindai ({progressPercent}%)
-                </p>
-              </div>
-              <Badge variant="outline" className="capitalize text-xs">
-                {activeSession.status.replace("_", " ")}
-              </Badge>
-            </div>
-
-            <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
-              <div
-                className="h-full bg-primary rounded-full transition-all duration-300"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-
-            {activeSession.status === "berjalan" && (
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (barcodeScan.trim()) handleScan(barcodeScan.trim());
-                  }}
-                  className="flex gap-2 flex-1"
-                >
-                  <input
-                    type="text"
-                    value={barcodeScan}
-                    onChange={(e) => setBarcodeScan(e.target.value)}
-                    disabled={pendingAction !== null}
-                    placeholder="Fast-scan barcode eksemplar..."
-                    className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono"
-                  />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    variant="outline"
-                    disabled={!barcodeScan.trim() || pendingAction !== null}
-                    loading={pendingAction === "pindai" && pendingBarcode === barcodeScan.trim()}
-                    loadingText="Memproses..."
-                    className="text-xs"
-                  >
-                    Pindai
-                  </Button>
-                </form>
-
-                <form onSubmit={handleCommit} className="flex gap-2 flex-1">
-                  <input
-                    type="text"
-                    required
-                    value={commitMsg}
-                    onChange={(e) => setCommitMsg(e.target.value)}
-                    disabled={pendingAction !== null}
-                    placeholder="Pesan commit pengesahan opname..."
-                    className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs"
-                  />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={pendingAction !== null}
-                    loading={pendingAction === "commit"}
-                    loadingText="Mengesahkan..."
-                    className="text-xs"
-                  >
-                    Sahkan Opname
-                  </Button>
-                </form>
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-border bg-card p-4">
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
-                  <tr>
-                    <th className="py-3 px-4 w-12 text-center">Status</th>
-                    <th className="py-3 px-4">Barcode</th>
-                    <th className="py-3 px-4">Judul Buku</th>
-                    <th className="py-3 px-4">Rak</th>
-                    <th className="py-3 px-4 text-right">Verifikasi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {activeSession.detail.map((item) => (
-                    <tr key={item.id} className="hover:bg-muted/40">
-                      <td className="py-3 px-4 text-center">
-                        {item.sudah_dipindai ? (
-                          <CheckCircle2 className="h-4 w-4 text-emerald-600 inline" />
-                        ) : (
-                          <AlertCircle className="h-4 w-4 text-muted-foreground inline" />
-                        )}
+        <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <caption className="sr-only">
+                Daftar riwayat sesi stock opname BILIK
+              </caption>
+              <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
+                <tr>
+                  <th scope="col" className="py-3.5 px-4">Sesi</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">Tanggal</th>
+                  <th scope="col" className="py-3.5 px-4 text-right">Total</th>
+                  <th scope="col" className="py-3.5 px-4 text-right">Tersedia</th>
+                  <th scope="col" className="py-3.5 px-4 text-right">Rusak</th>
+                  <th scope="col" className="py-3.5 px-4 text-right">Hilang</th>
+                  <th scope="col" className="py-3.5 px-4">Status</th>
+                  <th scope="col" className="py-3.5 px-4 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {sesiList.map((sesi) => {
+                  const tanggalTeks = new Date(sesi.dibuat_pada).toLocaleDateString(
+                    "id-ID",
+                    { day: "numeric", month: "short", year: "numeric" }
+                  );
+                  return (
+                    <tr key={sesi.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-heading">
+                          {sesi.judul}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+                          <span className="font-mono">{sesi.kode_sesi}</span>
+                          <span>&middot;</span>
+                          <span>{sesi.petugas_nama}</span>
+                        </div>
                       </td>
-                      <td className="py-3 px-4 font-mono font-bold">{item.kode_barcode}</td>
-                      <td className="py-3 px-4 font-semibold text-heading">{item.judul_buku}</td>
-                      <td className="py-3 px-4 text-muted-foreground">{item.lokasi_rak}</td>
-                      <td className="py-3 px-4 text-right">
-                        {activeSession.status === "berjalan" && !item.sudah_dipindai && (
+                      <td className="py-3.5 px-4 whitespace-nowrap text-muted-foreground">
+                        {tanggalTeks}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono font-semibold text-heading">
+                        {sesi.ringkasan.total_eksemplar}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono text-success-fg font-semibold">
+                        {sesi.ringkasan.total_tersedia}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono text-warning-fg font-semibold">
+                        {sesi.ringkasan.total_rusak}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono text-danger-fg font-semibold">
+                        {sesi.status === "menunggu_konfirmasi" ||
+                        sesi.status === "dikonfirmasi"
+                          ? sesi.ringkasan.total_hilang
+                          : 0}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <OpnameStatusBadge status={sesi.status} />
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
                           <Button
+                            asChild
                             type="button"
+                            variant="outline"
                             size="sm"
-                            onClick={() => handleScan(item.kode_barcode)}
-                            disabled={pendingAction !== null}
-                            loading={pendingAction === "pindai" && pendingBarcode === item.kode_barcode}
-                            loadingText="Memproses..."
-                            className="h-7 text-[11px]"
+                            className="h-9 text-xs gap-1"
                           >
-                            Tandai Cocok
+                            <Link href={`/admin/stock-opname/${sesi.id}`}>
+                              <span>
+                                {sesi.status === "berlangsung"
+                                  ? "Buka Sesi"
+                                  : "Detail"}
+                              </span>
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
                           </Button>
-                        )}
+
+                          {sesi.status === "menunggu_konfirmasi" && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => setConfirmTarget(sesi)}
+                              className="h-9 text-xs font-semibold gap-1"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Konfirmasi</span>
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        </>
+        </div>
       )}
+
+      {/* Modal Gagal Prasyarat: Masih Ada Peminjaman Aktif */}
+      <Dialog
+        open={blockedLoanCount !== null}
+        onOpenChange={(open) => {
+          if (!open) setBlockedLoanCount(null);
+        }}
+      >
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
+          <DialogHeader>
+            <div className="flex items-center gap-2.5 text-warning-fg">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              <DialogTitle>Stock Opname Belum Dapat Dimulai</DialogTitle>
+            </div>
+            <DialogDescription className="pt-2 leading-relaxed">
+              Masih terdapat <strong>{blockedLoanCount}</strong> peminjaman aktif
+              yang belum diselesaikan. Silakan selesaikan seluruh proses
+              pengembalian dan verifikasi kondisi buku terlebih dahulu.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBlockedLoanCount(null)}
+              className="min-h-[44px]"
+            >
+              Tutup
+            </Button>
+            <Button asChild className="min-h-[44px] font-semibold">
+              <Link href="/admin/sirkulasi?tab=pengembalian">
+                Buka Meja Pengembalian
+              </Link>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <OpnameCreateModal
+        open={isCreateOpen}
+        onOpenChange={setIsCreateOpen}
+        isSubmitting={isCreating}
+        onSubmit={handleCreateSession}
+      />
+
+      <OpnameConfirmModal
+        sesi={confirmTarget}
+        open={confirmTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmTarget(null);
+        }}
+        isSubmitting={isConfirming}
+        onConfirm={handleConfirmSession}
+      />
     </div>
   );
 }

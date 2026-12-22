@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hitungDendaBerjalan,
   hitungHariTerlambat24Jam,
   hitungNominalDenda,
 } from "@/server/denda-keterlambatan";
@@ -52,6 +53,22 @@ describe("Denda keterlambatan per 24 jam", () => {
         new Date(jatuhTempo.getTime() + 24 * 60 * 60 * 1000)
       )
     ).toBe(1000);
+  });
+
+  it("menghasilkan denda berjalan segera setelah jatuh tempo", () => {
+    expect(
+      hitungDendaBerjalan(jatuhTempo, 500, new Date(jatuhTempo.getTime() + 1))
+    ).toEqual({ jumlah_hari_terlambat: 1, nominal: 500 });
+  });
+
+  it("tidak menghasilkan denda berjalan sebelum jatuh tempo", () => {
+    expect(
+      hitungDendaBerjalan(
+        jatuhTempo,
+        500,
+        new Date(jatuhTempo.getTime() - 1)
+      )
+    ).toBeNull();
   });
 
   it("membandingkan waktu absolut tanpa bergantung pada zona waktu server", () => {
