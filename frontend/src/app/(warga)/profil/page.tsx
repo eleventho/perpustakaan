@@ -577,6 +577,17 @@ export default function ProfilPage() {
                       <span>Akun</span>
                     </span>
                   </Link>
+                  {(user.peran === "admin" || user.peran === "admin_master") && (
+                    <Link
+                      href="/admin"
+                      className="flex min-h-[52px] items-center rounded-lg bg-primary-soft/50 px-3 py-2.5 text-sm font-semibold text-primary transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-primary-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="flex items-center gap-3.5">
+                        <ShieldCheck className="h-5 w-5" />
+                        <span>Mode Admin</span>
+                      </span>
+                    </Link>
+                  )}
                 </div>
 
                 {/* Divider Tipis -> Layanan & Kebijakan */}
