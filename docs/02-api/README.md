@@ -33,17 +33,19 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 | `GET` | `/api/v1/admin/literasi` | Admin | Daftar sesi dengan pencarian dan rentang tanggal |
 | `POST` | `/api/v1/admin/literasi` | Admin | Membuat sesi, menginisialisasi peserta, dan mengirim notifikasi |
 | `DELETE` | `/api/v1/admin/literasi` | Admin | Mengarsipkan sesi yang sudah selesai (`ids`) |
-| `GET` | `/api/v1/admin/literasi/{slug}` | Admin | Detail sesi, peserta, dan ringkasan kehadiran |
+| `GET` | `/api/v1/admin/literasi/{slug}` | Admin | Detail sesi, peserta, dan ringkasan kehadiran; sesi aktif memerlukan akses PIN yang terverifikasi |
 | `PATCH` | `/api/v1/admin/literasi/{slug}` | Admin | Menyelesaikan sesi dengan PIN |
-| `POST` | `/api/v1/admin/literasi/{slug}/pin` | Admin | Memverifikasi PIN sesi aktif |
-| `GET` | `/api/v1/admin/literasi/{slug}/peserta?nomor_induk={nomor_induk}` | Admin | Mencocokkan nomor induk ke peserta sesi aktif untuk input bacaan lewat pemindai kartu |
-| `PATCH` | `/api/v1/admin/literasi/{slug}/peserta` | Admin | Input, ubah, atau hapus catatan bacaan kiosk |
-| `GET` | `/api/v1/admin/literasi/{slug}/peserta/{pesertaId}` | Admin | Membaca jejak audit peserta |
+| `POST` | `/api/v1/admin/literasi/{slug}/pin` | Admin | Memverifikasi PIN dan menerbitkan atau mencabut cookie akses sesi |
+| `GET` | `/api/v1/admin/literasi/{slug}/peserta?nomor_induk={nomor_induk}` | Admin | Memerlukan cookie akses sesi aktif untuk mencocokkan kartu peserta |
+| `PATCH` | `/api/v1/admin/literasi/{slug}/peserta` | Admin | Memerlukan cookie akses sesi aktif untuk mengubah catatan bacaan kiosk |
+| `GET` | `/api/v1/admin/literasi/{slug}/peserta/{pesertaId}` | Admin | Membaca jejak audit peserta; sesi aktif memerlukan cookie akses |
 | `GET` | `/api/v1/admin/literasi/buku?q={kata_kunci}` | Admin | Mencari judul, penulis, atau barcode katalog |
 | `GET` | `/api/v1/profil/literasi` | Warga | Melihat sesi dan bacaan milik akun sendiri |
 | `PATCH` | `/api/v1/profil/literasi/{pesertaId}` | Guru atau staf | Mengisi atau mengubah bacaan mandiri selama sesi aktif |
 
 Semua mutasi bacaan memvalidasi rentang halaman di backend dan mencatat perubahan pada riwayat sesi. Input mandiri hanya tersedia untuk guru dan staf. Rincian parameter, payload, dan respons ada di [`openapi.yaml`](openapi.yaml).
+
+PIN sesi aktif diverifikasi di backend. Setelah cocok, server menerbitkan cookie `HttpOnly` yang ditandatangani terhadap sesi login dan slug Pekan Literasi. Detail sesi aktif, pemindaian kartu, mutasi bacaan, serta audit peserta memeriksa cookie tersebut. Keluar dari halaman sesi meminta PIN lagi dan mencabut cookie. Detail sesi selesai tetap dapat dibaca tanpa PIN.
 
 ## Denda
 
@@ -69,12 +71,12 @@ nilai final tercatat saat pengembalian buku.
 | `GET` | `/api/v1/admin/opname/prasyarat` | Admin | Mengembalikan kelayakan sesi dan jumlah pinjaman aktif |
 | `GET` | `/api/v1/admin/opname` | Admin | Daftar sesi dan prasyarat terbaru |
 | `POST` | `/api/v1/admin/opname` | Admin | Membuat snapshot sesi; bila tidak ada pinjaman aktif, membatalkan pengajuan dan antrean aktif serta mengirim notifikasi |
-| `GET` | `/api/v1/admin/opname/{id}` | Admin | Detail snapshot dan ringkasan hasil sesi |
-| `POST` | `/api/v1/admin/opname/{id}/akses` | Admin | Memverifikasi kode akses sesi |
-| `POST` | `/api/v1/admin/opname/{id}/pindai` | Admin | Memvalidasi barcode dan menyimpan kondisi eksemplar dari hasil backend |
-| `POST` | `/api/v1/admin/opname/{id}/selesai` | Admin | Menyelesaikan pemindaian dan menandai eksemplar yang belum ditemukan |
-| `POST` | `/api/v1/admin/opname/{id}/konfirmasi` | Admin | Menerapkan hasil ke inventaris dan mencatat audit |
-| `POST` | `/api/v1/admin/opname/{id}/batal` | Admin | Membatalkan sesi tanpa mengubah inventaris |
+| `GET` | `/api/v1/admin/opname/{id}` | Admin | Detail snapshot; sesi berlangsung memerlukan cookie akses terverifikasi |
+| `POST` | `/api/v1/admin/opname/{id}/akses` | Admin | Memvalidasi kode, lalu menerbitkan cookie saat `aksi=buka` atau mencabutnya saat `aksi=keluar` |
+| `POST` | `/api/v1/admin/opname/{id}/pindai` | Admin | Memerlukan cookie akses; memvalidasi barcode dan menyimpan kondisi eksemplar |
+| `POST` | `/api/v1/admin/opname/{id}/selesai` | Admin | Memvalidasi kode di backend, mengakhiri pemindaian, lalu mencabut cookie |
+| `POST` | `/api/v1/admin/opname/{id}/konfirmasi` | Admin | Memvalidasi kode di backend, menerapkan hasil ke inventaris, dan mencatat audit |
+| `POST` | `/api/v1/admin/opname/{id}/batal` | Admin | Memvalidasi kode di backend dan membatalkan sesi tanpa mengubah inventaris |
 
 Respons pemindaian menyertakan sampul, judul, penulis, barcode, kondisi, dan
 jumlah verifikasi tersimpan di sesi. Pemindaian duplikat atau barcode di luar
@@ -82,3 +84,5 @@ snapshot ditolak. Selama sesi berlangsung atau menunggu konfirmasi, backend
 menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean.
 Manifest PWA menyediakan metadata aplikasi; scanner tetap membutuhkan
 koneksi server karena backend memvalidasi setiap barcode.
+
+Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat dibaca tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat digunakan oleh admin yang sudah login; semua sesi baru wajib memakai kode yang diverifikasi backend.

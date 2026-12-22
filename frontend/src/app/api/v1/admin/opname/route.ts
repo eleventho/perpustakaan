@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
+import { berikanCookieAksesSesi } from "@/server/akses-sesi";
 import { buatSesiOpnameSchema } from "@/lib/opname-validation";
 import { listOpnameSesiSummaries } from "@/server/opname/repository";
 import { buatSesiOpname, cekPrasyaratOpname } from "@/server/opname/service";
@@ -77,7 +78,7 @@ export async function POST(request: NextRequest) {
       jumlah_pengajuan_dibatalkan,
       jumlah_antrean_dibatalkan,
     } = result.data;
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         data: {
           id,
@@ -89,6 +90,7 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     );
+    return berikanCookieAksesSesi(response, auth, "opname", id);
   } catch (err) {
     if (isTransactionConflict(err)) {
       return problemResponse(

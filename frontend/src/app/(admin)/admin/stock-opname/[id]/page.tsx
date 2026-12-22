@@ -7,10 +7,8 @@ import {
   Ban,
   CheckCircle2,
   ChevronDown,
-  Lock,
   ScanLine,
   Search,
-  Smartphone,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,7 +34,6 @@ import {
 import { OpnameScannerModal } from "@/components/admin/opname/opname-scanner-modal";
 import { OpnameStickyNotification } from "@/components/admin/opname/opname-sticky-notification";
 import { OpnameConfirmModal } from "@/components/admin/opname/opname-confirm-modal";
-import { PanduanPemasanganPwaOpname } from "@/components/admin/opname/panduan-pemasangan-pwa-opname";
 import type {
   OpnameKondisiScan,
   OpnameLastScan,
@@ -45,8 +42,6 @@ import type {
 import { cn } from "@/lib/utils";
 import {
   dapatGunakanPemindaiOpname,
-  tentukanPlatformPemasanganPwa,
-  type PlatformPemasanganPwa,
 } from "@/lib/pwa";
 
 type FilterMode =
@@ -56,10 +51,9 @@ type FilterMode =
   | "rusak"
   | "hilang";
 
-const OPNAME_ACCESS_CODE_CHANGE_EVENT = "bilik:opname-access-code-change";
-
 type OpnameDetailLoadResult =
   | { kind: "found"; data: OpnameSesiDetail }
+  | { kind: "access_required" }
   | { kind: "not_found" }
   | { kind: "error"; detail: string };
 
@@ -74,9 +68,16 @@ async function requestOpnameDetail(
   const json = (await response.json().catch(() => null)) as {
     data?: OpnameSesiDetail;
     detail?: string;
+    code?: string;
   } | null;
 
   if (response.status === 404) return { kind: "not_found" };
+  if (
+    response.status === 403 &&
+    json?.code === "KODE_AKSES_DIPERLUKAN"
+  ) {
+    return { kind: "access_required" };
+  }
   if (!response.ok) {
     return {
       kind: "error",
@@ -90,59 +91,6 @@ async function requestOpnameDetail(
     };
   }
   return { kind: "found", data: json.data };
-}
-
-function useOpnameAccessCode(id: string) {
-  const key = `opname_access_${id}`;
-  const subscribe = React.useCallback(
-    (onStoreChange: () => void) => {
-      const onStorageChange = (event: StorageEvent) => {
-        if (event.key === key) onStoreChange();
-      };
-      const onLocalChange = (event: Event) => {
-        if (
-          event instanceof CustomEvent &&
-          event.detail === key
-        ) {
-          onStoreChange();
-        }
-      };
-
-      window.addEventListener("storage", onStorageChange);
-      window.addEventListener(
-        OPNAME_ACCESS_CODE_CHANGE_EVENT,
-        onLocalChange
-      );
-      return () => {
-        window.removeEventListener("storage", onStorageChange);
-        window.removeEventListener(
-          OPNAME_ACCESS_CODE_CHANGE_EVENT,
-          onLocalChange
-        );
-      };
-    },
-    [key]
-  );
-  const getSnapshot = React.useCallback(
-    () => window.sessionStorage.getItem(key) ?? "",
-    [key]
-  );
-  const getServerSnapshot = React.useCallback(() => "", []);
-
-  return {
-    key,
-    accessCode: React.useSyncExternalStore(
-      subscribe,
-      getSnapshot,
-      getServerSnapshot
-    ),
-  };
-}
-
-function notifyOpnameAccessCodeChange(key: string) {
-  window.dispatchEvent(
-    new CustomEvent(OPNAME_ACCESS_CODE_CHANGE_EVENT, { detail: key })
-  );
 }
 
 export default function StockOpnameDetailPage({
@@ -161,22 +109,17 @@ export default function StockOpnameDetailPage({
   const [searchQuery, setSearchQuery] = React.useState("");
   const [filterMode, setFilterMode] = React.useState<FilterMode>("semua");
 
-  // Access code state (only for active sessions with access code)
-  const { key: accessCodeStorageKey, accessCode } =
-    useOpnameAccessCode(id);
-  const isUnlocked = Boolean(accessCode);
+  const [aksesDiperlukan, setAksesDiperlukan] = React.useState(false);
+  const [aksesDibuka, setAksesDibuka] = React.useState(false);
   const [accessInput, setAccessInput] = React.useState("");
   const [isVerifyingAccess, setIsVerifyingAccess] = React.useState(false);
+  const [kodeAksesAksi, setKodeAksesAksi] = React.useState("");
+  const [tujuanKeluar, setTujuanKeluar] = React.useState("");
+  const [isExitOpen, setIsExitOpen] = React.useState(false);
+  const [isExiting, setIsExiting] = React.useState(false);
 
   // Scanner state
   const [scannerOpen, setScannerOpen] = React.useState(false);
-  const [panduanPemasanganTerbuka, setPanduanPemasanganTerbuka] =
-    React.useState(false);
-  const [pemindaiTersedia, setPemindaiTersedia] = React.useState<boolean | null>(
-    null
-  );
-  const [platformPemasangan, setPlatformPemasangan] =
-    React.useState<PlatformPemasanganPwa>("lainnya");
   const [scanKondisi, setScanKondisi] =
     React.useState<OpnameKondisiScan>("tersedia");
   const [lastScan, setLastScan] = React.useState<OpnameLastScan | null>(null);
@@ -195,18 +138,28 @@ export default function StockOpnameDetailPage({
   const [isCancelling, setIsCancelling] = React.useState(false);
 
   React.useEffect(() => {
-    const updatePwaStatus = () => {
-      setPemindaiTersedia(dapatGunakanPemindaiOpname());
-      setPlatformPemasangan(
-        tentukanPlatformPemasanganPwa(navigator.userAgent)
-      );
+    if (sesi?.status !== "berlangsung" || !aksesDibuka) return;
+    const handleNavigation = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.target === "_blank") return;
+      const tujuan = new URL(anchor.href);
+      if (
+        tujuan.pathname === window.location.pathname &&
+        tujuan.search === window.location.search
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setTujuanKeluar(tujuan.href);
+      setKodeAksesAksi("");
+      setIsExitOpen(true);
     };
 
-    updatePwaStatus();
-    const displayMode = window.matchMedia("(display-mode: standalone)");
-    displayMode.addEventListener("change", updatePwaStatus);
-    return () => displayMode.removeEventListener("change", updatePwaStatus);
-  }, []);
+    document.addEventListener("click", handleNavigation, true);
+    return () => document.removeEventListener("click", handleNavigation, true);
+  }, [aksesDibuka, sesi?.status]);
 
   const loadDetail = React.useCallback(async () => {
     try {
@@ -217,11 +170,20 @@ export default function StockOpnameDetailPage({
         setLoadError(null);
         return;
       }
+      if (result.kind === "access_required") {
+        setAksesDiperlukan(true);
+        setAksesDibuka(false);
+        setSesi(null);
+        setLoadError(null);
+        return;
+      }
       if (result.kind === "error") {
         setLoadError(result.detail);
         return;
       }
       setSesi(result.data);
+      setAksesDibuka(true);
+      setAksesDiperlukan(false);
       setNotFoundError(false);
       setLoadError(null);
     } catch (error) {
@@ -248,11 +210,20 @@ export default function StockOpnameDetailPage({
           setLoadError(null);
           return;
         }
+        if (result.kind === "access_required") {
+          setAksesDiperlukan(true);
+          setAksesDibuka(false);
+          setSesi(null);
+          setLoadError(null);
+          return;
+        }
         if (result.kind === "error") {
           setLoadError(result.detail);
           return;
         }
         setSesi(result.data);
+        setAksesDibuka(true);
+        setAksesDiperlukan(false);
         setNotFoundError(false);
         setLoadError(null);
       })
@@ -299,10 +270,10 @@ export default function StockOpnameDetailPage({
         });
         return;
       }
-      sessionStorage.setItem(accessCodeStorageKey, accessInput.trim());
-      notifyOpnameAccessCodeChange(accessCodeStorageKey);
+      setAksesDibuka(true);
       setAccessInput("");
       toast({ message: "Kode akses terverifikasi.", variant: "success" });
+      await loadDetail();
     } catch {
       toast({
         message: "Koneksi ke server gagal saat memverifikasi kode akses.",
@@ -315,13 +286,17 @@ export default function StockOpnameDetailPage({
 
   const handleOpenScanner = (kondisi: OpnameKondisiScan) => {
     if (!dapatGunakanPemindaiOpname()) {
-      setPanduanPemasanganTerbuka(true);
+      toast({
+        message:
+          "Untuk memindai barcode, pasang BILIK di ponsel lalu buka dari ikon aplikasinya.",
+        variant: "info",
+      });
       return;
     }
-    if (sesi?.punya_kode_akses && !isUnlocked) {
+    if (sesi?.punya_kode_akses && !aksesDibuka) {
       toast({
         message: "Masukkan kode akses sesi terlebih dahulu untuk memindai.",
-        variant: "error",
+        variant: "info",
       });
       return;
     }
@@ -339,17 +314,13 @@ export default function StockOpnameDetailPage({
           body: JSON.stringify({
             kode_barcode: kodeBarcode,
             kondisi: scanKondisi,
-            kode_akses: accessCode || undefined,
           }),
         });
         const json = await res.json().catch(() => null);
         if (!res.ok) {
-          if (
-            json?.code === "KODE_AKSES_TIDAK_VALID" ||
-            json?.code === "KODE_AKSES_DIPERLUKAN"
-          ) {
-            sessionStorage.removeItem(accessCodeStorageKey);
-            notifyOpnameAccessCodeChange(accessCodeStorageKey);
+          if (json?.code === "KODE_AKSES_DIPERLUKAN") {
+            setAksesDiperlukan(true);
+            setAksesDibuka(false);
           }
           const errInfo = {
             title: json?.title || "QR Tidak Dikenali",
@@ -379,7 +350,7 @@ export default function StockOpnameDetailPage({
         return { ok: false, ...errInfo };
       }
     },
-    [id, scanKondisi, accessCode, accessCodeStorageKey, loadDetail]
+    [id, scanKondisi, loadDetail]
   );
 
   const handleFinishSession = async () => {
@@ -388,6 +359,12 @@ export default function StockOpnameDetailPage({
     try {
       const res = await fetch(`/api/v1/admin/opname/${id}/selesai`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kode_akses: sesi?.punya_kode_akses
+            ? kodeAksesAksi.trim()
+            : undefined,
+        }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
@@ -398,6 +375,7 @@ export default function StockOpnameDetailPage({
         return;
       }
       setIsFinishOpen(false);
+      setKodeAksesAksi("");
       setScannerOpen(false);
       toast({
         message: "Sesi selesai. Silakan konfirmasi hasil untuk menerapkan ke inventaris.",
@@ -414,14 +392,20 @@ export default function StockOpnameDetailPage({
     }
   };
 
-  const handleConfirmSession = async (pesanCommit?: string) => {
+  const handleConfirmSession = async (
+    kodeAkses: string,
+    pesanCommit?: string
+  ) => {
     if (isConfirming) return;
     setIsConfirming(true);
     try {
       const res = await fetch(`/api/v1/admin/opname/${id}/konfirmasi`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pesan_commit: pesanCommit }),
+        body: JSON.stringify({
+          kode_akses: kodeAkses || undefined,
+          pesan_commit: pesanCommit,
+        }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
@@ -454,7 +438,12 @@ export default function StockOpnameDetailPage({
       const res = await fetch(`/api/v1/admin/opname/${id}/batal`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ alasan_batal: cancelReason.trim() || undefined }),
+        body: JSON.stringify({
+          kode_akses: sesi?.punya_kode_akses
+            ? kodeAksesAksi.trim()
+            : undefined,
+          alasan_batal: cancelReason.trim() || undefined,
+        }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
@@ -465,6 +454,7 @@ export default function StockOpnameDetailPage({
         return;
       }
       setIsCancelOpen(false);
+      setKodeAksesAksi("");
       setScannerOpen(false);
       toast({
         message: "Sesi dibatalkan tanpa mengubah inventaris utama.",
@@ -478,6 +468,37 @@ export default function StockOpnameDetailPage({
       });
     } finally {
       setIsCancelling(false);
+    }
+  };
+
+  const handleExitSession = async () => {
+    if (isExiting || !tujuanKeluar) return;
+    setIsExiting(true);
+    try {
+      const response = await fetch(`/api/v1/admin/opname/${id}/akses`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kode_akses: kodeAksesAksi.trim(),
+          aksi: "keluar",
+        }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast({
+          message: body?.detail || "Kode akses sesi tidak sesuai.",
+          variant: "error",
+        });
+        return;
+      }
+      window.location.assign(tujuanKeluar);
+    } catch {
+      toast({
+        message: "Koneksi ke server gagal saat menutup akses sesi.",
+        variant: "error",
+      });
+    } finally {
+      setIsExiting(false);
     }
   };
 
@@ -543,6 +564,54 @@ export default function StockOpnameDetailPage({
   }
 
   if (notFoundError || !sesi) {
+    if (aksesDiperlukan) {
+      return (
+        <div className="mx-auto max-w-lg space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+              Akses sesi
+            </p>
+            <h1 className="text-xl font-bold tracking-tight text-heading">
+              Masukkan kode akses
+            </h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Sesi yang sedang berlangsung hanya dapat dibuka oleh admin dengan kode akses sesi.
+            </p>
+          </div>
+          <form onSubmit={handleUnlockAccess} className="space-y-3">
+            <label htmlFor="opname-access-code" className="block text-xs font-semibold text-heading">
+              Kode Akses Sesi
+            </label>
+            <input
+              id="opname-access-code"
+              type="password"
+              autoComplete="current-password"
+              required
+              minLength={4}
+              maxLength={32}
+              value={accessInput}
+              onChange={(event) => setAccessInput(event.target.value)}
+              className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button asChild variant="outline" className="min-h-11">
+                <Link href="/admin/stock-opname">Kembali ke riwayat</Link>
+              </Button>
+              <Button
+                type="submit"
+                disabled={accessInput.trim().length < 4 || isVerifyingAccess}
+                loading={isVerifyingAccess}
+                loadingText="Memeriksa..."
+                className="min-h-11"
+              >
+                Buka sesi
+              </Button>
+            </div>
+          </form>
+        </div>
+      );
+    }
+
     return (
       <div className="rounded-xl border border-border bg-card p-10 text-center space-y-4">
         <h2 className="text-lg font-bold text-heading">Sesi Tidak Ditemukan</h2>
@@ -564,16 +633,18 @@ export default function StockOpnameDetailPage({
   const isActive = sesi.status === "berlangsung";
   const isFinalized =
     sesi.status === "menunggu_konfirmasi" || sesi.status === "dikonfirmasi";
-  const needsAccessUnlock = isActive && sesi.punya_kode_akses && !isUnlocked;
+  const needsAccessUnlock =
+    isActive &&
+    (aksesDiperlukan || (sesi.punya_kode_akses && !aksesDibuka));
 
   return (
     <div className={cn("space-y-5", (lastScan || lastError) && "pb-24")}>
       {loadError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-fg/25 bg-warning-bg px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/50 px-4 py-3"
         >
-          <p className="text-sm text-warning-fg">{loadError}</p>
+          <p className="text-sm text-foreground">{loadError}</p>
           <Button
             type="button"
             size="sm"
@@ -588,42 +659,12 @@ export default function StockOpnameDetailPage({
           </Button>
         </div>
       )}
-      {isActive && pemindaiTersedia === false && (
-        <section
-          aria-label="Pemasangan aplikasi pemindai"
-          className="flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary-soft/60 p-4 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex min-w-0 items-start gap-3">
-            <Smartphone
-              aria-hidden="true"
-              className="mt-0.5 h-5 w-5 shrink-0 text-primary"
-            />
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-heading">
-                Pasang BILIK untuk memindai barcode
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-foreground">
-                Pemindaian hanya tersedia di aplikasi BILIK pada ponsel. Hasil
-                scan memerlukan koneksi internet untuk diverifikasi server.
-              </p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setPanduanPemasanganTerbuka(true)}
-            className="min-h-11 shrink-0"
-          >
-            Cara memasang
-          </Button>
-        </section>
-      )}
       {/* Header Sesi */}
       <div className="flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="space-y-1.5">
           <Link
             href="/admin/stock-opname"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+            className="inline-flex min-h-11 items-center gap-1.5 px-2 text-xs font-semibold text-primary hover:underline"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Kembali ke Riwayat Stock Opname</span>
@@ -686,13 +727,13 @@ export default function StockOpnameDetailPage({
                 <DropdownMenuContent align="end" className="w-48">
                   <DropdownMenuItem
                     onClick={() => handleOpenScanner("tersedia")}
-                    className="min-h-[40px] cursor-pointer text-xs font-semibold text-success-fg"
+                    className="min-h-11 cursor-pointer text-xs font-semibold text-foreground"
                   >
                     Tersedia
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => handleOpenScanner("rusak")}
-                    className="min-h-[40px] cursor-pointer text-xs font-semibold text-warning-fg"
+                    className="min-h-11 cursor-pointer text-xs font-semibold text-foreground"
                   >
                     Rusak
                   </DropdownMenuItem>
@@ -733,16 +774,13 @@ export default function StockOpnameDetailPage({
         </div>
       </div>
 
-      {/* Verifikasi Kode Akses Sesi untuk Multi-Admin */}
+      {/* Verifikasi Kode Akses Sesi */}
       {needsAccessUnlock && (
         <form
           onSubmit={handleUnlockAccess}
           className="rounded-xl border border-primary/30 bg-primary-soft/50 p-4 flex flex-col sm:flex-row sm:items-center gap-3"
         >
           <div className="flex items-center gap-2.5 flex-1 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Lock className="h-4 w-4" />
-            </div>
             <div className="min-w-0">
               <label
                 htmlFor="opname-access-code"
@@ -759,7 +797,10 @@ export default function StockOpnameDetailPage({
             <input
               id="opname-access-code"
               type="password"
+              autoComplete="current-password"
               required
+              minLength={4}
+              maxLength={32}
               value={accessInput}
               onChange={(e) => setAccessInput(e.target.value)}
               placeholder="Kode akses..."
@@ -770,7 +811,7 @@ export default function StockOpnameDetailPage({
               size="sm"
               loading={isVerifyingAccess}
               loadingText="Cek..."
-              className="min-h-[40px] font-semibold"
+              className="min-h-11 font-semibold"
             >
               Buka Akses
             </Button>
@@ -778,75 +819,59 @@ export default function StockOpnameDetailPage({
         </form>
       )}
 
-      {/* Ringkasan KPI */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="rounded-xl border border-border bg-card p-3.5">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            Total Eksemplar
-          </span>
-          <p className="mt-1 text-xl font-bold font-mono text-heading">
-            {ringkasan.total_eksemplar}
-          </p>
-        </div>
-        <div className="rounded-xl border border-primary/25 bg-primary-soft/50 p-3.5">
-          <span className="text-[11px] font-medium text-primary">
-            Terverifikasi
-          </span>
-          <p className="mt-1 text-xl font-bold font-mono text-primary">
-            {ringkasan.total_terverifikasi}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-3.5">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            Belum Terverifikasi
-          </span>
-          <p className="mt-1 text-xl font-bold font-mono text-heading">
-            {ringkasan.total_belum_terverifikasi}
-          </p>
-        </div>
-        <div className="rounded-xl border border-success-border bg-success-bg p-3.5">
-          <span className="text-[11px] font-medium text-success-fg">
-            Hasil Tersedia
-          </span>
-          <p className="mt-1 text-xl font-bold font-mono text-success-fg">
-            {ringkasan.total_tersedia}
-          </p>
-        </div>
-        <div className="rounded-xl border border-warning-border bg-warning-bg p-3.5">
-          <span className="text-[11px] font-medium text-warning-fg">
-            Hasil Rusak
-          </span>
-          <p className="mt-1 text-xl font-bold font-mono text-warning-fg">
-            {ringkasan.total_rusak}
-          </p>
-        </div>
-        <div className="rounded-xl border border-danger-border bg-danger-bg p-3.5">
-          <span className="text-[11px] font-medium text-danger-fg">
-            {isFinalized ? "Hasil Hilang" : "Potensi Hilang"}
-          </span>
-          <p className="mt-1 text-xl font-bold font-mono text-danger-fg">
-            {isFinalized
-              ? ringkasan.total_hilang
-              : ringkasan.total_belum_terverifikasi}
-          </p>
-        </div>
-      </div>
-
-      {/* Progress Bar */}
-      <div className="rounded-xl border border-border bg-card px-4 py-3 space-y-1.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-heading">Progres Verifikasi</span>
-          <span className="font-mono font-semibold text-primary">
-            {ringkasan.total_terverifikasi} / {ringkasan.total_eksemplar} ({progressPercent}%)
+      <section
+        aria-label="Ringkasan stock opname"
+        className="overflow-hidden rounded-2xl border border-border bg-card"
+      >
+        <div className="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-5">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Progres verifikasi
+            </p>
+            <p className="mt-1 text-sm font-semibold text-heading">
+              {ringkasan.total_terverifikasi} dari {ringkasan.total_eksemplar} eksemplar
+            </p>
+          </div>
+          <span className="font-mono text-2xl font-bold tracking-tight text-primary">
+            {progressPercent}%
           </span>
         </div>
-        <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+        <div className="px-4 py-3 sm:px-5">
           <div
-            className="h-full rounded-full bg-primary transition-all duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
+            className="h-2 w-full overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label="Progres verifikasi eksemplar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPercent}
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
         </div>
-      </div>
+        <dl className="grid grid-cols-2 divide-x divide-y divide-border border-t border-border sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
+          {[
+            ["Total", ringkasan.total_eksemplar],
+            ["Terverifikasi", ringkasan.total_terverifikasi],
+            ["Belum diperiksa", ringkasan.total_belum_terverifikasi],
+            ["Tersedia", ringkasan.total_tersedia],
+            ["Rusak", ringkasan.total_rusak],
+            [
+              isFinalized ? "Hilang" : "Belum ditemukan",
+              isFinalized
+                ? ringkasan.total_hilang
+                : ringkasan.total_belum_terverifikasi,
+            ],
+          ].map(([label, total]) => (
+            <div key={label} className="min-w-0 px-3 py-3 sm:px-4">
+              <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
+              <dd className="mt-1 font-mono text-lg font-bold text-heading">{total}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       {/* Pencarian & Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -857,7 +882,7 @@ export default function StockOpnameDetailPage({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari barcode, judul buku, atau admin..."
-            className="w-full min-h-[40px] rounded-lg border border-border bg-card pl-9 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            className="w-full min-h-11 rounded-lg border border-border bg-card pl-9 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
@@ -876,7 +901,7 @@ export default function StockOpnameDetailPage({
               type="button"
               onClick={() => setFilterMode(item.id)}
               className={cn(
-                "min-h-[36px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer",
+                "min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer",
                 filterMode === item.id
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-heading"
@@ -890,7 +915,12 @@ export default function StockOpnameDetailPage({
 
       {/* Tabel Snapshot Eksemplar */}
       <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto"
+          role="region"
+          aria-label="Tabel eksemplar stock opname"
+          tabIndex={0}
+        >
           <table className="w-full text-left text-xs border-collapse">
             <caption className="sr-only">
               Daftar eksemplar dalam snapshot sesi {sesi.judul}
@@ -922,7 +952,7 @@ export default function StockOpnameDetailPage({
                     key={row.id}
                     className={cn(
                       "transition-colors",
-                      row.sudah_dipindai ? "bg-success-bg/20" : "hover:bg-muted/30"
+                      row.sudah_dipindai ? "bg-primary-soft/30" : "hover:bg-muted/30"
                     )}
                   >
                     <td className="py-3 px-4 font-mono font-bold text-heading whitespace-nowrap">
@@ -944,7 +974,7 @@ export default function StockOpnameDetailPage({
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       {row.sudah_dipindai ? (
-                        <span className="inline-flex items-center gap-1 text-success-fg font-semibold">
+                        <span className="inline-flex items-center gap-1 text-primary font-semibold">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Terverifikasi
                         </span>
@@ -983,12 +1013,6 @@ export default function StockOpnameDetailPage({
         lastScan={lastScan}
         onScanCode={handleScanCode}
       />
-      <PanduanPemasanganPwaOpname
-        terbuka={panduanPemasanganTerbuka}
-        ubahStatusTerbuka={setPanduanPemasanganTerbuka}
-        platform={platformPemasangan}
-      />
-
       {/* Sticky Notification Hasil Pemindaian Terakhir */}
       {!scannerOpen && (
         <OpnameStickyNotification
@@ -1002,7 +1026,10 @@ export default function StockOpnameDetailPage({
       <Dialog
         open={isFinishOpen}
         onOpenChange={(open) => {
-          if (!isFinishing) setIsFinishOpen(open);
+          if (!isFinishing) {
+            setIsFinishOpen(open);
+            if (!open) setKodeAksesAksi("");
+          }
         }}
       >
         <DialogContent showCloseButton={false} className="sm:max-w-md">
@@ -1016,6 +1043,25 @@ export default function StockOpnameDetailPage({
               diubah sampai Anda menekan Konfirmasi.
             </DialogDescription>
           </DialogHeader>
+          {sesi.punya_kode_akses && (
+            <div className="space-y-1.5">
+              <label htmlFor="finish-access-code" className="block text-xs font-semibold text-heading">
+                Kode Akses Sesi
+              </label>
+              <input
+                id="finish-access-code"
+                type="password"
+                autoComplete="current-password"
+                minLength={4}
+                maxLength={32}
+                required
+                value={kodeAksesAksi}
+                onChange={(event) => setKodeAksesAksi(event.target.value)}
+                disabled={isFinishing}
+                className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+          )}
           <DialogFooter className="gap-2 pt-2">
             <Button
               type="button"
@@ -1028,7 +1074,10 @@ export default function StockOpnameDetailPage({
             </Button>
             <Button
               type="button"
-              disabled={isFinishing}
+              disabled={
+                isFinishing ||
+                (sesi.punya_kode_akses && kodeAksesAksi.trim().length < 4)
+              }
               loading={isFinishing}
               loadingText="Menyelesaikan..."
               onClick={handleFinishSession}
@@ -1044,7 +1093,10 @@ export default function StockOpnameDetailPage({
       <Dialog
         open={isCancelOpen}
         onOpenChange={(open) => {
-          if (!isCancelling) setIsCancelOpen(open);
+          if (!isCancelling) {
+            setIsCancelOpen(open);
+            if (!open) setKodeAksesAksi("");
+          }
         }}
       >
         <DialogContent showCloseButton={false} className="sm:max-w-md">
@@ -1069,6 +1121,25 @@ export default function StockOpnameDetailPage({
               className="w-full rounded-lg border border-border bg-background p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring resize-none"
             />
           </div>
+          {sesi.punya_kode_akses && (
+            <div className="space-y-1.5">
+              <label htmlFor="cancel-access-code" className="block text-xs font-semibold text-heading">
+                Kode Akses Sesi
+              </label>
+              <input
+                id="cancel-access-code"
+                type="password"
+                autoComplete="current-password"
+                minLength={4}
+                maxLength={32}
+                required
+                value={kodeAksesAksi}
+                onChange={(event) => setKodeAksesAksi(event.target.value)}
+                disabled={isCancelling}
+                className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+          )}
           <DialogFooter className="gap-2 pt-2">
             <Button
               type="button"
@@ -1082,13 +1153,76 @@ export default function StockOpnameDetailPage({
             <Button
               type="button"
               variant="destructive"
-              disabled={isCancelling}
+              disabled={
+                isCancelling ||
+                (sesi.punya_kode_akses && kodeAksesAksi.trim().length < 4)
+              }
               loading={isCancelling}
               loadingText="Membatalkan..."
               onClick={handleCancelSession}
               className="min-h-[44px] font-semibold"
             >
               Ya, Batalkan Sesi
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={isExitOpen}
+        onOpenChange={(open) => {
+          if (!isExiting) {
+            setIsExitOpen(open);
+            if (!open) {
+              setKodeAksesAksi("");
+              setTujuanKeluar("");
+            }
+          }
+        }}
+      >
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Keluar dari sesi Stock Opname?</DialogTitle>
+            <DialogDescription className="leading-relaxed">
+              Masukkan kode akses untuk menutup akses sesi sebelum berpindah halaman.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <label htmlFor="exit-access-code" className="block text-xs font-semibold text-heading">
+              Kode Akses Sesi
+            </label>
+            <input
+              id="exit-access-code"
+              type="password"
+              autoComplete="current-password"
+              minLength={4}
+              maxLength={32}
+              required
+              value={kodeAksesAksi}
+              onChange={(event) => setKodeAksesAksi(event.target.value)}
+              disabled={isExiting}
+              className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isExiting}
+              onClick={() => setIsExitOpen(false)}
+              className="min-h-11"
+            >
+              Tetap di sesi
+            </Button>
+            <Button
+              type="button"
+              disabled={isExiting || kodeAksesAksi.trim().length < 4}
+              loading={isExiting}
+              loadingText="Menutup akses..."
+              onClick={handleExitSession}
+              className="min-h-11"
+            >
+              Keluar dari sesi
             </Button>
           </DialogFooter>
         </DialogContent>

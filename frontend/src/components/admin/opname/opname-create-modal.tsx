@@ -61,11 +61,11 @@ export function OpnameCreateModal({
               required
               minLength={3}
               maxLength={120}
+              className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               value={judul}
               onChange={(e) => setJudul(e.target.value)}
               disabled={isSubmitting}
               placeholder="Contoh: Opname Semester Ganjil 2026"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
 
@@ -75,15 +75,16 @@ export function OpnameCreateModal({
             </label>
             <input
               id="opname-kode-akses"
-              type="text"
+              type="password"
               required
               minLength={4}
               maxLength={32}
+              autoComplete="new-password"
               value={kodeAkses}
               onChange={(e) => setKodeAkses(e.target.value)}
               disabled={isSubmitting}
               placeholder="Minimal 4 karakter (untuk tim admin)"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-mono text-foreground placeholder:font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-mono text-foreground placeholder:font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <p className="text-[11px] text-muted-foreground">
               Digunakan untuk memvalidasi admin lain yang bergabung melakukan pemindaian pada sesi ini.

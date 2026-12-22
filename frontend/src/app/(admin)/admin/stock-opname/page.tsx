@@ -174,10 +174,6 @@ export default function StockOpnamePage() {
         return;
       }
 
-      sessionStorage.setItem(
-        `opname_access_${json.data.id}`,
-        payload.kode_akses
-      );
       setIsCreateOpen(false);
       const jumlahPengajuan = Number(
         json.data.jumlah_pengajuan_dibatalkan || 0
@@ -201,7 +197,10 @@ export default function StockOpnamePage() {
     }
   };
 
-  const handleConfirmSession = async (pesanCommit?: string) => {
+  const handleConfirmSession = async (
+    kodeAkses: string,
+    pesanCommit?: string
+  ) => {
     if (!confirmTarget || isConfirming) return;
     setIsConfirming(true);
     try {
@@ -210,7 +209,10 @@ export default function StockOpnamePage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pesan_commit: pesanCommit }),
+          body: JSON.stringify({
+            kode_akses: kodeAkses,
+            pesan_commit: pesanCommit,
+          }),
         }
       );
       const json = await res.json().catch(() => null);
@@ -307,7 +309,12 @@ export default function StockOpnamePage() {
         </div>
       ) : (
         <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
+          <div
+            className="overflow-x-auto"
+            role="region"
+            aria-label="Daftar sesi stock opname"
+            tabIndex={0}
+          >
             <table className="w-full text-left text-xs border-collapse">
               <caption className="sr-only">
                 Daftar riwayat sesi stock opname BILIK
@@ -348,13 +355,13 @@ export default function StockOpnamePage() {
                       <td className="py-3.5 px-4 text-right font-mono font-semibold text-heading">
                         {sesi.ringkasan.total_eksemplar}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-success-fg font-semibold">
+                      <td className="py-3.5 px-4 text-right font-mono text-foreground font-semibold">
                         {sesi.ringkasan.total_tersedia}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-warning-fg font-semibold">
+                      <td className="py-3.5 px-4 text-right font-mono text-foreground font-semibold">
                         {sesi.ringkasan.total_rusak}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-danger-fg font-semibold">
+                      <td className="py-3.5 px-4 text-right font-mono text-foreground font-semibold">
                         {sesi.status === "menunggu_konfirmasi" ||
                         sesi.status === "dikonfirmasi"
                           ? sesi.ringkasan.total_hilang
@@ -370,7 +377,7 @@ export default function StockOpnamePage() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-9 text-xs gap-1"
+                            className="h-auto min-h-11 text-xs gap-1"
                           >
                             <Link href={`/admin/stock-opname/${sesi.id}`}>
                               <span>
@@ -387,7 +394,7 @@ export default function StockOpnamePage() {
                               type="button"
                               size="sm"
                               onClick={() => setConfirmTarget(sesi)}
-                              className="h-9 text-xs font-semibold gap-1"
+                              className="h-auto min-h-11 text-xs font-semibold gap-1"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               <span>Konfirmasi</span>
@@ -413,7 +420,7 @@ export default function StockOpnamePage() {
       >
         <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
-            <div className="flex items-center gap-2.5 text-warning-fg">
+            <div className="flex items-center gap-2.5 text-primary">
               <AlertTriangle className="h-5 w-5 shrink-0" />
               <DialogTitle>Stock Opname Belum Dapat Dimulai</DialogTitle>
             </div>

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { berikanCookieAksesSesi } from "@/server/akses-sesi";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 
@@ -195,10 +196,11 @@ export async function POST(request: NextRequest) {
     emitRealtimeEvent({ topic: "literasi", action: "created", target_peran: "all" });
     hasil = "berhasil";
     metric("literasi.sesi.dibuat", 1, { outcome: hasil });
-    return NextResponse.json(
+    const response = NextResponse.json(
       { data: { ...created, created_at: created.created_at.toISOString(), total_warga: warga.length } },
       { status: 201 }
     );
+    return berikanCookieAksesSesi(response, auth, "literasi", created.slug);
   } catch (error) {
     console.error("Admin Pekan Literasi POST error:", error);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal membuat sesi Pekan Literasi.");

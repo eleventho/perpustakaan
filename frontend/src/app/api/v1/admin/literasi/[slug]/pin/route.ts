@@ -5,9 +5,13 @@ import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
+import { berikanCookieAksesSesi, hapusCookieAksesSesi } from "@/server/akses-sesi";
 
 type RouteContext = { params: Promise<{ slug: string }> };
-const pinSchema = z.object({ pin: z.string().regex(/^\d{4,12}$/) });
+const pinSchema = z.object({
+  pin: z.string().regex(/^\d{4,12}$/),
+  aksi: z.enum(["buka", "keluar"]).default("buka"),
+});
 
 export async function POST(request: NextRequest, context: RouteContext) {
   const mulai = performance.now();
@@ -26,7 +30,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const { slug } = await context.params;
     const sesi = await prisma.sesiLiterasi.findFirst({
       where: { slug, deleted_at: null },
-      select: { pin_hash: true, status: true },
+      select: { id: true, pin_hash: true, status: true },
     });
     if (!sesi) {
       hasil = "tidak_ditemukan";
@@ -37,7 +41,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return problemResponse(403, "INVALID_PIN", "PIN Tidak Cocok", "Periksa kembali kode keamanan sesi.");
     }
     hasil = "berhasil";
-    return NextResponse.json({ data: { valid: true, status: sesi.status } });
+    const response = NextResponse.json({
+      data: { valid: true, status: sesi.status },
+    });
+    return parsed.data.aksi === "keluar" || sesi.status !== "aktif"
+      ? hapusCookieAksesSesi(response, "literasi", slug)
+      : berikanCookieAksesSesi(response, auth, "literasi", slug);
   } catch (error) {
     console.error("Admin Pekan Literasi PIN POST error:", error);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memverifikasi PIN.");

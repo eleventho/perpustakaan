@@ -267,7 +267,8 @@ export interface paths {
         };
         /**
          * Ambil Detail Sesi Literasi
-         * @description Mengambil peserta, catatan bacaan, penginput, dan ringkasan kehadiran.
+         * @description Sesi aktif hanya mengembalikan detail setelah PIN diverifikasi dan akses sesi terikat pada cookie HttpOnly.
+         *     Detail sesi selesai tetap dapat dibaca tanpa PIN.
          */
         get: operations["detail_sesi_literasi"];
         put?: never;
@@ -433,7 +434,7 @@ export interface paths {
         /**
          * Buat Sesi Stock Opname
          * @description Menolak pembuatan sesi jika masih ada pinjaman aktif atau sesi opname belum tuntas.
-         *     Jika tidak ada pinjaman aktif, pengajuan peminjaman dan antrean aktif dibatalkan, warga terdampak diberi notifikasi, lalu snapshot eksemplar dibuat dalam satu transaksi.
+         *     Jika tidak ada pinjaman aktif, pengajuan peminjaman dan antrean aktif dibatalkan, warga terdampak diberi notifikasi, lalu snapshot eksemplar dibuat dalam satu transaksi. Kode akses disimpan sebagai hash; cookie HttpOnly terikat ke sesi login diterbitkan setelah sesi dibuat.
          */
         post: operations["buatSesiOpname"];
         delete?: never;
@@ -466,7 +467,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Detail Sesi Stock Opname */
+        /**
+         * Detail Sesi Stock Opname
+         * @description Detail sesi berlangsung hanya tersedia setelah kode akses divalidasi dan cookie HttpOnly sesi diterbitkan. Sesi yang tidak aktif dapat dilihat tanpa kode.
+         */
         get: operations["detailSesiOpname"];
         put?: never;
         post?: never;
@@ -507,6 +511,7 @@ export interface paths {
          * @description Memvalidasi barcode terhadap snapshot sesi dan menyimpan kondisi tersedia atau rusak.
          *     Barcode di luar snapshot dan pemindaian duplikat ditolak tanpa mengganti hasil yang telah tersimpan.
          *     Respons berisi metadata buku serta jumlah verifikasi aktual dari sesi, bukan nilai simulasi klien.
+         *     Endpoint menggunakan cookie HttpOnly dari verifikasi kode akses; kode tidak dikirim ulang pada setiap scan.
          */
         post: operations["pindaiEksemplarOpname"];
         delete?: never;
@@ -1307,16 +1312,28 @@ export interface components {
         };
         OpnameKodeAksesRequest: {
             kode_akses: string;
+            /**
+             * @default buka
+             * @enum {string}
+             */
+            aksi: "buka" | "keluar";
         };
         OpnamePindaiRequest: {
             kode_barcode: string;
             kondisi: components["schemas"]["OpnameKondisi"];
+        };
+        OpnameSelesaiRequest: {
+            /** @description Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash. */
             kode_akses?: string;
         };
         OpnameKonfirmasiRequest: {
+            /** @description Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash. */
+            kode_akses?: string;
             pesan_commit?: string;
         };
         OpnameBatalRequest: {
+            /** @description Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash. */
+            kode_akses?: string;
             alasan_batal?: string;
         };
         OpnamePrasyarat: {
@@ -1954,9 +1971,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Sesi berhasil dibuat */
+            /** @description Sesi berhasil dibuat dan cookie akses HttpOnly diterbitkan */
             201: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2072,6 +2090,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemUnauthorized"];
+            /** @description PIN sesi diperlukan untuk sesi aktif */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Sesi tidak ditemukan */
             404: {
                 headers: {
@@ -2102,9 +2129,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Sesi selesai */
+            /** @description Sesi selesai dan cookie akses HttpOnly dihapus */
             200: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2153,13 +2181,19 @@ export interface operations {
             content: {
                 "application/json": {
                     pin: string;
+                    /**
+                     * @default buka
+                     * @enum {string}
+                     */
+                    aksi?: "buka" | "keluar";
                 };
             };
         };
         responses: {
-            /** @description PIN sesuai */
+            /** @description PIN sesuai; akses sesi diperbarui pada cookie HttpOnly */
             200: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2234,6 +2268,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemUnauthorized"];
+            /** @description PIN sesi diperlukan */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Sesi atau peserta tidak ditemukan */
             404: {
                 headers: {
@@ -2299,6 +2342,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemUnauthorized"];
+            /** @description PIN sesi diperlukan */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Sesi sudah selesai */
             409: {
                 headers: {
@@ -2356,6 +2408,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemUnauthorized"];
+            /** @description PIN sesi diperlukan untuk membaca audit pada sesi aktif */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Peserta tidak ditemukan */
             404: {
                 headers: {
@@ -2506,9 +2567,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Sesi dan snapshot berhasil dibuat */
+            /** @description Sesi dan snapshot berhasil dibuat; cookie akses sesi diterbitkan */
             201: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2570,7 +2632,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemUnauthorized"];
-            403: components["responses"]["ProblemForbidden"];
+            /** @description Kode akses sesi diperlukan untuk sesi berlangsung */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             404: components["responses"]["ProblemNotFound"];
         };
     };
@@ -2589,9 +2659,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Kode akses valid */
+            /** @description Kode akses valid; aksi buka menerbitkan cookie dan aksi keluar menghapusnya */
             200: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2604,6 +2675,15 @@ export interface operations {
             401: components["responses"]["ProblemUnauthorized"];
             403: components["responses"]["ProblemForbidden"];
             404: components["responses"]["ProblemNotFound"];
+            /** @description Sesi tidak aktif atau tidak memiliki kode akses */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             422: components["responses"]["ProblemValidation"];
         };
     };
@@ -2651,11 +2731,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpnameSelesaiRequest"];
+            };
+        };
         responses: {
-            /** @description Sesi menunggu konfirmasi Admin */
+            /** @description Sesi menunggu konfirmasi Admin; cookie akses sesi dihapus */
             200: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2681,15 +2766,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["OpnameKonfirmasiRequest"];
             };
         };
         responses: {
-            /** @description Hasil sesi diterapkan ke inventaris */
+            /** @description Hasil sesi diterapkan ke inventaris; cookie akses sesi dihapus */
             200: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2716,15 +2802,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["OpnameBatalRequest"];
             };
         };
         responses: {
-            /** @description Sesi dibatalkan */
+            /** @description Sesi dibatalkan; cookie akses sesi dihapus */
             200: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {

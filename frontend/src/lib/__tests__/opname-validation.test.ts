@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  batalOpnameSchema,
+  buatSesiOpnameSchema,
+  konfirmasiOpnameSchema,
   isBilikInventoryBarcode,
   isLikelyIsbn,
   normalizeBarcode,
   normalizeOpnameStatus,
+  selesaiOpnameSchema,
 } from "@/lib/opname-validation";
 
 describe("opname-validation", () => {
@@ -39,5 +43,14 @@ describe("opname-validation", () => {
     expect(normalizeOpnameStatus("menunggu_konfirmasi")).toBe("menunggu_konfirmasi");
     expect(normalizeOpnameStatus("dikonfirmasi")).toBe("dikonfirmasi");
     expect(normalizeOpnameStatus("dibatalkan")).toBe("dibatalkan");
+  });
+
+  it("allows legacy-session actions without a code but still requires one for new sessions", () => {
+    expect(selesaiOpnameSchema.safeParse({}).success).toBe(true);
+    expect(konfirmasiOpnameSchema.safeParse({}).success).toBe(true);
+    expect(batalOpnameSchema.safeParse({}).success).toBe(true);
+    expect(
+      buatSesiOpnameSchema.safeParse({ judul: "Opname lama" }).success
+    ).toBe(false);
   });
 });

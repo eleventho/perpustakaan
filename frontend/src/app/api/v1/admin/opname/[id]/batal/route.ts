@@ -3,6 +3,7 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { batalOpnameSchema } from "@/lib/opname-validation";
 import { batalkanSesiOpname } from "@/server/opname/service";
+import { hapusCookieAksesSesi } from "@/server/akses-sesi";
 
 export async function POST(
   request: NextRequest,
@@ -34,6 +35,7 @@ export async function POST(
     const result = await batalkanSesiOpname(
       {
         sesi_id: id,
+        kode_akses: parsed.data.kode_akses,
         alasan_batal: parsed.data.alasan_batal,
       },
       auth.pengguna
@@ -48,7 +50,11 @@ export async function POST(
       );
     }
 
-    return NextResponse.json({ ok: true, data: result.data });
+    return hapusCookieAksesSesi(
+      NextResponse.json({ ok: true, data: result.data }),
+      "opname",
+      id
+    );
   } catch (err) {
     console.error("Admin opname batal POST error:", err);
     return problemResponse(

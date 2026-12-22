@@ -1,13 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
+import { metric } from "@vercel/functions";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
-import { verifikasiKodeAksesSchema } from "@/lib/opname-validation";
+import {
+  normalizeOpnameStatus,
+  verifikasiKodeAksesSchema,
+} from "@/lib/opname-validation";
 import { verifikasiKodeAksesSesi } from "@/server/opname/service";
+import {
+  berikanCookieAksesSesi,
+  hapusCookieAksesSesi,
+} from "@/server/akses-sesi";
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const mulai = performance.now();
+  let hasil = "gagal";
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
@@ -33,6 +43,7 @@ export async function POST(
 
     const result = await verifikasiKodeAksesSesi(id, parsed.data.kode_akses);
     if (!result.ok) {
+      hasil = "kode_salah";
       return problemResponse(
         result.error.status,
         result.error.code,
@@ -41,7 +52,24 @@ export async function POST(
       );
     }
 
-    return NextResponse.json({ ok: true });
+    if (
+      parsed.data.aksi === "buka" &&
+      normalizeOpnameStatus(result.data.status) !== "berlangsung"
+    ) {
+      hasil = "sesi_tidak_aktif";
+      return problemResponse(
+        409,
+        "SESI_OPNAME_TIDAK_BERLANGSUNG",
+        "Sesi Tidak Aktif",
+        "Kode akses hanya digunakan untuk membuka sesi stock opname yang sedang berlangsung."
+      );
+    }
+
+    hasil = "berhasil";
+    const response = NextResponse.json({ ok: true });
+    return parsed.data.aksi === "keluar"
+      ? hapusCookieAksesSesi(response, "opname", id)
+      : berikanCookieAksesSesi(response, auth, "opname", id);
   } catch (err) {
     console.error("Admin opname akses POST error:", err);
     return problemResponse(
@@ -50,5 +78,8 @@ export async function POST(
       "Kesalahan Server",
       "Gagal memverifikasi kode akses sesi."
     );
+  } finally {
+    metric("opname.akses.dibuka", 1, { hasil });
+    metric("opname.akses.dibuka_durasi_ms", performance.now() - mulai, { hasil });
   }
 }

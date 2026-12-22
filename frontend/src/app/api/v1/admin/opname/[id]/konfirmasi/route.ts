@@ -3,6 +3,7 @@ import { requireAdmin } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { konfirmasiOpnameSchema } from "@/lib/opname-validation";
 import { konfirmasiSesiOpname } from "@/server/opname/service";
+import { hapusCookieAksesSesi } from "@/server/akses-sesi";
 
 export async function POST(
   request: NextRequest,
@@ -34,6 +35,7 @@ export async function POST(
     const result = await konfirmasiSesiOpname(
       {
         sesi_id: id,
+        kode_akses: parsed.data.kode_akses,
         pesan_commit: parsed.data.pesan_commit,
       },
       auth.pengguna
@@ -48,7 +50,11 @@ export async function POST(
       );
     }
 
-    return NextResponse.json({ ok: true, data: result.data });
+    return hapusCookieAksesSesi(
+      NextResponse.json({ ok: true, data: result.data }),
+      "opname",
+      id
+    );
   } catch (err) {
     if (isTransactionConflict(err)) {
       return problemResponse(

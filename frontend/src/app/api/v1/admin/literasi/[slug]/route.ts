@@ -7,6 +7,10 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
+import {
+  hapusCookieAksesSesi,
+  punyaAksesSesi,
+} from "@/server/akses-sesi";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
@@ -20,8 +24,28 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
     const { slug } = await context.params;
-    const sesi = await prisma.sesiLiterasi.findFirst({
+    const aksesSesi = await prisma.sesiLiterasi.findFirst({
       where: { slug, deleted_at: null },
+      select: { id: true, status: true },
+    });
+    if (!aksesSesi) {
+      hasil = "tidak_ditemukan";
+      return problemResponse(404, "NOT_FOUND", "Sesi Tidak Ditemukan", "Sesi Pekan Literasi tidak ditemukan.");
+    }
+    if (
+      aksesSesi.status === "aktif" &&
+      !punyaAksesSesi(_request, auth, "literasi", slug)
+    ) {
+      hasil = "kode_diperlukan";
+      return problemResponse(
+        403,
+        "KODE_AKSES_DIPERLUKAN",
+        "Kode Akses Diperlukan",
+        "Masukkan PIN sesi untuk membuka sesi Pekan Literasi yang sedang berlangsung."
+      );
+    }
+    const sesi = await prisma.sesiLiterasi.findUnique({
+      where: { id: aksesSesi.id },
       select: {
         id: true,
         slug: true,
@@ -159,7 +183,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     emitRealtimeEvent({ topic: "literasi", action: "updated", target_peran: "all", entity_id: sesi.id });
     hasil = "berhasil";
     metric("literasi.sesi.diselesaikan", 1, { outcome: hasil });
-    return NextResponse.json({ data: { status: "selesai", selesai_pada: selesai_pada.toISOString() } });
+    return hapusCookieAksesSesi(
+      NextResponse.json({ data: { status: "selesai", selesai_pada: selesai_pada.toISOString() } }),
+      "literasi",
+      slug
+    );
   } catch (error) {
     console.error("Admin Pekan Literasi PATCH error:", error);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menyelesaikan sesi.");

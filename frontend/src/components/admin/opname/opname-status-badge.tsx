@@ -15,8 +15,8 @@ export function OpnameStatusBadge({
 }) {
   const styles: Record<OpnameStatus, string> = {
     berlangsung: "border-primary/30 bg-primary-soft text-primary",
-    menunggu_konfirmasi: "border-warning-border bg-warning-bg text-warning-fg",
-    dikonfirmasi: "border-success-border bg-success-bg text-success-fg",
+    menunggu_konfirmasi: "border-border bg-muted text-foreground",
+    dikonfirmasi: "border-border bg-card text-foreground",
     dibatalkan: "border-border bg-muted text-muted-foreground",
   };
 
@@ -44,21 +44,12 @@ export function OpnameKondisiBadge({
   }
 
   const label = KONDISI_ITEM_LABEL[kondisi] ?? kondisi;
-  const styles: Record<string, string> = {
-    tersedia: "border-success-border bg-success-bg text-success-fg",
-    cocok: "border-success-border bg-success-bg text-success-fg",
-    rusak: "border-warning-border bg-warning-bg text-warning-fg",
-    hilang: "border-danger-border bg-danger-bg text-danger-fg",
-    direservasi: "border-primary/30 bg-primary-soft text-primary",
-    dipinjam: "border-border bg-muted text-foreground",
-  };
-
   return (
     <Badge
       variant="outline"
       className={cn(
         "whitespace-nowrap text-[11px] font-semibold",
-        styles[kondisi] ?? "border-border bg-muted text-muted-foreground",
+        "border-border bg-muted/50 text-foreground",
         className
       )}
     >

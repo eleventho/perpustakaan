@@ -458,9 +458,7 @@ export function OpnameScannerModal({
                     role="status"
                     className={cn(
                       "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold",
-                      lastScan.kondisi === "tersedia"
-                        ? "border-success-fg/25 bg-success-bg text-success-fg"
-                        : "border-warning-fg/25 bg-warning-bg text-warning-fg"
+                      "border-primary/25 bg-primary-soft text-primary"
                     )}
                   >
                     <CheckCircle2
