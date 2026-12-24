@@ -160,6 +160,7 @@ model Pengguna {
   favorit               Favorit[]
   ulasan                Ulasan[]
   notifikasi            Notifikasi[]
+  notifikasi_perangkat  NotifikasiPerangkat[]
   preferensi_notifikasi PreferensiNotifikasi?
   pelanggaran_pengajuan PelanggaranPengajuan[]
   opname_sesi           OpnameSesi[]
@@ -396,6 +397,21 @@ model Notifikasi {
   pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
 
   @@map("notifikasi")
+}
+
+model NotifikasiPerangkat {
+  id              String   @id @default(uuid())
+  pengguna_id     String
+  alamat_endpoint String   @unique @db.Text
+  kunci_p256dh    String   @db.Text
+  kunci_auth      String   @db.Text
+  dibuat_pada     DateTime @default(now())
+  diperbarui_pada DateTime @updatedAt
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+
+  @@index([pengguna_id])
+  @@map("notifikasi_perangkat")
 }
 
 model PreferensiNotifikasi {

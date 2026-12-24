@@ -20,6 +20,7 @@ import {
   type NotificationCategory,
 } from "@/lib/notification-context";
 import { cn } from "@/lib/utils";
+import { KontrolNotifikasiPerangkat } from "@/components/notifications/kontrol-notifikasi-perangkat";
 import {
   Bell,
   ChevronRight,
@@ -176,6 +177,8 @@ export default function NotifikasiPage() {
             )}
           </div>
 
+          <KontrolNotifikasiPerangkat />
+
           {/* Daftar Notifikasi Berbasis Teks Tanpa Card Kompleks */}
           {isLoading ? (
             <div className="py-12 text-center text-xs text-muted-foreground">
@@ -241,7 +244,7 @@ export default function NotifikasiPage() {
 
                     <p
                       className={cn(
-                        "text-sm leading-snug group-hover:text-primary transition-colors",
+                        "line-clamp-1 text-sm leading-snug group-hover:text-primary transition-colors",
                         !item.sudahDibaca
                           ? "font-bold text-heading"
                           : "font-medium text-foreground/80"
@@ -252,8 +255,7 @@ export default function NotifikasiPage() {
 
                     <p
                       className={cn(
-                        "text-xs leading-relaxed",
-                        !item.sudahDibaca ? "text-foreground/90" : "text-muted-foreground"
+                        "line-clamp-2 text-xs leading-relaxed text-muted-foreground"
                       )}
                     >
                       {item.pesan}
