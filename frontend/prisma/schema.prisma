@@ -185,6 +185,7 @@ model Sesi {
   token               String    @unique
   pengguna_id         String
   konteks_peran_aktif KodePeran @default(warga)
+  akses_sesi_aktif    String?
   kedaluwarsa_pada    DateTime
   created_at          DateTime  @default(now())
 

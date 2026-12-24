@@ -6,7 +6,11 @@ import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
-import { berikanCookieAksesSesi } from "@/server/akses-sesi";
+import {
+  ambilAksesSesiAktif,
+  berikanCookieAksesSesi,
+  daftarkanAksesSesiAktif,
+} from "@/server/akses-sesi";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 
@@ -138,6 +142,16 @@ export async function POST(request: NextRequest) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
+    if (ambilAksesSesiAktif(request, auth, "admin")) {
+      hasil = "akses_sesi_lain_aktif";
+      return problemResponse(
+        409,
+        "SESI_AKSES_LAIN_MASIH_AKTIF",
+        "Akses Sesi Belum Ditutup",
+        "Tutup akses sesi yang sedang dibuka sebelum membuat sesi baru."
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const parsed = buatSesiSchema.safeParse(body);
     if (!parsed.success) {
@@ -219,6 +233,20 @@ export async function POST(request: NextRequest) {
       { data: { ...created, created_at: created.created_at.toISOString(), total_warga: warga.length } },
       { status: 201 }
     );
+    const aksesTerdaftar = await daftarkanAksesSesiAktif(
+      auth,
+      "literasi",
+      created.slug
+    );
+    if (!aksesTerdaftar) {
+      hasil = "akses_sesi_lain_aktif";
+      return problemResponse(
+        409,
+        "SESI_AKSES_LAIN_MASIH_AKTIF",
+        "Akses Sesi Belum Ditutup",
+        "Tutup akses sesi yang sedang dibuka sebelum membuat sesi baru."
+      );
+    }
     return berikanCookieAksesSesi(response, auth, "literasi", created.slug);
   } catch (error) {
     console.error("Admin Pekan Literasi POST error:", error);

@@ -25,6 +25,14 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 1. Seluruh endpoint warga dan staf wajib memverifikasi **sesi terautentikasi** dari cookie `httpOnly` (bukan header `x-user-id` bebas di produksi).
 2. Backend wajib memeriksa izin (*permission*) berdasarkan peran aktif (`warga`, `admin`, `admin_master`) sesuai matriks di [Spesifikasi Teknis Backend](../01-arsitektur/spesifikasi-backend.md) dan [Workflow Peran Backend](../01-arsitektur/workflow-peran-backend.md).
 3. Mutasi sensitif oleh staf harus dicatat ke `log_audit`. Endpoint Stock Opname memakai field khusus sesuai aksi: `pesan_commit` saat konfirmasi (opsional, dengan pesan audit bawaan), `alasan_batal` saat pembatalan, dan tidak meminta catatan saat sesi diselesaikan.
+4. Konteks workspace dan cakupan sesi aktif disimpan di basis data pada sesi server. Endpoint Admin menolak konteks Warga. Perubahan ke Warga dan logout wajib memvalidasi ulang kode akses jika akses Stock Opname atau Pekan Literasi masih aktif; status ini tidak hanya bergantung pada cookie browser, sehingga menghapus cookie tidak melewati verifikasi. Kode salah tidak mengubah konteks dan tidak menghapus login.
+
+### Autentikasi & workspace
+
+| Metode | Endpoint | Fungsi |
+|---|---|---|
+| `POST` | `/api/v1/auth/konteks` | Mengubah `konteks_peran_aktif`; memvalidasi kode sesi aktif sebelum beralih ke Warga dan mencabut cookie akses setelah berhasil |
+| `POST` | `/api/v1/auth/keluar` | Menutup sesi login; memvalidasi kode akses aktif sebelum menghapus sesi |
 
 ## 3. Cache dan Pagination
 
@@ -53,7 +61,7 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 
 Semua mutasi bacaan memvalidasi rentang halaman di backend dan mencatat perubahan pada riwayat sesi. Input mandiri hanya tersedia untuk guru dan staf. Rincian parameter, payload, dan respons ada di [`openapi.yaml`](openapi.yaml).
 
-PIN sesi aktif diverifikasi di backend. Setelah cocok, server menerbitkan cookie `HttpOnly` yang ditandatangani terhadap sesi login dan slug Pekan Literasi. Detail sesi aktif, pemindaian kartu, mutasi bacaan, serta audit peserta memeriksa cookie tersebut. Keluar dari halaman sesi meminta PIN lagi dan mencabut cookie. Detail sesi selesai tetap dapat dibaca tanpa PIN.
+PIN sesi aktif diverifikasi di backend. Setelah cocok, server menerbitkan cookie `HttpOnly` yang ditandatangani terhadap sesi login dan slug Pekan Literasi. Detail sesi aktif, pemindaian kartu, mutasi bacaan, serta audit peserta memeriksa cookie tersebut. Keluar dari sesi, beralih ke Warga, dan logout memvalidasi PIN aktif di backend lalu mencabut cookie. Detail sesi selesai dapat dibaca tanpa PIN.
 
 ## 5. Denda
 
@@ -93,7 +101,7 @@ menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean.
 Manifest PWA menyediakan metadata aplikasi; scanner tetap membutuhkan
 koneksi server karena backend memvalidasi setiap barcode.
 
-Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat dibaca tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat digunakan oleh admin yang sudah login; semua sesi baru wajib memakai kode yang diverifikasi backend.
+Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cakupan akses aktif dicatat di basis data pada sesi login; cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat ditinggalkan tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat dibaca admin yang sudah login; bila sesi tanpa hash masih berstatus aktif, perpindahan konteks atau logout ditolak sampai sesi ditutup dari Workspace Admin. Semua sesi baru wajib memakai kode yang diverifikasi backend.
 
 ## 8. Notifikasi Perangkat
 

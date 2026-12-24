@@ -8,7 +8,9 @@ import {
 } from "@/lib/opname-validation";
 import { verifikasiKodeAksesSesi } from "@/server/opname/service";
 import {
+  ambilAksesSesiAktif,
   berikanCookieAksesSesi,
+  daftarkanAksesSesiAktif,
   hapusCookieAksesSesi,
 } from "@/server/akses-sesi";
 
@@ -41,6 +43,21 @@ export async function POST(
       );
     }
 
+    const aksesAktif = ambilAksesSesiAktif(request, auth, "admin");
+    if (
+      parsed.data.aksi === "buka" &&
+      aksesAktif &&
+      (aksesAktif.jenis !== "opname" || aksesAktif.id !== id)
+    ) {
+      hasil = "akses_sesi_lain_aktif";
+      return problemResponse(
+        409,
+        "SESI_AKSES_LAIN_MASIH_AKTIF",
+        "Akses Sesi Belum Ditutup",
+        "Tutup akses sesi yang sedang dibuka sebelum membuka sesi lain."
+      );
+    }
+
     const result = await verifikasiKodeAksesSesi(id, parsed.data.kode_akses);
     if (!result.ok) {
       hasil = "kode_salah";
@@ -67,9 +84,25 @@ export async function POST(
 
     hasil = "berhasil";
     const response = NextResponse.json({ ok: true });
-    return parsed.data.aksi === "keluar"
-      ? hapusCookieAksesSesi(response, "opname", id)
-      : berikanCookieAksesSesi(response, auth, "opname", id);
+    if (parsed.data.aksi === "keluar") {
+      return await hapusCookieAksesSesi(
+        response,
+        request,
+        auth,
+        "opname",
+        id
+      );
+    }
+    if (!(await daftarkanAksesSesiAktif(auth, "opname", id))) {
+      hasil = "akses_sesi_lain_aktif";
+      return problemResponse(
+        409,
+        "SESI_AKSES_LAIN_MASIH_AKTIF",
+        "Akses Sesi Belum Ditutup",
+        "Tutup akses sesi yang sedang dibuka sebelum membuka sesi lain."
+      );
+    }
+    return berikanCookieAksesSesi(response, auth, "opname", id);
   } catch (err) {
     console.error("Admin opname akses POST error:", err);
     return problemResponse(

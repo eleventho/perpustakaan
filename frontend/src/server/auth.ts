@@ -76,6 +76,19 @@ export async function requireAdmin(): Promise<AdminGuardResult> {
   if (!u.is_admin_master && !u.peran.includes("admin") && !u.peran.includes("admin_master")) {
     return { error: { status: 403, code: "FORBIDDEN", title: "Akses Ditolak", detail: "Fitur ini hanya dapat diakses oleh Admin." } };
   }
+  if (
+    sesi.konteks_peran_aktif !== "admin" &&
+    sesi.konteks_peran_aktif !== "admin_master"
+  ) {
+    return {
+      error: {
+        status: 403,
+        code: "KONTEKS_ADMIN_DIPERLUKAN",
+        title: "Workspace Admin Tidak Aktif",
+        detail: "Beralih ke Workspace Admin untuk menggunakan fitur ini.",
+      },
+    };
+  }
   return { sesi, pengguna: u };
 }
 
@@ -85,7 +98,10 @@ export async function requireAdminMaster(): Promise<AdminGuardResult> {
     return { error: { status: 401, code: "UNAUTHORIZED", title: "Belum Masuk", detail: "Silakan masuk terlebih dahulu." } };
   }
   const u = sesi.pengguna;
-  if (!u.is_admin_master && !u.peran.includes("admin_master")) {
+  if (
+    (!u.is_admin_master && !u.peran.includes("admin_master")) ||
+    sesi.konteks_peran_aktif !== "admin_master"
+  ) {
     return { error: { status: 403, code: "FORBIDDEN", title: "Akses Ditolak", detail: "Fitur ini hanya dapat diakses oleh Admin Master." } };
   }
   return { sesi, pengguna: u };

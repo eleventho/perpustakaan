@@ -5,7 +5,12 @@ import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
-import { berikanCookieAksesSesi, hapusCookieAksesSesi } from "@/server/akses-sesi";
+import {
+  ambilAksesSesiAktif,
+  berikanCookieAksesSesi,
+  daftarkanAksesSesiAktif,
+  hapusCookieAksesSesi,
+} from "@/server/akses-sesi";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 const pinSchema = z.object({
@@ -28,6 +33,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return problemResponse(422, "VALIDATION_ERROR", "PIN Tidak Valid", "Masukkan PIN sesi.");
     }
     const { slug } = await context.params;
+    const aksesAktif = ambilAksesSesiAktif(request, auth, "admin");
+    if (
+      parsed.data.aksi === "buka" &&
+      aksesAktif &&
+      (aksesAktif.jenis !== "literasi" || aksesAktif.id !== slug)
+    ) {
+      hasil = "akses_sesi_lain_aktif";
+      return problemResponse(
+        409,
+        "SESI_AKSES_LAIN_MASIH_AKTIF",
+        "Akses Sesi Belum Ditutup",
+        "Tutup akses sesi yang sedang dibuka sebelum membuka sesi lain."
+      );
+    }
     const sesi = await prisma.sesiLiterasi.findFirst({
       where: { slug, deleted_at: null },
       select: { id: true, pin_hash: true, status: true },
@@ -44,9 +63,25 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const response = NextResponse.json({
       data: { valid: true, status: sesi.status },
     });
-    return parsed.data.aksi === "keluar" || sesi.status !== "aktif"
-      ? hapusCookieAksesSesi(response, "literasi", slug)
-      : berikanCookieAksesSesi(response, auth, "literasi", slug);
+    if (parsed.data.aksi === "keluar" || sesi.status !== "aktif") {
+      return await hapusCookieAksesSesi(
+        response,
+        request,
+        auth,
+        "literasi",
+        slug
+      );
+    }
+    if (!(await daftarkanAksesSesiAktif(auth, "literasi", slug))) {
+      hasil = "akses_sesi_lain_aktif";
+      return problemResponse(
+        409,
+        "SESI_AKSES_LAIN_MASIH_AKTIF",
+        "Akses Sesi Belum Ditutup",
+        "Tutup akses sesi yang sedang dibuka sebelum membuka sesi lain."
+      );
+    }
+    return berikanCookieAksesSesi(response, auth, "literasi", slug);
   } catch (error) {
     console.error("Admin Pekan Literasi PIN POST error:", error);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memverifikasi PIN.");
