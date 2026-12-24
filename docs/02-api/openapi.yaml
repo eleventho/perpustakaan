@@ -1854,6 +1854,72 @@ paths:
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
 
+  /notifikasi/perangkat:
+    get:
+      summary: Baca Kesiapan Notifikasi Perangkat
+      description: Mengambil kunci publik VAPID untuk PWA dan memerlukan sesi pengguna.
+      operationId: ambilKesiapanNotifikasiPerangkat
+      responses:
+        '200':
+          description: Status konfigurasi notifikasi perangkat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [tersedia, kunci_publik]
+                    properties:
+                      tersedia:
+                        type: boolean
+                      kunci_publik:
+                        type: string
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+    post:
+      summary: Daftarkan Notifikasi Perangkat
+      description: Menautkan endpoint push dan kunci enkripsi perangkat ke akun yang sedang masuk.
+      operationId: daftarkanNotifikasiPerangkat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifikasiPerangkatRequest'
+      responses:
+        '201':
+          description: Langganan perangkat tersimpan
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '503':
+          description: Konfigurasi VAPID belum tersedia
+    delete:
+      summary: Hapus Notifikasi Perangkat
+      description: Menghapus langganan push perangkat dari akun yang sedang masuk.
+      operationId: hapusNotifikasiPerangkat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifikasiPerangkatDeleteRequest'
+      responses:
+        '200':
+          description: Langganan perangkat dihapus
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
   /notifikasi/{id}/baca:
     patch:
       summary: Tandai Notifikasi Telah Dibaca
@@ -2081,6 +2147,26 @@ components:
           type: boolean
         email_aktivitas_literasi:
           type: boolean
+
+    NotifikasiPerangkatRequest:
+      type: object
+      required: [alamat_endpoint, kunci_p256dh, kunci_auth]
+      properties:
+        alamat_endpoint:
+          type: string
+          format: uri
+        kunci_p256dh:
+          type: string
+        kunci_auth:
+          type: string
+
+    NotifikasiPerangkatDeleteRequest:
+      type: object
+      required: [alamat_endpoint]
+      properties:
+        alamat_endpoint:
+          type: string
+          format: uri
 
     DendaAdminResponse:
       type: object

@@ -221,9 +221,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    let langganan: PushSubscription | null = null;
     try {
-      await fetch("/api/v1/auth/keluar", { method: "POST" });
+      if ("serviceWorker" in navigator) {
+        const pendaftaran = await navigator.serviceWorker.getRegistration("/");
+        langganan = await pendaftaran?.pushManager.getSubscription() ?? null;
+      }
+    } catch (error) {
+      console.error("Langganan notifikasi perangkat gagal dibaca saat keluar.", error);
+    }
+
+    try {
+      const respons = await fetch("/api/v1/auth/keluar", {
+        method: "POST",
+        headers: langganan
+          ? { "Content-Type": "application/json" }
+          : undefined,
+        body: langganan
+          ? JSON.stringify({ alamat_endpoint: langganan.endpoint })
+          : undefined,
+      });
+      if (!respons.ok) {
+        console.error("Sesi gagal ditutup di server saat keluar.");
+      }
+    } catch (error) {
+      console.error("Permintaan keluar gagal dikirim.", error);
     } finally {
+      if (langganan) {
+        try {
+          await langganan.unsubscribe();
+        } catch (error) {
+          console.error("Langganan notifikasi perangkat gagal dimatikan.", error);
+        }
+      }
       setUser(null);
       window.dispatchEvent(new Event("bilik_auth_change"));
       router.push("/");

@@ -63,8 +63,8 @@ katalog buku atau aplikasi administrasi. Platform ini menggabungkan:
     identitas eksemplar/barcode.
 -   Pencatatan aktivitas/audit untuk tindakan operasional dan
     administratif.
--   Notifikasi dalam aplikasi untuk warga dan Admin. Email dan push belum
-    aktif; preferensi email yang tersimpan belum mengirimkan email.
+-   Notifikasi dalam aplikasi untuk warga dan Admin. Push PWA tersedia setelah
+    konfigurasi VAPID dan persetujuan pengguna. Email belum aktif.
 
 ## 1.1 Prinsip utama
 
@@ -675,31 +675,34 @@ token, atau rahasia autentikasi dalam payload audit.
 ## 15.1 Kebijakan saluran
 
 Implementasi saat ini menyimpan dan menampilkan notifikasi di dalam aplikasi.
-Email dan push notification belum aktif. Preferensi email yang tersimpan pada
-profil tidak berarti email sudah dikirim. Peran operasional sistem adalah
-Admin; tidak ada penerima notifikasi dengan peran terpisah Pustakawan.
+Push web tersedia secara opsional untuk PWA terpasang dan memerlukan persetujuan
+pengguna serta konfigurasi kunci VAPID. Email belum aktif. Preferensi email yang
+tersimpan pada profil tidak berarti email sudah dikirim. Peran operasional
+sistem adalah Admin; tidak ada penerima notifikasi dengan peran terpisah
+Pustakawan.
 
 ## 15.2 Preferensi warga
 
 Warga dapat menyimpan preferensi email berdasarkan kategori melalui profil.
 Pengaturan tersebut belum mengubah pengiriman karena kanal email belum aktif.
-Notifikasi dalam aplikasi tetap berjalan terpisah dari preferensi email.
+Notifikasi dalam aplikasi tetap berjalan terpisah dari preferensi email dan
+notifikasi perangkat.
 
 ## 15.3 Event notifikasi warga
 
 | Peristiwa yang tersimpan | Penerima | Status kanal |
 |---|---|---|
-| Pengajuan peminjaman berhasil atau masuk antrean | Warga terkait | In-app |
-| Antrean dipromosikan menjadi pengajuan atau dibatalkan otomatis | Warga terkait | In-app |
-| Pengingat pengambilan pada sisa 18, 12, dan 6 jam; pengajuan kedaluwarsa | Warga terkait | In-app |
-| Pengajuan ditolak atau dibatalkan Admin | Warga terkait | In-app |
-| Peminjaman dikonfirmasi dan pengingat jatuh tempo H-3, H-1, Hari-H | Warga terkait | In-app |
-| Keterlambatan dan akumulasi denda | Warga terkait | In-app |
-| Pengembalian, pelunasan atau pembebasan denda | Warga terkait | In-app |
-| Keputusan perpanjangan disetujui atau ditolak | Warga terkait | In-app |
-| Akun diblokir, blokir dilepas, atau masa blokir berakhir | Warga terkait | In-app |
-| Peringatan moderasi ulasan | Warga terkait, jika keputusan moderasi menerbitkan peringatan | In-app |
-| Sesi Pekan Literasi baru | Warga aktif | In-app |
+| Pengajuan peminjaman berhasil atau masuk antrean | Warga terkait | In-app; push jika diaktifkan |
+| Antrean dipromosikan menjadi pengajuan atau dibatalkan otomatis | Warga terkait | In-app; push jika diaktifkan |
+| Pengingat pengambilan pada sisa 18, 12, dan 6 jam; pengajuan kedaluwarsa | Warga terkait | In-app; push jika diaktifkan |
+| Pengajuan ditolak atau dibatalkan Admin | Warga terkait | In-app; push jika diaktifkan |
+| Peminjaman dikonfirmasi dan pengingat jatuh tempo H-3, H-1, Hari-H | Warga terkait | In-app; push jika diaktifkan |
+| Keterlambatan dan akumulasi denda | Warga terkait | In-app; push jika diaktifkan |
+| Pengembalian, pelunasan atau pembebasan denda | Warga terkait | In-app; push jika diaktifkan |
+| Keputusan perpanjangan disetujui atau ditolak | Warga terkait | In-app; push jika diaktifkan |
+| Akun diblokir, blokir dilepas, atau masa blokir berakhir | Warga terkait | In-app; push jika diaktifkan |
+| Peringatan moderasi ulasan | Warga terkait, jika keputusan moderasi menerbitkan peringatan | In-app; push jika diaktifkan |
+| Sesi Pekan Literasi baru | Warga aktif | In-app; push jika diaktifkan |
 
 ## 15.4 Event notifikasi Admin
 
@@ -720,9 +723,22 @@ Notifikasi in-app memiliki status sudah atau belum dibaca dan dapat ditandai
 dibaca atau dihapus satuan maupun massal. API memuat maksimal 40 notifikasi
 terbaru per konteks. Perubahan disinkronkan melalui event realtime.
 
-Status antrean email seperti `QUEUED`, `SENT`, `FAILED`, dan `RETRYING` hanya
-berlaku jika kanal email kelak diimplementasikan. Saat aktif, kegagalan email
-tidak boleh membatalkan transaksi bisnis dan pengiriman harus idempoten.
+Saat konfigurasi VAPID tersedia, setiap notifikasi baru dikirim ke perangkat
+yang didaftarkan pemilik akun. Pengiriman dijadwalkan setelah respons bisnis
+selesai agar tidak mengubah hasil transaksi. Kegagalan push dicatat, tetapi
+tidak membatalkan atau mengubah notifikasi in-app. Endpoint push yang sudah
+kedaluwarsa dihapus dari daftar perangkat. Saat keluar, langganan pada perangkat
+tersebut dilepas. Isi notifikasi OS tidak memuat rincian transaksi agar data
+pribadi tidak tampil pada layar kunci.
+
+Permintaan izin hanya dilakukan setelah pengguna menekan tombol di PWA yang
+terpasang. Menolak atau menunda izin tidak mengganggu penggunaan aplikasi;
+pengaturan notifikasi tetap tersedia pada halaman notifikasi. Perangkat dan
+browser yang tidak mendukung Web Push tetap menggunakan notifikasi in-app.
+
+Status antrean email belum digunakan karena kanal email belum diimplementasikan.
+Saat aktif, kegagalan email tidak boleh membatalkan transaksi bisnis dan
+pengiriman harus idempoten.
 
 ## 15.7 Template notifikasi
 
@@ -902,10 +918,11 @@ anggota lain.
 ## 19.4 Notifikasi
 
 -   Satu event bisnis tidak menghasilkan notifikasi ganda.
--   Warga menerima notifikasi in-app sesuai event pada bagian 15.3.
--   Admin menerima notifikasi in-app sesuai event pada bagian 15.4.
--   Email dan push belum aktif; preferensi email tidak mengubah notifikasi
-    in-app.
+-   Warga dan Admin menerima notifikasi in-app sesuai event pada bagian 15.3
+    dan 15.4.
+-   Jika VAPID dikonfigurasi, push dikirim ke perangkat yang sudah memberikan
+    izin; kegagalan push tidak mengubah hasil transaksi atau notifikasi in-app.
+-   Preferensi email tidak mengubah notifikasi in-app maupun push.
 -   Notifikasi hanya dibuat setelah event bisnis berhasil.
 -   Pengingat tidak dikirim setelah transaksi tidak lagi relevan.
 

@@ -42,6 +42,7 @@ export function OpnameScannerModal({
 }: OpnameScannerModalProps) {
   const readerId = React.useId().replace(/:/g, "");
   const scannerRef = React.useRef<Html5Qrcode | null>(null);
+  const konteksSuaraRef = React.useRef<AudioContext | null>(null);
   const processingRef = React.useRef(false);
   const lastReadRef = React.useRef<{ code: string; at: number } | null>(null);
   const onScanCodeRef = React.useRef(onScanCode);
@@ -81,7 +82,7 @@ export function OpnameScannerModal({
 
     const temaSebelumnya = metaTema.content;
     const warnaLatar = getComputedStyle(document.documentElement)
-      .getPropertyValue("--foreground")
+      .getPropertyValue("--background")
       .trim();
     if (!warnaLatar) return;
 
@@ -90,6 +91,73 @@ export function OpnameScannerModal({
       metaTema.content = temaSebelumnya;
     };
   }, [open]);
+
+  React.useEffect(() => {
+    if (!open || typeof window.AudioContext === "undefined") return;
+    try {
+      konteksSuaraRef.current ??= new window.AudioContext();
+      void konteksSuaraRef.current.resume().catch((error: unknown) => {
+        console.warn("Audio scanner tidak dapat diaktifkan.", error);
+      });
+    } catch (error) {
+      console.warn("Audio scanner tidak tersedia.", error);
+    }
+
+    return () => {
+      const konteks = konteksSuaraRef.current;
+      konteksSuaraRef.current = null;
+      if (konteks) {
+        void konteks.close().catch((error: unknown) => {
+          console.warn("Audio scanner gagal dihentikan.", error);
+        });
+      }
+    };
+  }, [open]);
+
+  const beriUmpanBalikPindai = React.useCallback((berhasil: boolean) => {
+    if (typeof navigator.vibrate === "function") {
+      try {
+        navigator.vibrate(berhasil ? [42] : [88, 42, 88]);
+      } catch (error) {
+        console.warn("Getaran scanner tidak tersedia.", error);
+      }
+    }
+
+    const konteks = konteksSuaraRef.current;
+    if (!konteks) return;
+
+    const nada = berhasil
+      ? [
+          { frekuensi: 740, jeda: 0 },
+          { frekuensi: 988, jeda: 0.11 },
+        ]
+      : [
+          { frekuensi: 330, jeda: 0 },
+          { frekuensi: 196, jeda: 0.16 },
+        ];
+
+    void konteks
+      .resume()
+      .then(() => {
+        for (const item of nada) {
+          const osilator = konteks.createOscillator();
+          const volume = konteks.createGain();
+          const mulai = konteks.currentTime + item.jeda;
+          osilator.type = "sine";
+          osilator.frequency.setValueAtTime(item.frekuensi, mulai);
+          volume.gain.setValueAtTime(0.0001, mulai);
+          volume.gain.exponentialRampToValueAtTime(0.12, mulai + 0.015);
+          volume.gain.exponentialRampToValueAtTime(0.0001, mulai + 0.1);
+          osilator.connect(volume);
+          volume.connect(konteks.destination);
+          osilator.start(mulai);
+          osilator.stop(mulai + 0.11);
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn("Bunyi hasil pemindaian tidak dapat diputar.", error);
+      });
+  }, []);
 
   React.useEffect(() => {
     if (!open) return;
@@ -183,6 +251,7 @@ export function OpnameScannerModal({
 
               if (result.ok && result.scan) {
                 setFeedback(null);
+                beriUmpanBalikPindai(true);
               } else {
                 setFeedback({
                   title: result.title || "QR tidak dikenali",
@@ -191,6 +260,17 @@ export function OpnameScannerModal({
                     "Barcode tidak cocok dengan eksemplar pada sesi ini. Pastikan label inventaris yang dipindai benar.",
                 });
                 setHasilDiperluas(false);
+                beriUmpanBalikPindai(false);
+              }
+            } catch (error) {
+              if (!cancelled) {
+                console.error("Pemindaian stock opname gagal diproses.", error);
+                setFeedback({
+                  title: "Pemindaian gagal",
+                  detail: "Hasil barcode belum dapat diverifikasi. Coba pindai kembali.",
+                });
+                setHasilDiperluas(false);
+                beriUmpanBalikPindai(false);
               }
             } finally {
               if (!cancelled) {
@@ -253,7 +333,7 @@ export function OpnameScannerModal({
       scannerRef.current = null;
       if (instance && started) void releaseScanner(instance);
     };
-  }, [open, readerId]);
+  }, [open, readerId, beriUmpanBalikPindai]);
 
   const ubahLampuKilat = async () => {
     const scanner = scannerRef.current;
@@ -283,9 +363,6 @@ export function OpnameScannerModal({
     }
   };
 
-  const jumlahLainnya = lastScan
-    ? Math.max(lastScan.total_terverifikasi - 1, 0)
-    : 0;
   const daftarHasil = React.useMemo(
     () =>
       hasil_terverifikasi
@@ -457,7 +534,9 @@ export function OpnameScannerModal({
                 "absolute inset-x-0 bottom-0 z-20 flex flex-col overflow-hidden rounded-t-[2rem] bg-background pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground shadow-2xl transition-[height] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none sm:left-1/2 sm:right-auto sm:w-full sm:-translate-x-1/2 sm:max-w-[38rem]",
                 hasilDiperluas
                   ? "h-[76dvh] max-h-[42rem]"
-                  : "h-[calc(5.5rem+env(safe-area-inset-bottom))]"
+                  : lastScan
+                    ? "h-[calc(10.5rem+env(safe-area-inset-bottom))]"
+                    : "h-[calc(8rem+env(safe-area-inset-bottom))]"
               )}
             >
               <button
@@ -501,11 +580,43 @@ export function OpnameScannerModal({
                   : feedback
                     ? feedback.title
                     : lastScan
-                      ? jumlahLainnya === 0
-                        ? "1 dipindai"
-                        : `${jumlahLainnya} lainnya`
+                      ? `${lastScan.total_terverifikasi} dipindai`
                       : `${hasil_terverifikasi.length} dipindai`}
               </p>
+
+              {!hasilDiperluas && lastScan && (
+                <article className="flex min-h-0 items-center gap-3 px-4 pb-3">
+                  <BookCover
+                    src={lastScan.cover_url}
+                    judul={lastScan.judul_buku}
+                    className="w-12 shrink-0"
+                    sizes="48px"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="line-clamp-1 text-sm font-semibold leading-snug text-heading">
+                      {lastScan.judul_buku}
+                    </h2>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {lastScan.penulis_buku}
+                    </p>
+                    <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
+                      <p className="truncate font-mono text-[11px] font-medium text-foreground">
+                        {lastScan.kode_barcode}
+                      </p>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                          lastScan.kondisi === "rusak"
+                            ? "bg-danger-bg text-danger-fg"
+                            : "bg-primary-soft text-primary"
+                        )}
+                      >
+                        {lastScan.kondisi === "rusak" ? "Rusak" : "Terverifikasi"}
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              )}
 
               {hasilDiperluas && (
                 <div

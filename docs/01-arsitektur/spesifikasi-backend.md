@@ -177,7 +177,8 @@ ajuan perpanjangan, dan laporan ulasan.
 
 Notifikasi Admin menggunakan target `admin`; Admin Master dapat melihatnya
 melalui konteks Admin. Belum ditemukan produsen notifikasi tersimpan dengan
-target `admin_master`. Email dan push belum dikirim. Preferensi email yang
+target `admin_master`. Email belum dikirim. Push perangkat hanya dikirim jika
+VAPID dikonfigurasi dan pengguna telah menyetujuinya. Preferensi email yang
 disimpan di profil tidak mengaktifkan pengiriman email. Daftar terbaru
 dibatasi 40 notifikasi dan disegarkan melalui event realtime.
 

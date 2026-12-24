@@ -10,6 +10,7 @@ import {
   type AppNotification,
 } from "@/lib/notification-context";
 import { cn } from "@/lib/utils";
+import { KontrolNotifikasiPerangkat } from "@/components/notifications/kontrol-notifikasi-perangkat";
 import {
   Bell,
   CheckCheck,
@@ -177,6 +178,8 @@ export default function AdminNotifikasiPage() {
 
   return (
     <div className="space-y-5">
+      <KontrolNotifikasiPerangkat />
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-heading tracking-tight">
@@ -329,11 +332,11 @@ export default function AdminNotifikasiPage() {
                           {item.waktuTeks}
                         </span>
                       </div>
-                      <p className="text-sm font-semibold text-heading mt-1 flex items-center gap-1.5">
-                        <span>{item.judul}</span>
+                      <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-heading">
+                        <span className="min-w-0 flex-1 truncate">{item.judul}</span>
                         <ExternalLink className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                       </p>
-                      <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 leading-relaxed">
+                      <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                         {item.pesan}
                       </p>
                     </button>

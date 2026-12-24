@@ -104,12 +104,10 @@ export function ReservationPopover({
               >
                 {getIcon(item.kategori)}
                 <div className="flex-1 min-w-0 space-y-0.5">
-                  <p
-                    className={cn(
-                      "text-xs leading-relaxed text-foreground",
-                      !item.sudahDibaca ? "font-semibold" : "font-normal text-muted-foreground"
-                    )}
-                  >
+                  <p className="line-clamp-1 text-xs font-semibold leading-snug text-heading">
+                    {item.judul}
+                  </p>
+                  <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                     {item.pesan}
                   </p>
                   <span className="text-[11px] text-muted-foreground block">

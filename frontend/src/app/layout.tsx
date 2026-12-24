@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { AuthProvider } from "@/lib/auth-context";
 import { NotificationProvider } from "@/lib/notification-context";
+import { NotifikasiPerangkatProvider } from "@/lib/notifikasi-perangkat-context";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#132B6D",
+  themeColor: "#FFFFFF",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -60,7 +61,9 @@ export default async function RootLayout({
         <NextIntlClientProvider locale={locale} messages={messages}>
           <AuthProvider>
             <NotificationProvider>
-              <ToastProvider>{children}</ToastProvider>
+              <NotifikasiPerangkatProvider>
+                <ToastProvider>{children}</ToastProvider>
+              </NotifikasiPerangkatProvider>
             </NotificationProvider>
           </AuthProvider>
         </NextIntlClientProvider>

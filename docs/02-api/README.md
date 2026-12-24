@@ -86,3 +86,21 @@ Manifest PWA menyediakan metadata aplikasi; scanner tetap membutuhkan
 koneksi server karena backend memvalidasi setiap barcode.
 
 Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat dibaca tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat digunakan oleh admin yang sudah login; semua sesi baru wajib memakai kode yang diverifikasi backend.
+
+## Notifikasi Perangkat
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/notifikasi/perangkat` | Pengguna yang sudah masuk | Mengambil kunci publik VAPID dan status kesiapan kanal |
+| `POST` | `/api/v1/notifikasi/perangkat` | Pengguna yang sudah masuk | Menautkan langganan push perangkat ke akun |
+| `DELETE` | `/api/v1/notifikasi/perangkat` | Pengguna yang sudah masuk | Melepas langganan push pada perangkat saat ini |
+
+Push hanya didaftarkan dari PWA yang terpasang setelah pengguna menekan tombol
+persetujuan. Server memvalidasi domain endpoint push, menyimpan endpoint dan
+kunci enkripsi dengan akun, lalu mengirim notifikasi OS untuk setiap notifikasi
+in-app baru. Isi push dibuat umum untuk melindungi rincian transaksi di layar
+kunci. Konfigurasi `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, dan `VAPID_SUBJECT`
+harus tersedia pada environment server. Buat satu pasangan kunci per
+environment dengan `npx web-push generate-vapid-keys`, simpan kunci privat
+sebagai secret, lalu terapkan migrasi `notifikasi_perangkat` sebelum deploy.
+Tanpa konfigurasi VAPID, notifikasi in-app tetap aktif.

@@ -845,6 +845,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifikasi/perangkat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Baca Kesiapan Notifikasi Perangkat
+         * @description Mengambil kunci publik VAPID untuk PWA dan memerlukan sesi pengguna.
+         */
+        get: operations["ambilKesiapanNotifikasiPerangkat"];
+        put?: never;
+        /**
+         * Daftarkan Notifikasi Perangkat
+         * @description Menautkan endpoint push dan kunci enkripsi perangkat ke akun yang sedang masuk.
+         */
+        post: operations["daftarkanNotifikasiPerangkat"];
+        /**
+         * Hapus Notifikasi Perangkat
+         * @description Menghapus langganan push perangkat dari akun yang sedang masuk.
+         */
+        delete: operations["hapusNotifikasiPerangkat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifikasi/{id}/baca": {
         parameters: {
             query?: never;
@@ -990,6 +1018,16 @@ export interface components {
             email_pengumuman: boolean;
             email_koleksi_baru: boolean;
             email_aktivitas_literasi: boolean;
+        };
+        NotifikasiPerangkatRequest: {
+            /** Format: uri */
+            alamat_endpoint: string;
+            kunci_p256dh: string;
+            kunci_auth: string;
+        };
+        NotifikasiPerangkatDeleteRequest: {
+            /** Format: uri */
+            alamat_endpoint: string;
         };
         DendaAdminResponse: {
             data?: {
@@ -3189,6 +3227,89 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemUnauthorized"];
+        };
+    };
+    ambilKesiapanNotifikasiPerangkat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status konfigurasi notifikasi perangkat */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            tersedia: boolean;
+                            kunci_publik: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    daftarkanNotifikasiPerangkat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifikasiPerangkatRequest"];
+            };
+        };
+        responses: {
+            /** @description Langganan perangkat tersimpan */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            422: components["responses"]["ProblemValidation"];
+            /** @description Konfigurasi VAPID belum tersedia */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    hapusNotifikasiPerangkat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifikasiPerangkatDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Langganan perangkat dihapus */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
         };
     };
     markNotifikasiRead: {
