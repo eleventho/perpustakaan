@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 import { Boxes, MoreHorizontal, Search } from "lucide-react";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
@@ -26,41 +27,64 @@ export default function EksemplarPage() {
   const [items, setItems] = React.useState<EksemplarRow[]>([]);
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("semua");
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [totalItems, setTotalItems] = React.useState(0);
+  const [summary, setSummary] = React.useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [updatingId, setUpdatingId] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [isBulkUpdating, setIsBulkUpdating] = React.useState(false);
 
-  const loadEksemplar = React.useCallback(async () => {
-    const res = await fetch("/api/v1/admin/eksemplar", { cache: "no-store" });
-    if (res.ok) {
+  const loadEksemplar = React.useCallback(async (
+    requestedPage: number,
+    requestedSearch: string,
+    requestedStatus: string
+  ) => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const params = new URLSearchParams({
+        page: String(requestedPage),
+        limit: "50",
+        status: requestedStatus,
+      });
+      if (requestedSearch.trim()) params.set("q", requestedSearch.trim());
+      const res = await fetch(`/api/v1/admin/eksemplar?${params}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Respons daftar eksemplar gagal dimuat.");
       const data = await res.json();
-      if (data?.data) setItems(data.data);
+      setItems(Array.isArray(data.data) ? data.data : []);
+      setTotalPages(Math.max(Number(data.pagination?.total_pages) || 1, 1));
+      setTotalItems(Number(data.pagination?.total) || 0);
+      setSummary(data.ringkasan || {});
+    } catch (error) {
+      console.error("Gagal memuat daftar eksemplar:", error);
+      setLoadError("Daftar eksemplar tidak dapat dimuat. Coba muat ulang.");
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/admin/eksemplar", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.data) setItems(data.data);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const timer = window.setTimeout(() => {
+      void loadEksemplar(page, search, statusFilter);
+    }, search.trim() ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadEksemplar, page, search, statusFilter]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
+    return () => window.clearTimeout(timer);
+  }, [page, search, statusFilter]);
 
   useRealtimeSync({
     enabled: true,
     konteks: "admin",
     topics: ["eksemplar", "pinjaman", "reservasi"],
     onSync: () => {
-      loadEksemplar();
+      void loadEksemplar(page, search, statusFilter);
     },
   });
 
@@ -79,7 +103,7 @@ export default function EksemplarPage() {
         setFeedback({ type: "error", message: data?.detail || "Gagal mengubah kondisi eksemplar." });
         return;
       }
-      await loadEksemplar();
+      await loadEksemplar(page, search, statusFilter);
       setFeedback({ type: "success", message: "Kondisi fisik eksemplar berhasil diperbarui." });
     } catch {
       setFeedback({ type: "error", message: "Terjadi kesalahan jaringan saat memperbarui kondisi." });
@@ -88,19 +112,11 @@ export default function EksemplarPage() {
     }
   };
 
-  const filtered = items.filter((c) => {
-    if (statusFilter !== "semua" && c.status !== statusFilter) return false;
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      c.kode_barcode.toLowerCase().includes(q) ||
-      c.judul_buku.toLowerCase().includes(q) ||
-      c.lokasi_rak.toLowerCase().includes(q)
-    );
-  });
+  const filtered = items;
 
-  const totalAvailable = items.filter((c) => c.status === "tersedia").length;
-  const totalLoaned = items.filter((c) => c.status === "dipinjam").length;
+  const totalAvailable = summary.tersedia ?? 0;
+  const totalLoaned = summary.dipinjam ?? 0;
+  const totalPhysical = Object.values(summary).reduce((total, count) => total + count, 0);
   const selectableFilteredIds = filtered
     .filter((item) => ["tersedia", "rusak", "hilang"].includes(item.status))
     .map((item) => item.id);
@@ -139,7 +155,7 @@ export default function EksemplarPage() {
       });
       if (!res.ok) failed += 1;
     }
-    await loadEksemplar();
+    await loadEksemplar(page, search, statusFilter);
     setSelectedIds(new Set());
     setFeedback({
       type: failed ? "error" : "success",
@@ -182,7 +198,7 @@ export default function EksemplarPage() {
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Total Eksemplar
           </span>
-          <div className="text-2xl font-extrabold text-heading">{items.length}</div>
+          <div className="text-2xl font-extrabold text-heading">{totalPhysical}</div>
         </div>
         <div className="rounded-xl border border-border bg-card p-4 space-y-1">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -216,14 +232,22 @@ export default function EksemplarPage() {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari barcode, judul buku, atau rak..."
+              aria-label="Cari barcode, judul buku, atau rak"
               className="w-full rounded-lg border border-border bg-background pl-9 pr-4 py-2 text-xs"
             />
           </div>
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter status eksemplar"
             className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
           >
             <option value="semua">Semua Status</option>
@@ -267,6 +291,18 @@ export default function EksemplarPage() {
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-muted-foreground">
                     Memuat data...
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-destructive">
+                    {loadError}
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                    Tidak ada eksemplar yang cocok.
                   </td>
                 </tr>
               ) : (
@@ -343,6 +379,15 @@ export default function EksemplarPage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={totalItems}
+          limit={50}
+          itemCount={items.length}
+          label="Halaman daftar eksemplar"
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );

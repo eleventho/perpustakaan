@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "BILIK",
     short_name: "BILIK",
     description: "Perpustakaan digital SMK TI Bazma",

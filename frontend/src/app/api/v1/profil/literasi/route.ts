@@ -1,10 +1,10 @@
 import { metric } from "@vercel/functions";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const mulai = performance.now();
   let hasil = "gagal";
   try {
@@ -14,37 +14,53 @@ export async function GET() {
       return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk untuk melihat Pekan Literasi.");
     }
 
-    const peserta = await prisma.pesertaLiterasi.findMany({
-      where: { pengguna_id: sesiAktif.pengguna.id, sesi: { deleted_at: null } },
-      select: {
-        id: true,
-        status: true,
-        buku_id: true,
-        judul_buku: true,
-        penulis_buku: true,
-        halaman_dari: true,
-        halaman_sampai: true,
-        metode: true,
-        waktu_input: true,
-        buku: {
-          select: {
-            cover_url: true,
-            kategori: { select: { slug: true } },
+    const pageValue = Number(request.nextUrl.searchParams.get("page") || "1");
+    const limitValue = Number(request.nextUrl.searchParams.get("limit") || "20");
+    const page =
+      Number.isSafeInteger(pageValue) && pageValue > 0 ? Math.min(pageValue, 10000) : 1;
+    const limit =
+      Number.isSafeInteger(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 100)
+        : 20;
+    const where = {
+      pengguna_id: sesiAktif.pengguna.id,
+      sesi: { deleted_at: null },
+    };
+    const [peserta, total] = await Promise.all([
+      prisma.pesertaLiterasi.findMany({
+        where,
+        select: {
+          id: true,
+          status: true,
+          buku_id: true,
+          judul_buku: true,
+          penulis_buku: true,
+          halaman_dari: true,
+          halaman_sampai: true,
+          metode: true,
+          waktu_input: true,
+          buku: {
+            select: {
+              cover_url: true,
+              kategori: { select: { slug: true } },
+            },
+          },
+          sesi: {
+            select: {
+              slug: true,
+              judul: true,
+              status: true,
+              created_at: true,
+              selesai_pada: true,
+            },
           },
         },
-        sesi: {
-          select: {
-            slug: true,
-            judul: true,
-            status: true,
-            created_at: true,
-            selesai_pada: true,
-          },
-        },
-      },
-      orderBy: [{ sesi: { created_at: "desc" } }, { id: "desc" }],
-      take: 100,
-    });
+        orderBy: [{ sesi: { created_at: "desc" } }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.pesertaLiterasi.count({ where }),
+    ]);
 
     const judulBelumDitemukan = Array.from(
       new Set(
@@ -103,6 +119,12 @@ export async function GET() {
             sesiAktif.pengguna.jabatan !== "siswa",
         };
       }),
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages: Math.max(Math.ceil(total / limit), 1),
+      },
     });
   } catch (error) {
     console.error("Profil Pekan Literasi GET error:", error);

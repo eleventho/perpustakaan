@@ -19,15 +19,17 @@ export function FooterCategories() {
 
   React.useEffect(() => {
     let active = true;
-    fetch("/api/v1/katalog")
+    fetch("/api/v1/katalog/kategori")
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (!active || !Array.isArray(json?.kategori) || json.kategori.length === 0) return;
+        if (!active || !Array.isArray(json?.data) || json.data.length === 0) return;
         setCategories(
-          (json.kategori as CategoryItem[]).map((c) => ({ id: c.id, nama: c.nama }))
+          (json.data as CategoryItem[]).map((c) => ({ id: c.id, nama: c.nama }))
         );
       })
-      .catch(() => {});
+      .catch((error) => {
+        console.error("Gagal memuat kategori footer:", error);
+      });
     return () => {
       active = false;
     };

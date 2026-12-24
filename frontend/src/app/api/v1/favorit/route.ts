@@ -1,3 +1,4 @@
+import { metric } from "@vercel/functions";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
@@ -8,37 +9,89 @@ const toggleFavoritSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
 });
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const startedAt = performance.now();
+  let outcome = "error";
   try {
     const sesi = await ambilSesiAktif();
     if (!sesi) {
+      outcome = "unauthorized";
       return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
     }
 
-    const items = await prisma.favorit.findMany({
-      where: { pengguna_id: sesi.pengguna.id },
-      include: {
-        buku: {
-          include: {
-            kategori: true,
-            eksemplar: { where: { deleted_at: null }, select: { status: true } },
-            ulasan: { select: { rating: true } },
+    const params = request.nextUrl.searchParams;
+    const pageValue = Number(params.get("page") || "1");
+    const limitValue = Number(params.get("limit") || "10");
+    const page =
+      Number.isSafeInteger(pageValue) && pageValue > 0 ? Math.min(pageValue, 10000) : 1;
+    const limit =
+      Number.isSafeInteger(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 100)
+        : 10;
+    const sort = params.get("sort") === "terlama" ? "asc" : "desc";
+    const where = { pengguna_id: sesi.pengguna.id };
+    const [items, total] = await Promise.all([
+      prisma.favorit.findMany({
+        where,
+        select: {
+          created_at: true,
+          buku_id: true,
+          buku: {
+            select: {
+              id: true,
+              judul: true,
+              penulis: true,
+              penerbit: true,
+              tahun_terbit: true,
+              isbn: true,
+              cover_url: true,
+              kategori: { select: { nama: true, slug: true } },
+            },
           },
         },
-      },
-      orderBy: { created_at: "desc" },
-    });
+        orderBy: [{ created_at: sort }, { id: sort }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.favorit.count({ where }),
+    ]);
+    const bookIds = items.map((item) => item.buku_id);
+    const [copyCounts, reviewCounts] =
+      bookIds.length > 0
+        ? await Promise.all([
+            prisma.eksemplar.groupBy({
+              by: ["buku_id", "status"],
+              where: { buku_id: { in: bookIds }, deleted_at: null },
+              _count: { _all: true },
+            }),
+            prisma.ulasan.groupBy({
+              by: ["buku_id"],
+              where: { buku_id: { in: bookIds }, disembunyikan: false },
+              _count: { _all: true },
+              _avg: { rating: true },
+            }),
+          ])
+        : [[], []];
+    const copyCountByBook = new Map<string, { total: number; tersedia: number }>();
+    for (const count of copyCounts) {
+      const current = copyCountByBook.get(count.buku_id) ?? { total: 0, tersedia: 0 };
+      current.total += count._count._all;
+      if (count.status === "tersedia") current.tersedia += count._count._all;
+      copyCountByBook.set(count.buku_id, current);
+    }
+    const reviewCountByBook = new Map(
+      reviewCounts.map((count) => [
+        count.buku_id,
+        { total: count._count._all, rata: count._avg.rating },
+      ])
+    );
 
     const data = items.map((f) => {
       const b = f.buku;
-      const totalEksemplar = b.eksemplar.length;
-      const tersedia = b.eksemplar.filter((e) => e.status === "tersedia").length;
-      const jumlahUlasan = b.ulasan.length;
-      const ratingRata =
-        jumlahUlasan > 0
-          ? Number((b.ulasan.reduce((acc, u) => acc + u.rating, 0) / jumlahUlasan).toFixed(1))
-          : 0;
-
+      const copies = copyCountByBook.get(b.id) ?? { total: 0, tersedia: 0 };
+      const reviews = reviewCountByBook.get(b.id);
+      const jumlahUlasan = reviews?.total ?? 0;
+      const ratingRata = reviews?.rata ? Number(reviews.rata.toFixed(1)) : 0;
       return {
         id: b.id,
         judul: b.judul,
@@ -49,8 +102,8 @@ export async function GET() {
         kategori_nama: b.kategori.nama,
         kategori_slug: b.kategori.slug,
         cover_url: b.cover_url,
-        total_eksemplar: totalEksemplar,
-        eksemplar_tersedia: tersedia,
+        total_eksemplar: copies.total,
+        eksemplar_tersedia: copies.tersedia,
         rating_rata: ratingRata,
         jumlah_ulasan: jumlahUlasan,
         is_favorit: true,
@@ -58,10 +111,22 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ data });
+    outcome = "success";
+    return NextResponse.json({
+      data,
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages: Math.max(Math.ceil(total / limit), 1),
+      },
+    });
   } catch (err) {
     console.error("Favorit GET error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat daftar favorit.");
+  } finally {
+    metric("favorit.list", 1, { outcome });
+    metric("favorit.list.duration_ms", performance.now() - startedAt, { outcome });
   }
 }
 

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 import { useToast } from "@/components/ui/toast";
 import {
   DropdownMenu,
@@ -30,45 +31,54 @@ interface ReservasiRow {
 export default function ReservasiAdminPage() {
   const { toast } = useToast();
   const [items, setItems] = React.useState<ReservasiRow[]>([]);
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [totalItems, setTotalItems] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [pendingId, setPendingId] = React.useState<string | null>(null);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [isBulkUpdating, setIsBulkUpdating] = React.useState(false);
 
-  const loadData = React.useCallback(async () => {
+  const loadData = React.useCallback(async (requestedPage: number) => {
     setIsLoading(true);
+    setLoadError(null);
     try {
-      const res = await fetch("/api/v1/admin/reservasi", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setItems(data.data || []);
-      }
+      const res = await fetch(
+        `/api/v1/admin/reservasi?page=${requestedPage}&limit=25`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) throw new Error("Respons daftar pengajuan gagal dimuat.");
+      const data = await res.json();
+      setItems(Array.isArray(data.data) ? data.data : []);
+      setTotalPages(Math.max(Number(data.pagination?.total_pages) || 1, 1));
+      setTotalItems(Number(data.pagination?.total) || 0);
+    } catch (error) {
+      console.error("Gagal memuat daftar pengajuan:", error);
+      setLoadError("Daftar pengajuan tidak dapat dimuat. Coba muat ulang.");
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/admin/reservasi", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setItems(data.data || []);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const timer = window.setTimeout(() => {
+      void loadData(page);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData, page]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
+    return () => window.clearTimeout(timer);
+  }, [page]);
 
   useRealtimeSync({
     enabled: true,
     konteks: "admin",
     topics: ["reservasi", "eksemplar"],
     onSync: () => {
-      loadData();
+      void loadData(page);
     },
   });
 
@@ -86,7 +96,7 @@ export default function ReservasiAdminPage() {
         toast({ message: data?.detail || "Gagal menolak pengajuan.", variant: "error" });
         return;
       }
-      await loadData();
+      await loadData(page);
     } catch (error) {
       console.error("Penolakan reservasi gagal:", error);
       toast({ message: "Gagal terhubung ke server saat menolak pengajuan.", variant: "error" });
@@ -120,7 +130,7 @@ export default function ReservasiAdminPage() {
       });
       if (!res.ok) failed += 1;
     }
-    await loadData();
+    await loadData(page);
     setSelectedIds(new Set());
     toast({
       message: failed ? `${failed} pengajuan gagal ditolak.` : "Pengajuan terpilih berhasil ditolak.",
@@ -177,6 +187,12 @@ export default function ReservasiAdminPage() {
                     Memuat data...
                   </td>
                 </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-destructive">
+                    {loadError}
+                  </td>
+                </tr>
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-muted-foreground">
@@ -231,6 +247,15 @@ export default function ReservasiAdminPage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={totalItems}
+          limit={25}
+          itemCount={items.length}
+          label="Halaman daftar pengajuan dan antrean"
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );

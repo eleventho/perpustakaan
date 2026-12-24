@@ -20,11 +20,13 @@ const PREVIEW_LIMIT = 10;
 
 interface TabBukuFavoritProps {
   initialBooks: BookItem[];
-  onRefresh?: () => Promise<void> | void;
+  totalBooks: number;
+  onRefresh?: (sortOrder: SortOrder) => Promise<void> | void;
 }
 
 export function TabBukuFavorit({
   initialBooks,
+  totalBooks,
   onRefresh,
 }: TabBukuFavoritProps) {
   const [removedIds, setRemovedIds] = React.useState<Set<string>>(() => new Set());
@@ -50,10 +52,7 @@ export function TabBukuFavorit({
     return list;
   }, [initialBooks, removedIds, sortOrder]);
 
-  const displayedBooks = React.useMemo(
-    () => sortedBooks.slice(0, PREVIEW_LIMIT),
-    [sortedBooks]
-  );
+  const displayedBooks = sortedBooks.slice(0, PREVIEW_LIMIT);
 
   const handleFavoriteChange = React.useCallback(
     async (bookId: string, isFavorit: boolean) => {
@@ -67,8 +66,16 @@ export function TabBukuFavorit({
         return next;
       });
       if (onRefresh) {
-        await onRefresh();
+        await onRefresh(sortOrder);
       }
+    },
+    [onRefresh, sortOrder]
+  );
+
+  const handleSortChange = React.useCallback(
+    async (nextSort: SortOrder) => {
+      setSortOrder(nextSort);
+      if (onRefresh) await onRefresh(nextSort);
     },
     [onRefresh]
   );
@@ -96,7 +103,7 @@ export function TabBukuFavorit({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-48">
             <DropdownMenuItem
-              onClick={() => setSortOrder("terbaru")}
+              onClick={() => void handleSortChange("terbaru")}
               className="flex min-h-[40px] cursor-pointer items-center justify-between text-xs font-medium"
             >
               <span>Terbaru Disimpan</span>
@@ -105,7 +112,7 @@ export function TabBukuFavorit({
               )}
             </DropdownMenuItem>
             <DropdownMenuItem
-              onClick={() => setSortOrder("terlama")}
+              onClick={() => void handleSortChange("terlama")}
               className="flex min-h-[40px] cursor-pointer items-center justify-between text-xs font-medium"
             >
               <span>Terlama Disimpan</span>
@@ -145,7 +152,7 @@ export function TabBukuFavorit({
             ))}
           </div>
 
-          {sortedBooks.length > PREVIEW_LIMIT && (
+          {totalBooks > PREVIEW_LIMIT && (
             <div className="pt-2 flex justify-center">
               <Button
                 asChild

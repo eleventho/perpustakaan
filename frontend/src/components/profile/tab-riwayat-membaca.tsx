@@ -15,6 +15,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { useAuth } from "@/lib/auth-context";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import { BookCover } from "@/components/media/book-cover";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 import Link from "next/link";
 
 interface SesiWarga {
@@ -67,6 +68,9 @@ interface TabRiwayatMembacaProps {
 export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
   const { user } = useAuth();
   const [sesi, setSesi] = React.useState<SesiWarga[]>([]);
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [totalSesi, setTotalSesi] = React.useState(0);
   const [sedangMemuat, setSedangMemuat] = React.useState(true);
   const [galat, setGalat] = React.useState("");
   const [sesiDipilih, setSesiDipilih] = React.useState<SesiWarga | null>(null);
@@ -93,16 +97,22 @@ export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
     setSedangMemuat(true);
     setGalat("");
     try {
-      const response = await fetch("/api/v1/profil/literasi", { cache: "no-store" });
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "20",
+      });
+      const response = await fetch(`/api/v1/profil/literasi?${params}`, { cache: "no-store" });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(pesanDariRespons(body, "Gagal memuat Pekan Literasi."));
       setSesi(Array.isArray(body?.data) ? body.data : []);
+      setTotalPages(Math.max(Number(body?.pagination?.total_pages) || 1, 1));
+      setTotalSesi(Number(body?.pagination?.total) || 0);
     } catch (error) {
       setGalat(error instanceof Error ? error.message : "Gagal memuat Pekan Literasi.");
     } finally {
       setSedangMemuat(false);
     }
-  }, []);
+  }, [page]);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => void muatSesi(), 0);
@@ -333,12 +343,23 @@ export function TabRiwayatMembaca({ previewLimit }: TabRiwayatMembacaProps) {
           ))}
         </div>
       )}
-      {previewLimit && sesi.length > previewLimit && (
+      {previewLimit && totalSesi > previewLimit && (
         <div className="flex justify-center pt-1">
             <Button asChild variant="outline" className="min-h-[44px] min-w-[220px]">
               <Link href="/profil/literasi">Muat Lebih Banyak</Link>
             </Button>
         </div>
+      )}
+      {!previewLimit && (
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={totalSesi}
+          limit={20}
+          itemCount={sesi.length}
+          label="Halaman riwayat Pekan Literasi"
+          onPageChange={setPage}
+        />
       )}
 
       <Dialog open={Boolean(sesiDipilih)} onOpenChange={(open) => { if (!open) setSesiDipilih(null); }}>

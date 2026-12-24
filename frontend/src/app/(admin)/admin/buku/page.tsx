@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 import { BookOpen, MoreHorizontal, Search, Plus } from "lucide-react";
 
 interface AdminBookRow {
@@ -47,7 +48,11 @@ export default function AdminBukuPage() {
   const [books, setBooks] = React.useState<AdminBookRow[]>([]);
   const [categories, setCategories] = React.useState<KategoriOption[]>([]);
   const [search, setSearch] = React.useState("");
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [totalBooks, setTotalBooks] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [isSubmittingAdd, setIsSubmittingAdd] = React.useState(false);
 
@@ -63,42 +68,46 @@ export default function AdminBukuPage() {
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [isBulkDeleting, setIsBulkDeleting] = React.useState(false);
 
-  const loadBooks = React.useCallback(async () => {
+  const loadBooks = React.useCallback(async (requestedPage: number, requestedSearch: string) => {
     setIsLoading(true);
+    setLoadError(null);
     try {
-      const res = await fetch("/api/v1/admin/buku", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setBooks(data.data || []);
-        setCategories(data.kategori || []);
-        if (data.kategori?.[0]?.id && !kategoriId) {
-          setKategoriId(data.kategori[0].id);
-        }
+      const params = new URLSearchParams({
+        page: String(requestedPage),
+        limit: "25",
+      });
+      if (requestedSearch.trim()) params.set("q", requestedSearch.trim());
+      const res = await fetch(`/api/v1/admin/buku?${params}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Respons daftar buku gagal dimuat.");
+      const data = await res.json();
+      setBooks(Array.isArray(data.data) ? data.data : []);
+      setCategories(Array.isArray(data.kategori) ? data.kategori : []);
+      setTotalPages(Math.max(Number(data.pagination?.total_pages) || 1, 1));
+      setTotalBooks(Number(data.pagination?.total) || 0);
+      if (data.kategori?.[0]?.id) {
+        setKategoriId((current) => current || data.kategori[0].id);
       }
+    } catch (error) {
+      console.error("Gagal memuat daftar buku:", error);
+      setLoadError("Daftar buku tidak dapat dimuat. Coba muat ulang.");
     } finally {
       setIsLoading(false);
     }
-  }, [kategoriId]);
+  }, []);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/admin/buku", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        setBooks(data.data || []);
-        setCategories(data.kategori || []);
-        if (data.kategori?.[0]?.id) {
-          setKategoriId((prev) => prev || data.kategori[0].id);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
+    const timer = window.setTimeout(() => {
+      void loadBooks(page, search);
+    }, search.trim() ? 250 : 0);
     return () => {
-      cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [loadBooks, page, search]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
+    return () => window.clearTimeout(timer);
+  }, [page, search]);
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,7 +141,8 @@ export default function AdminBukuPage() {
       setPenerbit("");
       setIsbn("");
       setSinopsis("");
-      await loadBooks();
+      setPage(1);
+      await loadBooks(1, search);
       toast({ message: "Buku berhasil ditambahkan.", variant: "success" });
     } catch (error) {
       console.error("Penambahan buku gagal:", error);
@@ -142,15 +152,7 @@ export default function AdminBukuPage() {
     }
   };
 
-  const filtered = books.filter((b) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      b.judul.toLowerCase().includes(q) ||
-      b.penulis.toLowerCase().includes(q) ||
-      b.isbn.toLowerCase().includes(q)
-    );
-  });
+  const filtered = books;
   const allSelected = filtered.length > 0 && filtered.every((b) => selectedIds.has(b.id));
   const toggleSelected = (id: string) => setSelectedIds((current) => {
     const next = new Set(current);
@@ -184,7 +186,7 @@ export default function AdminBukuPage() {
       const res = await fetch(`/api/v1/admin/buku/${id}`, { method: "DELETE" });
       if (!res.ok) failed += 1;
     }
-    await loadBooks();
+    await loadBooks(page, search);
     setSelectedIds(new Set());
     toast({
       message: failed ? `${failed} buku gagal diarsipkan.` : "Buku terpilih berhasil diarsipkan.",
@@ -200,7 +202,7 @@ export default function AdminBukuPage() {
       toast({ message: data?.detail || "Gagal mengarsipkan buku.", variant: "error" });
       return;
     }
-    await loadBooks();
+    await loadBooks(page, search);
     toast({ message: "Buku berhasil diarsipkan.", variant: "success" });
   };
 
@@ -224,8 +226,12 @@ export default function AdminBukuPage() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Cari judul, penulis, atau ISBN..."
+            aria-label="Cari judul, penulis, atau ISBN"
             className="w-full rounded-lg border border-border bg-background pl-9 pr-4 py-2 text-xs"
           />
         </div>
@@ -252,6 +258,18 @@ export default function AdminBukuPage() {
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-muted-foreground">
                     Memuat data...
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-destructive">
+                    {loadError}
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                    Tidak ada buku yang cocok.
                   </td>
                 </tr>
               ) : (
@@ -299,6 +317,15 @@ export default function AdminBukuPage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={totalBooks}
+          limit={25}
+          itemCount={books.length}
+          label="Halaman daftar buku"
+          onPageChange={setPage}
+        />
       </div>
 
       <Dialog

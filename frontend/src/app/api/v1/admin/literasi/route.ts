@@ -35,6 +35,13 @@ export async function GET(request: NextRequest) {
 
     const params = request.nextUrl.searchParams;
     const q = (params.get("q") || "").trim().slice(0, 100);
+    const pageValue = Number(params.get("page") || "1");
+    const limitValue = Number(params.get("limit") || "25");
+    const page = Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1;
+    const limit =
+      Number.isSafeInteger(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 100)
+        : 25;
     const dari = parseTanggal(params.get("dari"));
     const sampai = parseTanggal(params.get("sampai"), true);
     if ((params.has("dari") && !dari) || (params.has("sampai") && !sampai)) {
@@ -46,30 +53,36 @@ export async function GET(request: NextRequest) {
       return problemResponse(422, "VALIDATION_ERROR", "Rentang Tanggal Tidak Valid", "Tanggal awal tidak boleh melewati tanggal akhir.");
     }
 
-    const sesi = await prisma.sesiLiterasi.findMany({
-      where: {
-        deleted_at: null,
-        ...(q ? { OR: [{ judul: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }] } : {}),
-        ...(dari || sampai
-          ? {
-              created_at: {
-                ...(dari ? { gte: dari } : {}),
-                ...(sampai ? { lt: sampai } : {}),
-              },
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        slug: true,
-        judul: true,
-        status: true,
-        created_at: true,
-        selesai_pada: true,
-        pembuat: { select: { nama_lengkap: true } },
-      },
-      orderBy: [{ created_at: "desc" }, { id: "desc" }],
-    });
+    const where = {
+      deleted_at: null,
+      ...(q ? { OR: [{ judul: { contains: q, mode: "insensitive" as const } }, { slug: { contains: q, mode: "insensitive" as const } }] } : {}),
+      ...(dari || sampai
+        ? {
+            created_at: {
+              ...(dari ? { gte: dari } : {}),
+              ...(sampai ? { lt: sampai } : {}),
+            },
+          }
+        : {}),
+    };
+    const [sesi, total] = await Promise.all([
+      prisma.sesiLiterasi.findMany({
+        where,
+        select: {
+          id: true,
+          slug: true,
+          judul: true,
+          status: true,
+          created_at: true,
+          selesai_pada: true,
+          pembuat: { select: { nama_lengkap: true } },
+        },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.sesiLiterasi.count({ where }),
+    ]);
 
     const hitungan = sesi.length
       ? await prisma.pesertaLiterasi.groupBy({
@@ -99,6 +112,12 @@ export async function GET(request: NextRequest) {
         total_warga: ringkasan.get(baris.id)?.total ?? 0,
         hadir: ringkasan.get(baris.id)?.hadir ?? 0,
       })),
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages: Math.max(Math.ceil(total / limit), 1),
+      },
     });
   } catch (error) {
     console.error("Admin Pekan Literasi GET error:", error);

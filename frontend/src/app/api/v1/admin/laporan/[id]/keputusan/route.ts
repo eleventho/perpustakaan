@@ -6,6 +6,7 @@ import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { formatKodeLaporan } from "@/lib/review-report";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const keputusanSchema = z.object({
   aksi: z.enum(["tolak", "sembunyikan", "hapus"]),
@@ -172,6 +173,7 @@ export async function POST(
       return result.error;
     }
 
+    if (aksi !== "tolak") invalidateCatalogCache();
     emitRealtimeEvent({
       topic: "notifikasi",
       action: "updated",

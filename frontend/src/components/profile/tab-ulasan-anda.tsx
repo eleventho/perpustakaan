@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/components/ui/toast";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 
 interface UserReviewItem {
   id: string;
@@ -40,6 +41,10 @@ export function TabUlasanAnda() {
   const { toast } = useToast();
   const [reviews, setReviews] = React.useState<UserReviewItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [page, setPage] = React.useState(1);
+  const [total, setTotal] = React.useState(0);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [error, setError] = React.useState<string | null>(null);
 
   const [editTarget, setEditTarget] = React.useState<UserReviewItem | null>(null);
   const [editRating, setEditRating] = React.useState(5);
@@ -49,23 +54,37 @@ export function TabUlasanAnda() {
   const [deleteTarget, setDeleteTarget] = React.useState<UserReviewItem | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
+  const loadReviews = React.useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/v1/ulasan?saya=1&page=${page}&limit=20`,
+        { cache: "no-store" }
+      );
+      if (!response.ok) throw new Error("Gagal memuat ulasan.");
+      const json = await response.json();
+      setReviews(Array.isArray(json.data) ? json.data : []);
+      setTotal(typeof json.pagination?.total === "number" ? json.pagination.total : 0);
+      setTotalPages(
+        typeof json.pagination?.total_pages === "number"
+          ? Math.max(json.pagination.total_pages, 1)
+          : 1
+      );
+    } catch (loadError) {
+      console.error("Profil ulasan GET error:", loadError);
+      setError("Ulasan Anda belum dapat dimuat. Coba lagi.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [page]);
+
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/ulasan?saya=1", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (!cancelled && Array.isArray(json?.data)) {
-          setReviews(json.data);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const timer = window.setTimeout(() => {
+      void loadReviews();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadReviews]);
 
   const handleEditAction = (item: UserReviewItem) => {
     if (typeof window !== "undefined" && window.innerWidth < 768) {
@@ -127,6 +146,11 @@ export function TabUlasanAnda() {
       setReviews((prev) => prev.filter((r) => r.id !== deleteTarget.id));
       setDeleteTarget(null);
       toast({ message: "Ulasan berhasil dihapus.", variant: "success" });
+      if (reviews.length === 1 && page > 1) {
+        setPage((current) => current - 1);
+      } else {
+        await loadReviews();
+      }
     } finally {
       setIsDeleting(false);
     }
@@ -141,7 +165,14 @@ export function TabUlasanAnda() {
       </div>
 
       <div className="bg-background md:bg-card md:rounded-xl md:border md:border-border md:p-6 md:shadow-xs">
-        {isLoading ? (
+        {error ? (
+          <div role="alert" className="p-4 text-sm text-destructive">
+            <p>{error}</p>
+            <Button type="button" variant="outline" className="mt-3 min-h-[44px]" onClick={() => void loadReviews()}>
+              Coba lagi
+            </Button>
+          </div>
+        ) : isLoading ? (
           <div className="flex justify-center py-12">
             <div className="h-7 w-7 animate-spin rounded-full border-3 border-primary border-t-transparent" />
           </div>
@@ -248,6 +279,17 @@ export function TabUlasanAnda() {
           </div>
         )}
       </div>
+      {!error && !isLoading && reviews.length > 0 && (
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          limit={20}
+          itemCount={reviews.length}
+          label="Navigasi ulasan Anda"
+          onPageChange={setPage}
+        />
+      )}
 
       {/* Dialog Ubah Ulasan (Desktop, lebih leluasa) */}
       <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
