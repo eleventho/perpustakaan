@@ -97,11 +97,16 @@ export default function ProfilPage() {
   const [loans, setLoans] = React.useState<UserLoanItem[]>([]);
   const [queues, setQueues] = React.useState<UserQueueItem[]>([]);
   const [favorites, setFavorites] = React.useState<BookItem[]>([]);
+  const [totalFavorites, setTotalFavorites] = React.useState(0);
+  const [loanHistoryPage, setLoanHistoryPage] = React.useState(1);
+  const [loanHistoryTotal, setLoanHistoryTotal] = React.useState(0);
+  const [loanHistoryTotalPages, setLoanHistoryTotalPages] = React.useState(1);
   const [isLoadingLoans, setIsLoadingLoans] = React.useState(true);
   const [isLoadingFavorites, setIsLoadingFavorites] = React.useState(false);
   const [accountRefreshKey, setAccountRefreshKey] = React.useState(0);
   const loansLoadedRef = React.useRef(false);
   const favoritesLoadedRef = React.useRef(false);
+  const favoriteSortRef = React.useRef<"terbaru" | "terlama">("terbaru");
   const [isMobileHeaderScrolled, setIsMobileHeaderScrolled] = React.useState(false);
 
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = React.useState(false);
@@ -147,12 +152,28 @@ export default function ProfilPage() {
     router.replace(`/profil?${params.toString()}`, { scroll: false });
   }, [rawTab, router, searchParams]);
 
-  const fetchPinjamanData = React.useCallback(async () => {
+  const fetchPinjamanData = React.useCallback(async (requestedHistoryPage = loanHistoryPage) => {
     if (!user) return;
     try {
-      const pinjamanRes = await fetch("/api/v1/pinjaman/saya", { cache: "no-store" });
+      const params = new URLSearchParams({
+        riwayat_page: String(requestedHistoryPage),
+        riwayat_limit: "20",
+      });
+      const pinjamanRes = await fetch(`/api/v1/pinjaman/saya?${params}`, { cache: "no-store" });
       if (pinjamanRes.ok) {
         const pData = await pinjamanRes.json();
+        const historyPagination = pData.pagination?.riwayat;
+        setLoanHistoryPage(
+          typeof historyPagination?.page === "number" ? historyPagination.page : requestedHistoryPage
+        );
+        setLoanHistoryTotal(
+          typeof historyPagination?.total === "number" ? historyPagination.total : 0
+        );
+        setLoanHistoryTotalPages(
+          typeof historyPagination?.total_pages === "number"
+            ? Math.max(historyPagination.total_pages, 1)
+            : 1
+        );
         const mappedLoans: UserLoanItem[] = (pData.pinjaman || []).map(
           (p: Record<string, unknown>) => {
             const dueDate = new Date(String(p.tanggal_jatuh_tempo));
@@ -261,16 +282,29 @@ export default function ProfilPage() {
     } finally {
       setIsLoadingLoans(false);
     }
-  }, [user]);
+  }, [loanHistoryPage, user]);
 
-  const fetchFavoritesData = React.useCallback(async () => {
+  const handleLoanHistoryPageChange = React.useCallback(
+    (nextPage: number) => {
+      setLoanHistoryPage(nextPage);
+      void fetchPinjamanData(nextPage);
+    },
+    [fetchPinjamanData]
+  );
+
+  const fetchFavoritesData = React.useCallback(async (sort = favoriteSortRef.current) => {
     if (!user) return;
+    favoriteSortRef.current = sort;
     setIsLoadingFavorites(true);
     try {
-      const favRes = await fetch("/api/v1/favorit", { cache: "no-store" });
+      const params = new URLSearchParams({ page: "1", limit: "10", sort });
+      const favRes = await fetch(`/api/v1/favorit?${params}`, { cache: "no-store" });
       if (favRes.ok) {
         const fData = await favRes.json();
         setFavorites(Array.isArray(fData.data) ? fData.data : []);
+        setTotalFavorites(
+          typeof fData.pagination?.total === "number" ? fData.pagination.total : 0
+        );
         favoritesLoadedRef.current = true;
       }
     } finally {
@@ -408,6 +442,10 @@ export default function ProfilPage() {
             initialLoans={loans}
             initialQueues={queues}
             initialSubtab={initialLoanSubtab}
+            historyPage={loanHistoryPage}
+            historyTotal={loanHistoryTotal}
+            historyTotalPages={loanHistoryTotalPages}
+            onHistoryPageChange={handleLoanHistoryPageChange}
             onRefresh={async () => {
               await Promise.all([fetchPinjamanData(), refreshSession()]);
             }}
@@ -437,6 +475,7 @@ export default function ProfilPage() {
           <TabBukuFavorit
             initialBooks={favorites}
             onRefresh={fetchFavoritesData}
+            totalBooks={totalFavorites}
           />
         )
       )}

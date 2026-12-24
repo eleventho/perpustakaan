@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { NextRequest, NextResponse } from "next/server";
 import { metric } from "@vercel/functions";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
@@ -6,7 +7,7 @@ import { problemResponse } from "@/server/errors";
 import { keteranganWarga } from "@/lib/pengguna";
 import { hitungDendaBerjalan } from "@/server/denda-keterlambatan";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const mulai = performance.now();
   let hasil: "berhasil" | "tidak_berwenang" | "gagal" = "gagal";
 
@@ -18,12 +19,55 @@ export async function GET() {
     }
 
     const sekarang = new Date();
-    const [list, pinjamanTerlambat, kebijakan] = await Promise.all([
+    const params = request.nextUrl.searchParams;
+    const bacaHalaman = (nama: string) => {
+      const nilai = Number(params.get(nama) || "1");
+      return Number.isSafeInteger(nilai) && nilai > 0 ? nilai : 1;
+    };
+    const bacaBatas = (nama: string) => {
+      const nilai = Number(params.get(nama) || "25");
+      return Number.isSafeInteger(nilai) && nilai > 0 ? Math.min(nilai, 100) : 25;
+    };
+    const dendaPage = bacaHalaman("denda_page");
+    const dendaLimit = bacaBatas("denda_limit");
+    const berjalanPage = bacaHalaman("berjalan_page");
+    const berjalanLimit = bacaBatas("berjalan_limit");
+    const kondisiTerlambat: Prisma.PinjamanWhereInput = {
+      status: { in: ["aktif", "terlambat"] },
+      tanggal_kembali: null,
+      tanggal_jatuh_tempo: { lt: sekarang },
+    };
+    const kondisiDendaRiwayat: Prisma.DendaWhereInput = {
+      pinjaman: { isNot: kondisiTerlambat },
+    };
+    const kondisiDendaBerjalan: Prisma.PinjamanWhereInput = {
+      ...kondisiTerlambat,
+      OR: [
+        { denda: { is: null } },
+        { denda: { is: { status: "belum_lunas" } } },
+      ],
+    };
+
+    const [
+      list,
+      totalDenda,
+      pinjamanTerlambat,
+      totalBerjalan,
+      jumlahNominalDenda,
+      pinjamanUntukRingkasan,
+      kebijakan,
+    ] = await Promise.all([
       prisma.denda.findMany({
-        include: {
+        where: kondisiDendaRiwayat,
+        select: {
+          id: true,
+          jumlah_hari_terlambat: true,
+          nominal: true,
+          status: true,
+          dilunasi_pada: true,
+          created_at: true,
           pengguna: {
             select: {
-              id: true,
               nama_lengkap: true,
               nomor_induk: true,
               jabatan: true,
@@ -31,20 +75,27 @@ export async function GET() {
               jurusan: true,
             },
           },
-          pinjaman: { include: { eksemplar: { include: { buku: true } } } },
+          pinjaman: {
+            select: {
+              eksemplar: {
+                select: {
+                  kode_barcode: true,
+                  buku: { select: { judul: true } },
+                },
+              },
+            },
+          },
         },
-        orderBy: { created_at: "desc" },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        skip: (dendaPage - 1) * dendaLimit,
+        take: dendaLimit,
       }),
+      prisma.denda.count({ where: kondisiDendaRiwayat }),
       prisma.pinjaman.findMany({
-        where: {
-          status: { in: ["aktif", "terlambat"] },
-          tanggal_kembali: null,
-          tanggal_jatuh_tempo: { lt: sekarang },
-        },
+        where: kondisiDendaBerjalan,
         select: {
           id: true,
           tanggal_jatuh_tempo: true,
-          denda: { select: { status: true } },
           pengguna: {
             select: {
               nama_lengkap: true,
@@ -61,6 +112,18 @@ export async function GET() {
             },
           },
         },
+        orderBy: [{ tanggal_jatuh_tempo: "asc" }, { id: "asc" }],
+        skip: (berjalanPage - 1) * berjalanLimit,
+        take: berjalanLimit,
+      }),
+      prisma.pinjaman.count({ where: kondisiDendaBerjalan }),
+      prisma.denda.aggregate({
+        where: { ...kondisiDendaRiwayat, status: "belum_lunas" },
+        _sum: { nominal: true },
+      }),
+      prisma.pinjaman.findMany({
+        where: kondisiDendaBerjalan,
+        select: { tanggal_jatuh_tempo: true },
       }),
       prisma.kebijakanSistem.findUnique({
         where: { id: "default" },
@@ -69,10 +132,7 @@ export async function GET() {
     ]);
 
     const tarifPer24Jam = kebijakan?.denda_per_hari ?? 500;
-    const pinjamanBerjalanIds = new Set(pinjamanTerlambat.map((item) => item.id));
     const dendaBerjalan = pinjamanTerlambat.flatMap((item) => {
-      if (item.denda && item.denda.status !== "belum_lunas") return [];
-
       const rincian = hitungDendaBerjalan(
         item.tanggal_jatuh_tempo,
         tarifPer24Jam,
@@ -91,12 +151,20 @@ export async function GET() {
         ...rincian,
       }];
     });
+    const totalBerjalanNominal = pinjamanUntukRingkasan.reduce(
+      (total, item) =>
+        total +
+          (hitungDendaBerjalan(
+            item.tanggal_jatuh_tempo,
+            tarifPer24Jam,
+            sekarang
+          )?.nominal ?? 0),
+      0
+    );
 
     hasil = "berhasil";
     return NextResponse.json({
-      data: list
-        .filter((d) => !pinjamanBerjalanIds.has(d.pinjaman_id))
-        .map((d) => ({
+      data: list.map((d) => ({
           id: d.id,
           nama_peminjam: d.pengguna.nama_lengkap,
           nomor_induk: d.pengguna.nomor_induk,
@@ -110,6 +178,23 @@ export async function GET() {
           created_at: d.created_at.toISOString(),
         })),
       denda_berjalan: dendaBerjalan,
+      pagination: {
+        denda: {
+          page: dendaPage,
+          limit: dendaLimit,
+          total: totalDenda,
+          total_pages: Math.max(Math.ceil(totalDenda / dendaLimit), 1),
+        },
+        denda_berjalan: {
+          page: berjalanPage,
+          limit: berjalanLimit,
+          total: totalBerjalan,
+          total_pages: Math.max(Math.ceil(totalBerjalan / berjalanLimit), 1),
+        },
+      },
+      ringkasan: {
+        total_belum_lunas: (jumlahNominalDenda._sum.nominal ?? 0) + totalBerjalanNominal,
+      },
     });
   } catch (err) {
     console.error("Admin denda GET error:", err);

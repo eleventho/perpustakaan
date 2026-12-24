@@ -1,5 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { alamatEndpointPushValid } from "@/server/notifikasi-perangkat";
+import {
+  alamatEndpointPushValid,
+  buatMuatanNotifikasiPerangkat,
+} from "@/server/notifikasi-perangkat";
+
+describe("buatMuatanNotifikasiPerangkat", () => {
+  it("mengirim judul, isi, dan tautan sesuai notifikasi", () => {
+    const muatan = JSON.parse(
+      buatMuatanNotifikasiPerangkat({
+        id: "notifikasi-1",
+        judul: "Buku berhasil dipinjam",
+        pesan: "Jatuh tempo pengembalian buku adalah besok.",
+        tautan: "/profil?tab=peminjaman",
+      })
+    );
+
+    expect(muatan).toEqual({
+      id: "notifikasi-1",
+      judul: "Buku berhasil dipinjam",
+      pesan: "Jatuh tempo pengembalian buku adalah besok.",
+      tautan: "/profil?tab=peminjaman",
+    });
+  });
+
+  it("membatasi teks dan hanya memakai tautan lokal", () => {
+    const muatan = JSON.parse(
+      buatMuatanNotifikasiPerangkat({
+        id: "notifikasi-2",
+        judul: ` ${"J".repeat(90)} `,
+        pesan: ` ${"P".repeat(190)} `,
+        tautan: "//attacker.example",
+      })
+    );
+
+    expect(muatan.judul).toBe("J".repeat(80));
+    expect(muatan.pesan).toBe("P".repeat(180));
+    expect(muatan.tautan).toBe("/notifikasi");
+  });
+});
 
 describe("alamatEndpointPushValid", () => {
   it.each([

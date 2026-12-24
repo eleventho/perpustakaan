@@ -5,11 +5,13 @@ import type { Html5Qrcode } from "html5-qrcode";
 import {
   ArrowLeft,
   CameraOff,
+  ChevronDown,
   LoaderCircle,
   ShieldAlert,
   Zap,
 } from "lucide-react";
 import { BookCover } from "@/components/media/book-cover";
+import { useAuth } from "@/lib/auth-context";
 import {
   Dialog,
   DialogContent,
@@ -40,6 +42,7 @@ export function OpnameScannerModal({
   hasil_terverifikasi,
   onScanCode,
 }: OpnameScannerModalProps) {
+  const { user } = useAuth();
   const readerId = React.useId().replace(/:/g, "");
   const scannerRef = React.useRef<Html5Qrcode | null>(null);
   const konteksSuaraRef = React.useRef<AudioContext | null>(null);
@@ -227,6 +230,9 @@ export function OpnameScannerModal({
           { facingMode: "environment" },
           {
             fps: 10,
+            videoConstraints: {
+              aspectRatio: { ideal: 9 / 16 },
+            },
           },
           async (decodedText) => {
             const cleaned = decodedText.trim();
@@ -366,15 +372,29 @@ export function OpnameScannerModal({
   const daftarHasil = React.useMemo(
     () =>
       hasil_terverifikasi
+        .filter((item) => item.dipindai_oleh_id === user?.id)
         .slice()
         .sort((a, b) =>
           (b.dipindai_pada ?? "").localeCompare(a.dipindai_pada ?? "")
         ),
-    [hasil_terverifikasi]
+    [hasil_terverifikasi, user?.id]
   );
+  const hasilTerbaru = daftarHasil[0] ?? null;
+  const pindaiTerbaru =
+    lastScan &&
+    (!hasilTerbaru ||
+      lastScan.dipindai_pada >= (hasilTerbaru.dipindai_pada ?? ""))
+      ? lastScan
+      : hasilTerbaru;
   const lastScanBelumDiDaftar = Boolean(
     lastScan &&
-      !daftarHasil.some((item) => item.kode_barcode === lastScan.kode_barcode)
+    pindaiTerbaru?.id === lastScan.id &&
+    !daftarHasil.some((item) => item.kode_barcode === lastScan.kode_barcode)
+  );
+  const jumlahHasilAkun = daftarHasil.length + Number(lastScanBelumDiDaftar);
+  const jumlahHasilLain = Math.max(
+    0,
+    jumlahHasilAkun - Number(Boolean(pindaiTerbaru))
   );
 
   const mulaiSeretPanel = (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -524,187 +544,200 @@ export function OpnameScannerModal({
           )}
 
           {cameraState !== "error" &&
-            (lastScan ||
-              feedback ||
-              isProcessing ||
-              hasil_terverifikasi.length > 0) && (
-            <section
-              aria-label="Hasil pemindaian"
-              className={cn(
-                "absolute inset-x-0 bottom-0 z-20 flex flex-col overflow-hidden rounded-t-[2rem] bg-background pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground shadow-2xl transition-[height] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none sm:left-1/2 sm:right-auto sm:w-full sm:-translate-x-1/2 sm:max-w-[38rem]",
-                hasilDiperluas
-                  ? "h-[76dvh] max-h-[42rem]"
-                  : lastScan
-                    ? "h-[calc(10.5rem+env(safe-area-inset-bottom))]"
-                    : "h-[calc(8rem+env(safe-area-inset-bottom))]"
-              )}
-            >
-              <button
-                type="button"
-                onClick={alihkanPanelHasil}
-                onPointerDown={mulaiSeretPanel}
-                onPointerMove={gerakkanPanel}
-                onPointerUp={akhiriSeretPanel}
-                onPointerCancel={batalkanSeretPanel}
-                onLostPointerCapture={batalkanSeretPanel}
-                onKeyDown={(event) => {
-                  if (event.key === "ArrowUp") {
-                    event.preventDefault();
-                    setHasilDiperluas(true);
-                  } else if (event.key === "ArrowDown") {
-                    event.preventDefault();
-                    setHasilDiperluas(false);
-                  }
-                }}
-                aria-label="Panel hasil pemindaian. Gunakan panah atas untuk membuka dan panah bawah untuk menciutkan."
-                aria-expanded={hasilDiperluas}
-                className="flex min-h-11 w-full cursor-pointer touch-none select-none items-center justify-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-1 w-9 rounded-full bg-muted-foreground/40"
-                />
-              </button>
-
-              <p
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
+            (lastScan || feedback || isProcessing || jumlahHasilAkun > 0) && (
+              <section
+                aria-label="Hasil pemindaian"
                 className={cn(
-                  "truncate px-4 pb-3 text-center text-sm font-semibold text-heading",
-                  feedback && "text-destructive"
+                  "absolute inset-x-0 bottom-0 z-20 flex flex-col overflow-hidden rounded-t-[2rem] bg-background pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground shadow-2xl transition-[height] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none sm:left-1/2 sm:right-auto sm:w-full sm:-translate-x-1/2 sm:max-w-[38rem]",
+                  hasilDiperluas
+                    ? "h-[76dvh] max-h-[42rem]"
+                    : pindaiTerbaru
+                      ? "h-[calc(14rem+env(safe-area-inset-bottom))]"
+                      : "h-[calc(8rem+env(safe-area-inset-bottom))]"
                 )}
               >
-                {isProcessing
-                  ? "Memvalidasi barcode..."
-                  : feedback
-                    ? feedback.title
-                    : lastScan
-                      ? `${lastScan.total_terverifikasi} dipindai`
-                      : `${hasil_terverifikasi.length} dipindai`}
-              </p>
-
-              {!hasilDiperluas && lastScan && (
-                <article className="flex min-h-0 items-center gap-3 px-4 pb-3">
-                  <BookCover
-                    src={lastScan.cover_url}
-                    judul={lastScan.judul_buku}
-                    className="w-12 shrink-0"
-                    sizes="48px"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="line-clamp-1 text-sm font-semibold leading-snug text-heading">
-                      {lastScan.judul_buku}
-                    </h2>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {lastScan.penulis_buku}
-                    </p>
-                    <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
-                      <p className="truncate font-mono text-[11px] font-medium text-foreground">
-                        {lastScan.kode_barcode}
-                      </p>
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                          lastScan.kondisi === "rusak"
-                            ? "bg-danger-bg text-danger-fg"
-                            : "bg-primary-soft text-primary"
-                        )}
-                      >
-                        {lastScan.kondisi === "rusak" ? "Rusak" : "Terverifikasi"}
-                      </span>
-                    </div>
-                  </div>
-                </article>
-              )}
-
-              {hasilDiperluas && (
-                <div
-                  role="region"
-                  aria-label="Daftar eksemplar yang sudah dipindai"
-                  tabIndex={0}
-                  className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain border-t border-border px-4 pb-3 pt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                <button
+                  type="button"
+                  onClick={alihkanPanelHasil}
+                  onPointerDown={mulaiSeretPanel}
+                  onPointerMove={gerakkanPanel}
+                  onPointerUp={akhiriSeretPanel}
+                  onPointerCancel={batalkanSeretPanel}
+                  onLostPointerCapture={batalkanSeretPanel}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setHasilDiperluas(true);
+                    } else if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setHasilDiperluas(false);
+                    }
+                  }}
+                  aria-label="Panel hasil pemindaian. Gunakan panah atas untuk membuka dan panah bawah untuk menciutkan."
+                  aria-expanded={hasilDiperluas}
+                  className="flex min-h-11 w-full cursor-pointer touch-none select-none items-center justify-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing"
                 >
-                  {feedback && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3"
-                    >
-                      <ShieldAlert
-                        aria-hidden="true"
-                        className="mt-0.5 h-5 w-5 shrink-0 text-destructive"
-                      />
-                      <div className="min-w-0 space-y-1">
-                        <p className="text-sm font-semibold text-foreground">
-                          {feedback.title}
+                  <span
+                    aria-hidden="true"
+                    className="h-1 w-9 rounded-full bg-muted-foreground/40"
+                  />
+                </button>
+
+                <p
+                  role="status"
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className={cn(
+                    "truncate px-4 pb-3 text-center text-sm font-semibold text-heading",
+                    feedback && "text-destructive"
+                  )}
+                >
+                  {isProcessing
+                    ? "Memvalidasi barcode..."
+                    : feedback
+                      ? feedback.title
+                      : `${jumlahHasilAkun} dipindai`}
+                </p>
+
+                {!hasilDiperluas && pindaiTerbaru && (
+                  <article className="flex min-h-0 items-center gap-3 px-4 pb-3">
+                    <BookCover
+                      src={pindaiTerbaru.cover_url}
+                      judul={pindaiTerbaru.judul_buku}
+                      className="w-12 shrink-0"
+                      sizes="48px"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="line-clamp-1 text-sm font-semibold leading-snug text-heading">
+                        {pindaiTerbaru.judul_buku}
+                      </h2>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {pindaiTerbaru.penulis_buku}
+                      </p>
+                      <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
+                        <p className="truncate font-mono text-[11px] font-medium text-foreground">
+                          {pindaiTerbaru.kode_barcode}
                         </p>
-                        <p className="text-sm leading-relaxed text-foreground">
-                          {feedback.detail}
-                        </p>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            ("kondisi" in pindaiTerbaru
+                              ? pindaiTerbaru.kondisi
+                              : pindaiTerbaru.status_fisik_temuan) === "rusak"
+                              ? "bg-danger-bg text-danger-fg"
+                              : "bg-primary-soft text-primary"
+                          )}
+                        >
+                          {("kondisi" in pindaiTerbaru
+                            ? pindaiTerbaru.kondisi
+                            : pindaiTerbaru.status_fisik_temuan) === "rusak"
+                            ? "Rusak"
+                            : "Terverifikasi"}
+                        </span>
                       </div>
                     </div>
-                  )}
+                  </article>
+                )}
 
-                  {daftarHasil.length > 0 || lastScan ? (
-                    <>
-                      {lastScanBelumDiDaftar && lastScan && (
-                        <article
-                          key={lastScan.id}
-                          className="flex min-w-0 items-center gap-3 border-b border-border/70 py-2"
-                        >
-                          <BookCover
-                            src={lastScan.cover_url}
-                            judul={lastScan.judul_buku}
-                            className="w-12 shrink-0"
-                            sizes="48px"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-heading">
-                              {lastScan.judul_buku}
-                            </h2>
-                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                              {lastScan.penulis_buku}
-                            </p>
-                            <p className="mt-1 font-mono text-xs font-medium text-foreground">
-                              {lastScan.kode_barcode}
-                            </p>
-                          </div>
-                        </article>
-                      )}
-                      {daftarHasil.map((item) => (
-                        <article
-                          key={item.id}
-                          className="flex min-w-0 items-center gap-3 border-b border-border/70 py-2 last:border-b-0"
-                        >
-                          <BookCover
-                            src={item.cover_url}
-                            judul={item.judul_buku}
-                            className="w-12 shrink-0"
-                            sizes="48px"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-heading">
-                              {item.judul_buku}
-                            </h2>
-                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                              {item.penulis_buku}
-                            </p>
-                            <p className="mt-1 font-mono text-xs font-medium text-foreground">
-                              {item.kode_barcode}
-                            </p>
-                          </div>
-                        </article>
-                      ))}
-                    </>
-                  ) : (
-                    <p className="py-4 text-center text-sm text-muted-foreground">
-                      Belum ada eksemplar yang dipindai.
-                    </p>
-                  )}
-                </div>
-              )}
-            </section>
-          )}
+                {!hasilDiperluas && jumlahHasilLain > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setHasilDiperluas(true)}
+                    aria-label={`Tampilkan ${jumlahHasilLain} hasil pemindaian lainnya dari akun ini`}
+                    className="border-border bg-muted/50 text-primary hover:bg-primary-soft active:bg-primary-soft/80 focus-visible:ring-ring flex min-h-11 w-full items-center justify-center gap-2 border-t px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                  >
+                    <span>{jumlahHasilLain} Lainnya</span>
+                    <ChevronDown aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                )}
+
+                {hasilDiperluas && (
+                  <div
+                    role="region"
+                    aria-label="Daftar eksemplar yang sudah dipindai oleh akun ini"
+                    tabIndex={0}
+                    className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain border-t border-border px-4 pb-3 pt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {feedback && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3"
+                      >
+                        <ShieldAlert
+                          aria-hidden="true"
+                          className="mt-0.5 h-5 w-5 shrink-0 text-destructive"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-sm font-semibold text-foreground">
+                            {feedback.title}
+                          </p>
+                          <p className="text-sm leading-relaxed text-foreground">
+                            {feedback.detail}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {daftarHasil.length > 0 || lastScan ? (
+                      <>
+                        {lastScanBelumDiDaftar && lastScan && (
+                          <article
+                            key={lastScan.id}
+                            className="flex min-w-0 items-center gap-3 border-b border-border/70 py-2"
+                          >
+                            <BookCover
+                              src={lastScan.cover_url}
+                              judul={lastScan.judul_buku}
+                              className="w-12 shrink-0"
+                              sizes="48px"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-heading">
+                                {lastScan.judul_buku}
+                              </h2>
+                              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                {lastScan.penulis_buku}
+                              </p>
+                              <p className="mt-1 font-mono text-xs font-medium text-foreground">
+                                {lastScan.kode_barcode}
+                              </p>
+                            </div>
+                          </article>
+                        )}
+                        {daftarHasil.map((item) => (
+                          <article
+                            key={item.id}
+                            className="flex min-w-0 items-center gap-3 border-b border-border/70 py-2 last:border-b-0"
+                          >
+                            <BookCover
+                              src={item.cover_url}
+                              judul={item.judul_buku}
+                              className="w-12 shrink-0"
+                              sizes="48px"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-heading">
+                                {item.judul_buku}
+                              </h2>
+                              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                {item.penulis_buku}
+                              </p>
+                              <p className="mt-1 font-mono text-xs font-medium text-foreground">
+                                {item.kode_barcode}
+                              </p>
+                            </div>
+                          </article>
+                        ))}
+                      </>
+                    ) : (
+                      <p className="py-4 text-center text-sm text-muted-foreground">
+                        Belum ada eksemplar yang dipindai.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
         </div>
       </DialogContent>
     </Dialog>

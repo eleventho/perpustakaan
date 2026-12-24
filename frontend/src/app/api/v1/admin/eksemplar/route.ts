@@ -27,15 +27,29 @@ export async function GET(request: NextRequest) {
     }
 
     const sp = request.nextUrl.searchParams;
-    const page = Number(sp.get("page") || "0");
-    const limit = Math.min(Math.max(Number(sp.get("limit") || "50"), 1), 100);
+    const pageValue = Number(sp.get("page") || "1");
+    const limitValue = Number(sp.get("limit") || "50");
+    const page = Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1;
+    const limit =
+      Number.isSafeInteger(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 100)
+        : 50;
     const q = (sp.get("q") || "").trim().slice(0, 100);
     const status = (sp.get("status") || "").trim();
+    const statusFilter = [
+      "tersedia",
+      "direservasi",
+      "dipinjam",
+      "rusak",
+      "hilang",
+    ].includes(status)
+      ? status as "tersedia" | "direservasi" | "dipinjam" | "rusak" | "hilang"
+      : null;
 
     const where = {
       deleted_at: null,
-      ...(status && status !== "semua"
-        ? { status: status as "tersedia" | "direservasi" | "dipinjam" | "rusak" | "hilang" }
+      ...(statusFilter
+        ? { status: statusFilter }
         : {}),
       ...(q
         ? {
@@ -48,7 +62,7 @@ export async function GET(request: NextRequest) {
         : {}),
     };
 
-    const [list, total] = await Promise.all([
+    const [list, total, statusCounts] = await Promise.all([
       prisma.eksemplar.findMany({
         where,
         select: {
@@ -66,10 +80,19 @@ export async function GET(request: NextRequest) {
           },
         },
         orderBy: [{ kode_barcode: "asc" }, { id: "asc" }],
-        ...(page > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
+        skip: (page - 1) * limit,
+        take: limit,
       }),
       prisma.eksemplar.count({ where }),
+      prisma.eksemplar.groupBy({
+        by: ["status"],
+        where: { deleted_at: null },
+        _count: { _all: true },
+      }),
     ]);
+    const summary = Object.fromEntries(
+      statusCounts.map((count) => [count.status, count._count._all])
+    );
 
     return NextResponse.json({
       data: list.map((e) => ({
@@ -83,11 +106,12 @@ export async function GET(request: NextRequest) {
         nomor_panggil: e.buku.nomor_panggil ?? "-",
       })),
       pagination: {
-        page: page > 0 ? page : 1,
-        limit: page > 0 ? limit : total,
+        page,
+        limit,
         total,
-        total_pages: page > 0 ? Math.max(Math.ceil(total / limit), 1) : 1,
+        total_pages: Math.max(Math.ceil(total / limit), 1),
       },
+      ringkasan: summary,
     });
   } catch (err) {
     console.error("Admin eksemplar GET error:", err);

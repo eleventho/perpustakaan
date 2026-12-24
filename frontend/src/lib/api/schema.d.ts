@@ -197,7 +197,7 @@ export interface paths {
         };
         /**
          * Ambil Sesi Pekan Literasi Milik Warga
-         * @description Mengambil sesi, status kehadiran, dan bacaan milik akun yang sedang masuk.
+         * @description Mengambil sesi, status kehadiran, dan bacaan milik akun yang sedang masuk. Respons dipaginasi dan bersifat privat.
          */
         get: operations["daftar_literasi_profil"];
         put?: never;
@@ -358,7 +358,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/kategori": {
+    "/katalog/kategori": {
         parameters: {
             query?: never;
             header?: never;
@@ -367,9 +367,9 @@ export interface paths {
         };
         /**
          * Daftar Kategori Buku
-         * @description Mengambil seluruh daftar kategori buku yang aktif beserta jumlah koleksinya.
+         * @description Mengambil kategori buku dan jumlah koleksinya. Respons publik di-cache selama 300 detik pada CDN.
          */
-        get: operations["getKategori"];
+        get: operations["getKategoriKatalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -387,7 +387,7 @@ export interface paths {
         };
         /**
          * Pencarian & Eksplorasi Katalog Buku
-         * @description Menampilkan daftar buku dengan dukungan pencarian judul/penulis/ISBN, filter kategori, status ketersediaan, serta sorting.
+         * @description Menampilkan halaman terbatas buku. Respons API tetap privat karena status favorit dipersonalisasi; halaman katalog publik dapat menggunakan cache internal server.
          */
         get: operations["getKatalog"];
         put?: never;
@@ -715,7 +715,7 @@ export interface paths {
         };
         /**
          * Riwayat & Pinjaman Aktif Warga
-         * @description Mengambil pinjaman buku yang sedang aktif (beserta hitungan sisa hari atau hari terlambat) dan riwayat pinjaman masa lalu.
+         * @description Mengambil pinjaman aktif dan satu halaman riwayat pinjaman warga. Respons privat, tidak di-cache CDN.
          */
         get: operations["getPinjamanSaya"];
         put?: never;
@@ -767,6 +767,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ulasan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar Ulasan Buku atau Milik Warga
+         * @description Mengambil halaman ulasan publik suatu buku dengan buku_id, atau ulasan akun sendiri dengan saya=1.
+         */
+        get: operations["daftarUlasan"];
+        put?: never;
+        /** Tulis atau Ubah Ulasan */
+        post: operations["simpanUlasan"];
+        /** Hapus Ulasan Milik Sendiri */
+        delete: operations["hapusUlasan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/favorit": {
         parameters: {
             query?: never;
@@ -776,30 +798,16 @@ export interface paths {
         };
         /**
          * Daftar Buku Favorit Warga
-         * @description Mengambil daftar buku yang disimpan ke daftar favorit oleh pengguna yang sedang login.
+         * @description Mengambil halaman daftar buku favorit milik pengguna yang sedang login. Respons privat, tidak di-cache CDN.
          */
         get: operations["getFavorit"];
         put?: never;
-        post?: never;
+        /**
+         * Tambah atau Hapus Buku dari Favorit
+         * @description Membalik status favorit berdasarkan buku_id milik akun yang sedang masuk.
+         */
+        post: operations["toggleFavorit"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/favorit/{buku_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Tambahkan Buku ke Favorit */
-        post: operations["addFavorit"];
-        /** Hapus Buku dari Favorit */
-        delete: operations["removeFavorit"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1002,6 +1010,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PaginationMetadata: {
+            page: number;
+            limit: number;
+            total: number;
+            total_pages: number;
+        };
         LoginRequest: {
             /** @example 0061234567 */
             nomor_induk: string;
@@ -1149,10 +1163,13 @@ export interface components {
             eksemplar_dipinjam?: number;
         };
         KatalogResponse: {
-            total?: number;
-            page?: number;
-            per_page?: number;
             data?: components["schemas"]["BukuRingkas"][];
+            kategori?: components["schemas"]["Kategori"][];
+            pagination?: {
+                total?: number;
+                next_cursor?: string | null;
+                has_more?: boolean;
+            };
         };
         KelayakanResponse: {
             /** @example true */
@@ -1233,6 +1250,9 @@ export interface components {
                 created_at?: string;
             }[];
             perpanjangan?: Record<string, never>[];
+            pagination?: {
+                riwayat?: components["schemas"]["PaginationMetadata"];
+            };
         };
         AjuanPerpanjanganRequest: {
             pinjaman_id: string;
@@ -1845,7 +1865,10 @@ export interface operations {
     };
     daftar_literasi_profil: {
         parameters: {
-            query?: never;
+            query?: {
+                page?: number;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1884,6 +1907,7 @@ export interface operations {
                                 selesai_pada?: string | null;
                             };
                         }[];
+                        pagination?: components["schemas"]["PaginationMetadata"];
                     };
                 };
             };
@@ -2496,7 +2520,7 @@ export interface operations {
             401: components["responses"]["ProblemUnauthorized"];
         };
     };
-    getKategori: {
+    getKategoriKatalog: {
         parameters: {
             query?: never;
             header?: never;
@@ -2524,10 +2548,16 @@ export interface operations {
                 q?: string;
                 /** @description Slug kategori buku (misal teknologi-sija, keislaman) */
                 kategori?: string;
-                /** @description Filter khusus (baru, populer, pilihan) */
-                filter?: "baru" | "populer" | "pilihan";
-                page?: number;
-                per_page?: number;
+                /** @description Filter berdasarkan penulis */
+                penulis?: string;
+                /** @description Batasi pada buku dengan eksemplar tersedia jika bernilai true */
+                tersedia?: boolean;
+                /** @description Daftar ID buku yang dipisahkan koma untuk dikecualikan */
+                exclude?: string;
+                sort?: "relevan" | "az" | "za" | "terbaru";
+                /** @description ID buku terakhir pada halaman sebelumnya */
+                cursor?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -3044,7 +3074,10 @@ export interface operations {
     };
     getPinjamanSaya: {
         parameters: {
-            query?: never;
+            query?: {
+                riwayat_page?: number;
+                riwayat_limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3112,9 +3145,82 @@ export interface operations {
             401: components["responses"]["ProblemUnauthorized"];
         };
     };
-    getFavorit: {
+    daftarUlasan: {
+        parameters: {
+            query?: {
+                buku_id?: string;
+                saya?: "1";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Halaman ulasan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: Record<string, never>[];
+                        pagination?: components["schemas"]["PaginationMetadata"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+        };
+    };
+    simpanUlasan: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ulasan tersimpan */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+        };
+    };
+    hapusUlasan: {
+        parameters: {
+            query: {
+                buku_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ulasan dihapus */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+        };
+    };
+    getFavorit: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                sort?: "terbaru" | "terlama";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3128,58 +3234,41 @@ export interface operations {
                 content: {
                     "application/json": {
                         data?: components["schemas"]["BukuRingkas"][];
+                        pagination?: components["schemas"]["PaginationMetadata"];
                     };
                 };
             };
             401: components["responses"]["ProblemUnauthorized"];
         };
     };
-    addFavorit: {
+    toggleFavorit: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                buku_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    buku_id: string;
+                };
+            };
+        };
         responses: {
+            /** @description Buku dihapus dari favorit */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        /** @example true */
-                        sukses?: boolean;
-                    };
-                };
+                content?: never;
             };
-            401: components["responses"]["ProblemUnauthorized"];
-        };
-    };
-    removeFavorit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                buku_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
+            /** @description Buku ditambahkan ke favorit */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        /** @example true */
-                        sukses?: boolean;
-                    };
-                };
+                content?: never;
             };
             401: components["responses"]["ProblemUnauthorized"];
         };

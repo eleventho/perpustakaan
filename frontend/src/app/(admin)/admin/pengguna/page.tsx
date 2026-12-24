@@ -4,6 +4,7 @@ import * as React from "react";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 import {
   Dialog,
   DialogContent,
@@ -54,6 +55,10 @@ export default function ManajemenPenggunaPage() {
   const [roleFilter, setRoleFilter] = React.useState<"semua" | "warga" | "admin" | "admin_master">("semua");
   const [notification, setNotification] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [totalUsers, setTotalUsers] = React.useState(0);
 
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [newNama, setNewNama] = React.useState("");
@@ -74,33 +79,45 @@ export default function ManajemenPenggunaPage() {
   const [bulkConfirmation, setBulkConfirmation] = React.useState("");
   const [isSubmittingBulk, setIsSubmittingBulk] = React.useState(false);
 
-  const loadUsers = React.useCallback(async () => {
+  const loadUsers = React.useCallback(async (
+    requestedPage: number,
+    requestedSearch: string,
+    requestedRole: typeof roleFilter
+  ) => {
     setIsLoading(true);
+    setLoadError(null);
     try {
-      const res = await fetch("/api/v1/admin/pengguna", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setUsers(data.data || []);
-      }
+      const params = new URLSearchParams({
+        page: String(requestedPage),
+        limit: "50",
+      });
+      if (requestedSearch.trim()) params.set("q", requestedSearch.trim());
+      if (requestedRole !== "semua") params.set("peran", requestedRole);
+      const res = await fetch(`/api/v1/admin/pengguna?${params}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Respons daftar pengguna gagal dimuat.");
+      const data = await res.json();
+      setUsers(Array.isArray(data.data) ? data.data : []);
+      setTotalPages(Math.max(Number(data.pagination?.total_pages) || 1, 1));
+      setTotalUsers(Number(data.pagination?.total) || 0);
+    } catch (error) {
+      console.error("Gagal memuat daftar pengguna:", error);
+      setLoadError("Daftar pengguna tidak dapat dimuat. Coba muat ulang.");
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/admin/pengguna", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setUsers(data.data || []);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const timer = window.setTimeout(() => {
+      void loadUsers(page, searchQuery, roleFilter);
+    }, searchQuery.trim() ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadUsers, page, roleFilter, searchQuery]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
+    return () => window.clearTimeout(timer);
+  }, [page, roleFilter, searchQuery]);
 
   const handleToggleBlock = async (u: AdminUserRow) => {
     if (pendingBlockUserId) return;
@@ -117,7 +134,7 @@ export default function ManajemenPenggunaPage() {
         return;
       }
       setNotification(`Status blokir ${u.nama_lengkap} diperbarui.`);
-      await loadUsers();
+      await loadUsers(page, searchQuery, roleFilter);
     } catch (error) {
       console.error("Perubahan blokir pengguna gagal:", error);
       setNotification("Gagal terhubung ke server saat mengubah status blokir.");
@@ -183,7 +200,8 @@ export default function ManajemenPenggunaPage() {
       setNewJurusan("");
       setNewPassword("");
       setNotification(`Akun ${data.data?.nama_lengkap} berhasil didaftarkan.`);
-      await loadUsers();
+      setPage(1);
+      await loadUsers(1, searchQuery, roleFilter);
     } catch (error) {
       console.error("Pendaftaran pengguna gagal:", error);
       setNotification("Gagal terhubung ke server saat mendaftarkan pengguna.");
@@ -192,22 +210,7 @@ export default function ManajemenPenggunaPage() {
     }
   };
 
-  const filteredUsers = users.filter((u) => {
-    if (roleFilter === "admin_master" && !u.is_admin_master) return false;
-    if (roleFilter === "admin" && !u.peran.includes("admin")) return false;
-    if (roleFilter === "warga" && u.peran.includes("admin")) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return (
-        u.nama_lengkap.toLowerCase().includes(q) ||
-        u.nomor_induk.toLowerCase().includes(q) ||
-        u.jabatan.includes(q) ||
-        u.kelas.toLowerCase().includes(q) ||
-        u.jurusan.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  const filteredUsers = users;
 
   const selectedUsers = filteredUsers.filter((user) => selectedIds.has(user.id));
   const selectedAllNormal =
@@ -279,7 +282,7 @@ export default function ManajemenPenggunaPage() {
       setSelectedIds(new Set());
       setBulkAction(null);
       setBulkConfirmation("");
-      await loadUsers();
+      await loadUsers(page, searchQuery, roleFilter);
     } catch (error) {
       console.error("Aksi massal pengguna gagal:", error);
       setNotification("Gagal terhubung ke server saat memproses aksi massal.");
@@ -318,8 +321,11 @@ export default function ManajemenPenggunaPage() {
               key={r}
               size="sm"
               variant={roleFilter === r ? "default" : "outline"}
-              onClick={() => setRoleFilter(r)}
-              className="text-xs h-8 capitalize"
+              onClick={() => {
+                setRoleFilter(r);
+                setPage(1);
+              }}
+              className="min-h-11 text-xs capitalize"
             >
               {r.replace("_", " ")}
             </Button>
@@ -336,9 +342,12 @@ export default function ManajemenPenggunaPage() {
             name="q"
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Cari nama atau Nomor Induk..."
-            className="w-full rounded-lg border border-border bg-background pl-8 pr-3 py-1.5 text-xs"
+            className="min-h-11 w-full rounded-lg border border-border bg-background pl-8 pr-3 py-1.5 text-xs"
           />
         </div>
       </div>
@@ -407,6 +416,18 @@ export default function ManajemenPenggunaPage() {
               <tr>
                 <td colSpan={9} className="py-8 text-center text-muted-foreground">
                   Memuat data...
+                </td>
+              </tr>
+            ) : loadError ? (
+              <tr>
+                <td colSpan={9} className="py-8 text-center text-destructive">
+                  {loadError}
+                </td>
+              </tr>
+            ) : filteredUsers.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="py-8 text-center text-muted-foreground">
+                  Tidak ada pengguna yang cocok.
                 </td>
               </tr>
             ) : (
@@ -502,6 +523,15 @@ export default function ManajemenPenggunaPage() {
           </tbody>
         </table>
       </div>
+      <PaginationControls
+        page={page}
+        totalPages={totalPages}
+        total={totalUsers}
+        limit={50}
+        itemCount={users.length}
+        label="Halaman daftar pengguna"
+        onPageChange={setPage}
+      />
 
       {/* Dialog Tambah Pengguna */}
       <Dialog

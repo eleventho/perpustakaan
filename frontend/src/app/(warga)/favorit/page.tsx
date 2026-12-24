@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import type { BookItem } from "@/types/library";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Heart, HeartCrack } from "lucide-react";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 
 type FavoriteBookItem = BookItem & { favorited_at?: string };
 type SortOrder = "terbaru" | "terlama";
@@ -27,46 +28,63 @@ export default function FavoritPage() {
   const [favoriteBooks, setFavoriteBooks] = React.useState<FavoriteBookItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [sortOrder, setSortOrder] = React.useState<SortOrder>("terbaru");
+  const [page, setPage] = React.useState(1);
+  const [total, setTotal] = React.useState(0);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [error, setError] = React.useState<string | null>(null);
 
   const userId = user?.id;
-  React.useEffect(() => {
+  const loadFavorites = React.useCallback(async () => {
     if (!authLoading && !userId) {
       router.replace("/masuk?next=/favorit");
       return;
     }
     if (authLoading || !userId) return;
 
-    let cancelled = false;
-    fetch("/api/v1/favorit", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.data && Array.isArray(data.data)) {
-          setFavoriteBooks(data.data);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, authLoading, router]);
-
-  const sortedBooks = React.useMemo(() => {
-    if (!user) return [];
-    const list = [...favoriteBooks];
-    list.sort((a, b) => {
-      const timeA = a.favorited_at ? new Date(a.favorited_at).getTime() : 0;
-      const timeB = b.favorited_at ? new Date(b.favorited_at).getTime() : 0;
-      return sortOrder === "terbaru" ? timeB - timeA : timeA - timeB;
+    setIsLoading(true);
+    setError(null);
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: "20",
+      sort: sortOrder,
     });
-    return list;
-  }, [user, favoriteBooks, sortOrder]);
+    try {
+      const response = await fetch(`/api/v1/favorit?${params}`, { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error("Gagal memuat daftar favorit.");
+      }
+      const result = await response.json();
+      setFavoriteBooks(Array.isArray(result.data) ? result.data : []);
+      setTotal(typeof result.pagination?.total === "number" ? result.pagination.total : 0);
+      setTotalPages(
+        typeof result.pagination?.total_pages === "number"
+          ? Math.max(result.pagination.total_pages, 1)
+          : 1
+      );
+    } catch (loadError) {
+      console.error("Favorit load error:", loadError);
+      setError("Daftar favorit belum dapat dimuat. Coba lagi.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authLoading, userId, router, page, sortOrder]);
 
-  const handleFavoriteChange = (bookId: string, isFav: boolean) => {
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadFavorites();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadFavorites]);
+
+  const handleFavoriteChange = async (bookId: string, isFav: boolean) => {
     if (!isFav) {
       setFavoriteBooks((prev) => prev.filter((b) => b.id !== bookId));
+      setTotal((prev) => Math.max(prev - 1, 0));
+      if (favoriteBooks.length === 1 && page > 1) {
+        setPage((current) => current - 1);
+      } else {
+        await loadFavorites();
+      }
     }
   };
 
@@ -119,7 +137,7 @@ export default function FavoritPage() {
 
             <div className="flex items-center gap-3">
               <span className="text-xs font-semibold text-muted-foreground bg-muted px-3 py-1.5 rounded-md border border-border">
-                {sortedBooks.length} Buku Tersimpan
+                {total} Buku Tersimpan
               </span>
             </div>
           </div>
@@ -138,14 +156,20 @@ export default function FavoritPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuItem
-                  onClick={() => setSortOrder("terbaru")}
+                  onClick={() => {
+                    setSortOrder("terbaru");
+                    setPage(1);
+                  }}
                   className="flex items-center justify-between text-xs cursor-pointer"
                 >
                   <span>Terbaru Disimpan</span>
                   {sortOrder === "terbaru" && <Check className="h-4 w-4 text-primary" />}
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => setSortOrder("terlama")}
+                  onClick={() => {
+                    setSortOrder("terlama");
+                    setPage(1);
+                  }}
                   className="flex items-center justify-between text-xs cursor-pointer"
                 >
                   <span>Terlama Disimpan</span>
@@ -155,15 +179,22 @@ export default function FavoritPage() {
             </DropdownMenu>
 
             <span className="text-xs font-medium text-muted-foreground lg:hidden">
-              {sortedBooks.length} buku
+              {total} buku
             </span>
           </div>
 
-          {!authLoading && isLoading && Boolean(user) ? (
+          {error ? (
+            <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+              <p>{error}</p>
+              <Button type="button" variant="outline" className="mt-3 min-h-[44px]" onClick={() => void loadFavorites()}>
+                Coba lagi
+              </Button>
+            </div>
+          ) : !authLoading && isLoading && Boolean(user) ? (
             <div className="py-16 flex justify-center">
               <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
             </div>
-          ) : sortedBooks.length === 0 ? (
+          ) : favoriteBooks.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center space-y-4">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
                 <HeartCrack className="h-6 w-6" />
@@ -183,7 +214,7 @@ export default function FavoritPage() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
-              {sortedBooks.map((book) => (
+              {favoriteBooks.map((book) => (
                 <BookCard
                   key={book.id}
                   book={book}
@@ -192,6 +223,17 @@ export default function FavoritPage() {
                 />
               ))}
             </div>
+          )}
+          {!error && !isLoading && favoriteBooks.length > 0 && (
+            <PaginationControls
+              page={page}
+              totalPages={totalPages}
+              total={total}
+              limit={20}
+              itemCount={favoriteBooks.length}
+              label="Navigasi daftar favorit"
+              onPageChange={setPage}
+            />
           )}
         </div>
       </main>

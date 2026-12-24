@@ -294,8 +294,22 @@ paths:
   /profil/literasi:
     get:
       summary: Ambil Sesi Pekan Literasi Milik Warga
-      description: Mengambil sesi, status kehadiran, dan bacaan milik akun yang sedang masuk.
+      description: Mengambil sesi, status kehadiran, dan bacaan milik akun yang sedang masuk. Respons dipaginasi dan bersifat privat.
       operationId: daftar_literasi_profil
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         '200':
           description: Daftar sesi literasi warga
@@ -348,6 +362,8 @@ paths:
                             selesai_pada:
                               type: [string, 'null']
                               format: date-time
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMetadata'
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
         '500':
@@ -1062,11 +1078,11 @@ paths:
   # ============================================================================
   # 2. KATALOG & DETAIL BUKU
   # ============================================================================
-  /kategori:
+  /katalog/kategori:
     get:
       summary: Daftar Kategori Buku
-      description: Mengambil seluruh daftar kategori buku yang aktif beserta jumlah koleksinya.
-      operationId: getKategori
+      description: Mengambil kategori buku dan jumlah koleksinya. Respons publik di-cache selama 300 detik pada CDN.
+      operationId: getKategoriKatalog
       responses:
         '200':
           content:
@@ -1082,7 +1098,7 @@ paths:
   /katalog:
     get:
       summary: Pencarian & Eksplorasi Katalog Buku
-      description: Menampilkan daftar buku dengan dukungan pencarian judul/penulis/ISBN, filter kategori, status ketersediaan, serta sorting.
+      description: Menampilkan halaman terbatas buku. Respons API tetap privat karena status favorit dipersonalisasi; halaman katalog publik dapat menggunakan cache internal server.
       operationId: getKatalog
       parameters:
         - name: q
@@ -1095,22 +1111,39 @@ paths:
           description: Slug kategori buku (misal teknologi-sija, keislaman)
           schema:
             type: string
-        - name: filter
+        - name: penulis
           in: query
-          description: Filter khusus (baru, populer, pilihan)
+          description: Filter berdasarkan penulis
           schema:
             type: string
-            enum: [baru, populer, pilihan]
-        - name: page
+        - name: tersedia
+          in: query
+          description: Batasi pada buku dengan eksemplar tersedia jika bernilai true
+          schema:
+            type: boolean
+        - name: exclude
+          in: query
+          description: Daftar ID buku yang dipisahkan koma untuk dikecualikan
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [relevan, az, za, terbaru]
+            default: relevan
+        - name: cursor
+          in: query
+          description: ID buku terakhir pada halaman sebelumnya
+          schema:
+            type: string
+        - name: limit
           in: query
           schema:
             type: integer
-            default: 1
-        - name: per_page
-          in: query
-          schema:
-            type: integer
-            default: 20
+            minimum: 1
+            maximum: 48
+            default: 12
       responses:
         '200':
           content:
@@ -1691,8 +1724,22 @@ paths:
   /pinjaman/saya:
     get:
       summary: Riwayat & Pinjaman Aktif Warga
-      description: Mengambil pinjaman buku yang sedang aktif (beserta hitungan sisa hari atau hari terlambat) dan riwayat pinjaman masa lalu.
+      description: Mengambil pinjaman aktif dan satu halaman riwayat pinjaman warga. Respons privat, tidak di-cache CDN.
       operationId: getPinjamanSaya
+      parameters:
+        - name: riwayat_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: riwayat_limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
       responses:
         '200':
           content:
@@ -1752,11 +1799,98 @@ paths:
   # ============================================================================
   # 5. FAVORIT, PENGUMUMAN & NOTIFIKASI
   # ============================================================================
+  /ulasan:
+    get:
+      summary: Daftar Ulasan Buku atau Milik Warga
+      description: Mengambil halaman ulasan publik suatu buku dengan buku_id, atau ulasan akun sendiri dengan saya=1.
+      operationId: daftarUlasan
+      parameters:
+        - name: buku_id
+          in: query
+          schema:
+            type: string
+        - name: saya
+          in: query
+          schema:
+            type: string
+            enum: ['1']
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Halaman ulasan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMetadata'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    post:
+      summary: Tulis atau Ubah Ulasan
+      operationId: simpanUlasan
+      responses:
+        '201':
+          description: Ulasan tersimpan
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    delete:
+      summary: Hapus Ulasan Milik Sendiri
+      operationId: hapusUlasan
+      parameters:
+        - name: buku_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ulasan dihapus
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
   /favorit:
     get:
       summary: Daftar Buku Favorit Warga
-      description: Mengambil daftar buku yang disimpan ke daftar favorit oleh pengguna yang sedang login.
+      description: Mengambil halaman daftar buku favorit milik pengguna yang sedang login. Respons privat, tidak di-cache CDN.
       operationId: getFavorit
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [terbaru, terlama]
+            default: terbaru
       responses:
         '200':
           content:
@@ -1768,50 +1902,29 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/BukuRingkas'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMetadata'
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
-
-  /favorit/{buku_id}:
     post:
-      summary: Tambahkan Buku ke Favorit
-      operationId: addFavorit
-      parameters:
-        - name: buku_id
-          in: path
-          required: true
-          schema:
-            type: string
+      summary: Tambah atau Hapus Buku dari Favorit
+      description: Membalik status favorit berdasarkan buku_id milik akun yang sedang masuk.
+      operationId: toggleFavorit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [buku_id]
+              properties:
+                buku_id:
+                  type: string
       responses:
+        '201':
+          description: Buku ditambahkan ke favorit
         '200':
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  sukses:
-                    type: boolean
-                    example: true
-        '401':
-          $ref: '#/components/responses/ProblemUnauthorized'
-    delete:
-      summary: Hapus Buku dari Favorit
-      operationId: removeFavorit
-      parameters:
-        - name: buku_id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  sukses:
-                    type: boolean
-                    example: true
+          description: Buku dihapus dari favorit
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
 
@@ -2113,6 +2226,18 @@ components:
   # SCHEMAS
   # ============================================================================
   schemas:
+    PaginationMetadata:
+      type: object
+      required: [page, limit, total, total_pages]
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
     LoginRequest:
       type: object
       required: [nomor_induk, password]
@@ -2402,16 +2527,23 @@ components:
     KatalogResponse:
       type: object
       properties:
-        total:
-          type: integer
-        page:
-          type: integer
-        per_page:
-          type: integer
         data:
           type: array
           items:
             $ref: '#/components/schemas/BukuRingkas'
+        kategori:
+          type: array
+          items:
+            $ref: '#/components/schemas/Kategori'
+        pagination:
+          type: object
+          properties:
+            total:
+              type: integer
+            next_cursor:
+              type: [string, 'null']
+            has_more:
+              type: boolean
 
     KelayakanResponse:
       type: object
@@ -2574,6 +2706,11 @@ components:
           type: array
           items:
             type: object
+        pagination:
+          type: object
+          properties:
+            riwayat:
+              $ref: '#/components/schemas/PaginationMetadata'
 
     AjuanPerpanjanganRequest:
       type: object

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
-import { getCatalogData, getPaginatedCatalog } from "@/server/catalog";
+import { getPaginatedCatalog } from "@/server/catalog";
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,45 +16,37 @@ export async function GET(request: NextRequest) {
       : [];
     const sortParam = searchParams.get("sort") || "relevan";
     const cursor = searchParams.get("cursor");
-    const limitParam = Number(searchParams.get("limit") || "0");
+    const limitValue = Number(searchParams.get("limit") || "12");
+    const limitParam =
+      Number.isFinite(limitValue) && limitValue > 0 ? Math.min(limitValue, 48) : 12;
 
     const sesi = await ambilSesiAktif();
     const userId = sesi?.pengguna.id ?? null;
 
-    // Gunakan cursor pagination server-side bila limit / cursor / filter lanjutan diminta
-    if (limitParam > 0 || cursor !== null || penulis || tersediaOnly || q || kategori || excludeIds.length > 0) {
-      const sort =
-        sortParam === "az" || sortParam === "za" || sortParam === "terbaru"
-          ? sortParam
-          : "relevan";
-      const result = await getPaginatedCatalog({
-        q,
-        kategori,
-        penulis,
-        tersediaOnly,
-        excludeIds,
-        sort,
-        cursor,
-        limit: limitParam > 0 ? limitParam : 12,
-        userId,
-      });
+    const sort =
+      sortParam === "az" || sortParam === "za" || sortParam === "terbaru"
+        ? sortParam
+        : "relevan";
+    const result = await getPaginatedCatalog({
+      q,
+      kategori,
+      penulis,
+      tersediaOnly,
+      excludeIds,
+      sort,
+      cursor,
+      limit: limitParam,
+      userId,
+    });
 
-      return NextResponse.json({
-        data: result.books,
-        kategori: result.categories,
-        pagination: {
-          total: result.total,
-          next_cursor: result.nextCursor,
-          has_more: result.hasMore,
-        },
-      });
-    }
-
-    // Fallback cache server untuk pemanggilan katalog umum
-    const { books, categories } = await getCatalogData(userId);
     return NextResponse.json({
-      data: books,
-      kategori: categories,
+      data: result.books,
+      kategori: result.categories,
+      pagination: {
+        total: result.total,
+        next_cursor: result.nextCursor,
+        has_more: result.hasMore,
+      },
     });
   } catch (err) {
     console.error("Katalog GET error:", err);

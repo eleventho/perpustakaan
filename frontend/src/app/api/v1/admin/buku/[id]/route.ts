@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const updateBookSchema = z.object({
   judul: z.string().trim().min(1).optional(),
@@ -52,6 +53,7 @@ export async function PATCH(
       return res;
     });
 
+    invalidateCatalogCache();
     return NextResponse.json({ data: updated });
   } catch (err) {
     console.error("Admin buku PATCH error:", err);
@@ -92,6 +94,7 @@ export async function DELETE(
       });
     });
 
+    invalidateCatalogCache();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("Admin buku DELETE error:", err);

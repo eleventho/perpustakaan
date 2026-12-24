@@ -26,7 +26,15 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 2. Backend wajib memeriksa izin (*permission*) berdasarkan peran aktif (`warga`, `admin`, `admin_master`) sesuai matriks di [Spesifikasi Teknis Backend](../01-arsitektur/spesifikasi-backend.md) dan [Workflow Peran Backend](../01-arsitektur/workflow-peran-backend.md).
 3. Mutasi sensitif oleh staf harus dicatat ke `log_audit`. Endpoint Stock Opname memakai field khusus sesuai aksi: `pesan_commit` saat konfirmasi (opsional, dengan pesan audit bawaan), `alasan_batal` saat pembatalan, dan tidak meminta catatan saat sesi diselesaikan.
 
-## 3. Pekan Literasi
+## 3. Cache dan Pagination
+
+- Respons `/api/v1/*` secara default memakai `Cache-Control: private, no-store`. Respons personal, sesi, admin, dan transaksi tidak boleh tersimpan di CDN.
+- Pengecualian publik hanya endpoint kategori katalog (`GET /api/v1/katalog/kategori`), dengan `max-age=60`, `s-maxage=300`, dan `stale-while-revalidate=300`.
+- Cache server internal katalog menggunakan TTL 60 detik untuk halaman pertama tanpa filter; kategori menggunakan TTL 300 detik. Cache dibatalkan setelah perubahan buku, eksemplar, antrean yang memengaruhi ketersediaan, atau rating ulasan.
+- Sitemap memakai revalidasi 3600 detik. Ini bukan kebijakan cache untuk respons API.
+- Daftar yang tumbuh menggunakan parameter `page` dan `limit` (limit dibatasi server) dengan objek `pagination`; riwayat pinjaman memakai `riwayat_page` dan `riwayat_limit`; katalog memakai `cursor` dan `limit`. UI harus menggunakan metadata pagination dari API, bukan mengambil seluruh tabel lalu memotongnya di browser.
+
+## 4. Pekan Literasi
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
@@ -40,14 +48,14 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 | `PATCH` | `/api/v1/admin/literasi/{slug}/peserta` | Admin | Memerlukan cookie akses sesi aktif untuk mengubah catatan bacaan kiosk |
 | `GET` | `/api/v1/admin/literasi/{slug}/peserta/{pesertaId}` | Admin | Membaca jejak audit peserta; sesi aktif memerlukan cookie akses |
 | `GET` | `/api/v1/admin/literasi/buku?q={kata_kunci}` | Admin | Mencari judul, penulis, atau barcode katalog |
-| `GET` | `/api/v1/profil/literasi` | Warga | Melihat sesi dan bacaan milik akun sendiri |
+| `GET` | `/api/v1/profil/literasi?page={halaman}&limit={jumlah}` | Warga | Melihat sesi dan bacaan milik akun sendiri secara berpaginasi |
 | `PATCH` | `/api/v1/profil/literasi/{pesertaId}` | Guru atau staf | Mengisi atau mengubah bacaan mandiri selama sesi aktif |
 
 Semua mutasi bacaan memvalidasi rentang halaman di backend dan mencatat perubahan pada riwayat sesi. Input mandiri hanya tersedia untuk guru dan staf. Rincian parameter, payload, dan respons ada di [`openapi.yaml`](openapi.yaml).
 
 PIN sesi aktif diverifikasi di backend. Setelah cocok, server menerbitkan cookie `HttpOnly` yang ditandatangani terhadap sesi login dan slug Pekan Literasi. Detail sesi aktif, pemindaian kartu, mutasi bacaan, serta audit peserta memeriksa cookie tersebut. Keluar dari halaman sesi meminta PIN lagi dan mencabut cookie. Detail sesi selesai tetap dapat dibaca tanpa PIN.
 
-## Denda
+## 5. Denda
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
@@ -58,13 +66,13 @@ Nominal denda berjalan dihitung langsung dari waktu jatuh tempo dan tarif aktif.
 Scheduler tetap merekonsiliasi catatan denda serta mengirim notifikasi, sedangkan
 nilai final tercatat saat pengembalian buku.
 
-## Preferensi Animasi ASCII
+## 6. Preferensi Animasi ASCII
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
 | `PATCH` | `/api/v1/profil/animasi-ascii` | Warga yang sudah masuk | Menyimpan pilihan animasi pada akun. Nilai awal akun dan kondisi sebelum masuk adalah mati. |
 
-## Stock Opname
+## 7. Stock Opname
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
@@ -87,7 +95,7 @@ koneksi server karena backend memvalidasi setiap barcode.
 
 Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat dibaca tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat digunakan oleh admin yang sudah login; semua sesi baru wajib memakai kode yang diverifikasi backend.
 
-## Notifikasi Perangkat
+## 8. Notifikasi Perangkat
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|

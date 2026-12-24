@@ -40,7 +40,10 @@ export default function EditUlasanPage() {
     if (authLoading || !user) return;
 
     let cancelled = false;
-    fetch("/api/v1/ulasan?saya=1", { cache: "no-store" })
+    fetch(
+      `/api/v1/ulasan?saya=1&buku_id=${encodeURIComponent(params.bukuId)}`,
+      { cache: "no-store" }
+    )
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (cancelled || !Array.isArray(json?.data)) return;

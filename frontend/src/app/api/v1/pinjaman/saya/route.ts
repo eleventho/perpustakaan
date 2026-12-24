@@ -1,23 +1,37 @@
-import { NextResponse } from "next/server";
+import { metric } from "@vercel/functions";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { buatKodeTransaksiHistoris } from "@/server/kode-transaksi";
 import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const startedAt = performance.now();
+  let outcome = "error";
   try {
     const sesi = await ambilSesiAktif();
     if (!sesi) {
+      outcome = "unauthorized";
       return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
     }
 
     const userId = sesi.pengguna.id;
     const isBlocked = sesi.pengguna.status_blokir !== "normal";
+    const params = request.nextUrl.searchParams;
+    const pageValue = Number(params.get("riwayat_page") || "1");
+    const limitValue = Number(params.get("riwayat_limit") || "20");
+    const historyPage =
+      Number.isSafeInteger(pageValue) && pageValue > 0 ? Math.min(pageValue, 10000) : 1;
+    const historyLimit =
+      Number.isSafeInteger(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 50)
+        : 20;
 
-    const [pinjaman, reservasi, denda, perpanjangan, kebijakan] = await Promise.all([
+    const [pinjamanAktif, pinjamanRiwayat, totalRiwayat, reservasi, denda, perpanjangan, kebijakan] =
+      await Promise.all([
       prisma.pinjaman.findMany({
-        where: { pengguna_id: userId },
+        where: { pengguna_id: userId, status: { in: ["aktif", "terlambat"] } },
         select: {
           id: true,
           kode_pinjaman: true,
@@ -50,6 +64,46 @@ export async function GET() {
           },
         },
         orderBy: { tanggal_pinjam: "desc" },
+      }),
+      prisma.pinjaman.findMany({
+        where: { pengguna_id: userId, status: "selesai" },
+        select: {
+          id: true,
+          kode_pinjaman: true,
+          status: true,
+          jalur: true,
+          tanggal_pinjam: true,
+          tanggal_jatuh_tempo: true,
+          tanggal_kembali: true,
+          eksemplar: {
+            select: {
+              kode_barcode: true,
+              buku_id: true,
+              buku: {
+                select: {
+                  judul: true,
+                  penulis: true,
+                  cover_url: true,
+                  kategori: { select: { nama: true } },
+                },
+              },
+            },
+          },
+          perpanjangan: {
+            select: { id: true, status: true, alasan: true, durasi_hari_disetujui: true },
+            orderBy: { created_at: "desc" },
+            take: 1,
+          },
+          denda: {
+            select: { nominal: true, status: true },
+          },
+        },
+        orderBy: { tanggal_pinjam: "desc" },
+        skip: (historyPage - 1) * historyLimit,
+        take: historyLimit,
+      }),
+      prisma.pinjaman.count({
+        where: { pengguna_id: userId, status: "selesai" },
       }),
       prisma.reservasi.findMany({
         where: { pengguna_id: userId },
@@ -104,6 +158,7 @@ export async function GET() {
         select: { denda_per_hari: true },
       }),
     ]);
+    const pinjaman = [...pinjamanAktif, ...pinjamanRiwayat];
 
     const hasUnpaidFine = denda.some(
       (d) => d.status === "belum_lunas" && d.nominal > 0
@@ -146,6 +201,7 @@ export async function GET() {
       totalAntreanPerBuku.map((group) => [group.buku_id, group._count._all])
     );
 
+    outcome = "success";
     return NextResponse.json({
       pinjaman: pinjaman.map((p) => {
         const lastExt = p.perpanjangan[0] ?? null;
@@ -226,9 +282,21 @@ export async function GET() {
         created_at: d.created_at.toISOString(),
       })),
       perpanjangan,
+      pagination: {
+        riwayat: {
+          page: historyPage,
+          limit: historyLimit,
+          total: totalRiwayat,
+          total_pages: Math.max(Math.ceil(totalRiwayat / historyLimit), 1),
+        },
+      },
     });
   } catch (err) {
+    outcome = "error";
     console.error("Pinjaman saya GET error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat aktivitas peminjaman.");
+  } finally {
+    metric("pinjaman.saya.list", 1, { outcome });
+    metric("pinjaman.saya.list.duration_ms", performance.now() - startedAt, { outcome });
   }
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, CalendarDays, Plus, Search, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 import {
   Dialog,
   DialogContent,
@@ -49,6 +50,9 @@ export default function LiterasiAdminPage() {
   const [cari, setCari] = React.useState("");
   const [tanggalDari, setTanggalDari] = React.useState("");
   const [tanggalSampai, setTanggalSampai] = React.useState("");
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [totalSesi, setTotalSesi] = React.useState(0);
   const [sedangMemuat, setSedangMemuat] = React.useState(true);
   const [galat, setGalat] = React.useState("");
   const [versiMuat, setVersiMuat] = React.useState(0);
@@ -64,6 +68,8 @@ export default function LiterasiAdminPage() {
     setSedangMemuat(true);
     setGalat("");
     const params = new URLSearchParams();
+    params.set("page", String(page));
+    params.set("limit", "25");
     if (cari.trim()) params.set("q", cari.trim());
     if (tanggalDari) params.set("dari", tanggalDari);
     if (tanggalSampai) params.set("sampai", tanggalSampai);
@@ -75,13 +81,15 @@ export default function LiterasiAdminPage() {
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(pesanDariRespons(body, "Gagal memuat sesi Pekan Literasi."));
       setSesi(Array.isArray(body?.data) ? body.data : []);
+      setTotalPages(Math.max(Number(body?.pagination?.total_pages) || 1, 1));
+      setTotalSesi(Number(body?.pagination?.total) || 0);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       setGalat(error instanceof Error ? error.message : "Gagal memuat sesi Pekan Literasi.");
     } finally {
       if (!signal?.aborted) setSedangMemuat(false);
     }
-  }, [cari, tanggalDari, tanggalSampai]);
+  }, [cari, page, tanggalDari, tanggalSampai]);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -93,6 +101,11 @@ export default function LiterasiAdminPage() {
       controller.abort();
     };
   }, [muatSesi, versiMuat]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setTerpilih([]), 0);
+    return () => window.clearTimeout(timer);
+  }, [cari, page, tanggalDari, tanggalSampai]);
 
   useRealtimeSync({
     enabled: true,
@@ -191,7 +204,7 @@ export default function LiterasiAdminPage() {
                 id="cari-sesi-literasi"
                 type="search"
                 value={cari}
-                onChange={(event) => setCari(event.target.value)}
+                onChange={(event) => { setCari(event.target.value); setPage(1); }}
                 placeholder="Judul sesi"
                 className="h-11 w-full rounded-lg border border-border bg-background pl-10 pr-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
@@ -203,7 +216,7 @@ export default function LiterasiAdminPage() {
               id="tanggal-dari-literasi"
               type="date"
               value={tanggalDari}
-              onChange={(event) => setTanggalDari(event.target.value)}
+              onChange={(event) => { setTanggalDari(event.target.value); setPage(1); }}
               className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             />
           </div>
@@ -214,7 +227,7 @@ export default function LiterasiAdminPage() {
               type="date"
               min={tanggalDari || undefined}
               value={tanggalSampai}
-              onChange={(event) => setTanggalSampai(event.target.value)}
+              onChange={(event) => { setTanggalSampai(event.target.value); setPage(1); }}
               className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             />
           </div>
@@ -414,6 +427,15 @@ export default function LiterasiAdminPage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={totalSesi}
+          limit={25}
+          itemCount={sesi.length}
+          label="Halaman daftar sesi Pekan Literasi"
+          onPageChange={setPage}
+        />
       </section>
 
       <Dialog open={dialogBuatTerbuka} onOpenChange={setDialogBuatTerbuka}>

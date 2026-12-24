@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 import { CalendarPlus, MoreHorizontal, Search } from "lucide-react";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 
@@ -27,7 +28,11 @@ export default function PengajuanPerpanjanganPage() {
   const [rows, setRows] = React.useState<PerpanjanganRow[]>([]);
   const [status, setStatus] = React.useState("menunggu");
   const [search, setSearch] = React.useState("");
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
+  const [totalRows, setTotalRows] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<string | null>(null);
@@ -36,47 +41,61 @@ export default function PengajuanPerpanjanganPage() {
   const [detailRow, setDetailRow] = React.useState<PerpanjanganRow | null>(null);
   const [maksDurasi, setMaksDurasi] = React.useState(14);
 
-  const loadData = React.useCallback(async () => {
+  const loadData = React.useCallback(async (
+    requestedPage: number,
+    requestedSearch: string,
+    requestedStatus: string
+  ) => {
     setIsLoading(true);
-    const res = await fetch(`/api/v1/admin/perpanjangan?status=${status}`, { cache: "no-store" });
-    if (res.ok) {
+    setLoadError(null);
+    try {
+      const params = new URLSearchParams({
+        status: requestedStatus,
+        page: String(requestedPage),
+        limit: "25",
+      });
+      if (requestedSearch.trim()) params.set("q", requestedSearch.trim());
+      const [res, policyRes] = await Promise.all([
+        fetch(`/api/v1/admin/perpanjangan?${params}`, { cache: "no-store" }),
+        fetch("/api/v1/admin/pengaturan", { cache: "no-store" }),
+      ]);
+      if (!res.ok) throw new Error("Respons daftar perpanjangan gagal dimuat.");
       const data = await res.json();
       setRows(Array.isArray(data.data) ? data.data : []);
+      setTotalPages(Math.max(Number(data.pagination?.total_pages) || 1, 1));
+      setTotalRows(Number(data.pagination?.total) || 0);
+      if (policyRes.ok) {
+        const policy = await policyRes.json();
+        setMaksDurasi(policy?.data?.maks_durasi_perpanjangan_hari ?? 14);
+      }
+    } catch (error) {
+      console.error("Gagal memuat daftar perpanjangan:", error);
+      setLoadError("Daftar perpanjangan tidak dapat dimuat. Coba muat ulang.");
+    } finally {
+      setIsLoading(false);
     }
-    const policyRes = await fetch("/api/v1/admin/pengaturan", { cache: "no-store" });
-    if (policyRes.ok) {
-      const policy = await policyRes.json();
-      setMaksDurasi(policy?.data?.maks_durasi_perpanjangan_hari ?? 14);
-    }
-    setIsLoading(false);
-  }, [status]);
+  }, []);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch(`/api/v1/admin/perpanjangan?status=${status}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setRows(Array.isArray(data.data) ? data.data : []);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [status]);
+    const timer = window.setTimeout(() => {
+      void loadData(page, search, status);
+    }, search.trim() ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData, page, search, status]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
+    return () => window.clearTimeout(timer);
+  }, [page, search, status]);
 
   useRealtimeSync({
     enabled: true,
     konteks: "admin",
     topics: ["perpanjangan", "pinjaman"],
-    onSync: loadData,
+    onSync: () => void loadData(page, search, status),
   });
 
-  const filtered = rows.filter((row) => {
-    const q = search.trim().toLowerCase();
-    return !q || `${row.nama_peminjam} ${row.nomor_induk} ${row.judul_buku} ${row.kode_barcode}`.toLowerCase().includes(q);
-  });
+  const filtered = rows;
   const selectable = filtered.filter((row) => row.status === "menunggu");
   const allSelected = selectable.length > 0 && selectable.every((row) => selectedIds.has(row.id));
 
@@ -112,7 +131,7 @@ export default function PengajuanPerpanjanganPage() {
     const data = await res.json().catch(() => ({}));
     setFeedback(res.ok ? "Pengajuan berhasil diproses." : data?.detail || "Gagal memproses pengajuan.");
     setIsSubmitting(false);
-    if (res.ok) await loadData();
+    if (res.ok) await loadData(page, search, status);
   };
 
   const processBulk = async (keputusan: "disetujui" | "ditolak", durasi?: number) => {
@@ -131,7 +150,7 @@ export default function PengajuanPerpanjanganPage() {
     setFeedback(res.ok ? `${data.diproses || 0} pengajuan berhasil diproses.` : data?.detail || "Gagal memproses pengajuan massal.");
     setIsSubmitting(false);
     setSelectedIds(new Set());
-    if (res.ok) await loadData();
+    if (res.ok) await loadData(page, search, status);
   };
 
   const confirmApprove = async () => {
@@ -177,11 +196,11 @@ export default function PengajuanPerpanjanganPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="relative max-w-md flex-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari warga, buku, atau barcode..." className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-xs" />
+            <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari warga, buku, atau barcode..." aria-label="Cari warga, buku, atau barcode" className="min-h-11 w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-xs" />
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor="status-perpanjangan" className="text-xs font-medium">Status</label>
-            <select id="status-perpanjangan" value={status} onChange={(event) => { setIsLoading(true); setStatus(event.target.value); }} className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
+            <select id="status-perpanjangan" value={status} onChange={(event) => { setIsLoading(true); setStatus(event.target.value); setPage(1); }} className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs">
               <option value="menunggu">Menunggu</option>
               <option value="disetujui">Disetujui</option>
               <option value="ditolak">Ditolak</option>
@@ -214,6 +233,8 @@ export default function PengajuanPerpanjanganPage() {
             <tbody className="divide-y divide-border">
               {isLoading ? (
                 <tr><td colSpan={7} className="py-8 text-center text-muted-foreground">Memuat data...</td></tr>
+              ) : loadError ? (
+                <tr><td colSpan={7} className="py-8 text-center text-destructive">{loadError}</td></tr>
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={7} className="py-8 text-center text-muted-foreground">Tidak ada pengajuan perpanjangan.</td></tr>
               ) : filtered.map((row) => (
@@ -243,6 +264,15 @@ export default function PengajuanPerpanjanganPage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={totalRows}
+          limit={25}
+          itemCount={rows.length}
+          label="Halaman daftar pengajuan perpanjangan"
+          onPageChange={setPage}
+        />
       </div>
 
       <Dialog open={approveIds.length > 0} onOpenChange={(open) => { if (!open) setApproveIds([]); }}>

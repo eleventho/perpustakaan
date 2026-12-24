@@ -15,11 +15,16 @@ import {
   AlertCircle,
 } from "lucide-react";
 import type { UserLoanItem, UserQueueItem } from "@/types/profile";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 
 interface TabPeminjamanSayaProps {
   initialLoans: UserLoanItem[];
   initialQueues: UserQueueItem[];
   initialSubtab?: "aktif" | "riwayat" | "pengajuan";
+  historyPage: number;
+  historyTotal: number;
+  historyTotalPages: number;
+  onHistoryPageChange: (page: number) => void;
   onRefresh?: () => Promise<void> | void;
 }
 
@@ -27,6 +32,10 @@ export function TabPeminjamanSaya({
   initialLoans,
   initialQueues,
   initialSubtab,
+  historyPage,
+  historyTotal,
+  historyTotalPages,
+  onHistoryPageChange,
   onRefresh,
 }: TabPeminjamanSayaProps) {
   // Pinjaman dan pengajuan; antrean menunggu tampil terpisah di TabAntreanBuku.
@@ -499,7 +508,7 @@ export function TabPeminjamanSaya({
             className="flex w-full min-h-[52px] items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-200 hover:bg-muted/40 sm:px-6 cursor-pointer"
           >
             <span className="text-sm font-bold text-heading">
-              Riwayat Peminjaman ({historyLoans.length})
+              Riwayat Peminjaman ({historyTotal})
             </span>
             <ChevronDown
               className={cn(
@@ -516,7 +525,8 @@ export function TabPeminjamanSaya({
                   Belum ada riwayat buku yang dikembalikan.
                 </div>
               ) : (
-                historyLoans.map((loan) => {
+                <>
+                  {historyLoans.map((loan) => {
                   const hasFine = (loan.denda_nominal ?? 0) > 0;
                   return (
                     <Link
@@ -567,7 +577,19 @@ export function TabPeminjamanSaya({
                       <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
                     </Link>
                   );
-                })
+                  })}
+                  <div className="p-4 sm:px-6">
+                    <PaginationControls
+                      page={historyPage}
+                      totalPages={historyTotalPages}
+                      total={historyTotal}
+                      limit={20}
+                      itemCount={historyLoans.length}
+                      label="Navigasi riwayat peminjaman"
+                      onPageChange={onHistoryPageChange}
+                    />
+                  </div>
+                </>
               )}
             </div>
           )}

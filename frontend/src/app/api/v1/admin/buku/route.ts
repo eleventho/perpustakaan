@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const createBookSchema = z.object({
   judul: z.string().trim().min(1),
@@ -18,23 +19,68 @@ const createBookSchema = z.object({
   jumlah_eksemplar_awal: z.number().int().min(0).max(50).default(1),
 });
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
-    const [books, categories] = await Promise.all([
+    const searchParams = request.nextUrl.searchParams;
+    const pageValue = Number(searchParams.get("page") || "1");
+    const limitValue = Number(searchParams.get("limit") || "25");
+    const page = Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1;
+    const limit =
+      Number.isSafeInteger(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 100)
+        : 25;
+    const q = (searchParams.get("q") || "").trim().slice(0, 100);
+    const where = {
+      ...(q
+        ? {
+            OR: [
+              { judul: { contains: q, mode: "insensitive" as const } },
+              { penulis: { contains: q, mode: "insensitive" as const } },
+              { isbn: { contains: q, mode: "insensitive" as const } },
+            ],
+          }
+        : {}),
+    };
+
+    const [books, categories, total] = await Promise.all([
       prisma.buku.findMany({
+        where,
         include: {
           kategori: true,
-          eksemplar: { where: { deleted_at: null } },
+          _count: {
+            select: {
+              eksemplar: { where: { deleted_at: null } },
+            },
+          },
         },
-        orderBy: { created_at: "desc" },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
       }),
       prisma.kategori.findMany({ orderBy: { nama: "asc" } }),
+      prisma.buku.count({ where }),
     ]);
+    const bookIds = books.map((book) => book.id);
+    const availableCounts =
+      bookIds.length > 0
+        ? await prisma.eksemplar.groupBy({
+            by: ["buku_id"],
+            where: {
+              buku_id: { in: bookIds },
+              deleted_at: null,
+              status: "tersedia",
+            },
+            _count: { _all: true },
+          })
+        : [];
+    const availableByBook = new Map(
+      availableCounts.map((count) => [count.buku_id, count._count._all])
+    );
 
     return NextResponse.json({
       data: books.map((b) => ({
@@ -49,10 +95,16 @@ export async function GET() {
         cover_url: b.cover_url,
         kategori_id: b.kategori_id,
         kategori_nama: b.kategori.nama,
-        total_eksemplar: b.eksemplar.length,
-        eksemplar_tersedia: b.eksemplar.filter((e) => e.status === "tersedia").length,
+        total_eksemplar: b._count.eksemplar,
+        eksemplar_tersedia: availableByBook.get(b.id) ?? 0,
       })),
       kategori: categories,
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages: Math.max(Math.ceil(total / limit), 1),
+      },
     });
   } catch (err) {
     console.error("Admin buku GET error:", err);
@@ -101,6 +153,7 @@ export async function POST(request: NextRequest) {
       return book;
     });
 
+    invalidateCatalogCache();
     return NextResponse.json({ data: created }, { status: 201 });
   } catch (err) {
     console.error("Admin buku POST error:", err);

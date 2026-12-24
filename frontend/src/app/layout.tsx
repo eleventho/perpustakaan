@@ -6,6 +6,7 @@ import { AuthProvider } from "@/lib/auth-context";
 import { NotificationProvider } from "@/lib/notification-context";
 import { NotifikasiPerangkatProvider } from "@/lib/notifikasi-perangkat-context";
 import { ToastProvider } from "@/components/ui/toast";
+import { PromptPemasangan } from "@/components/pwa/prompt-pemasangan";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -55,14 +56,15 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
-      className={`${plusJakartaSans.variable} ${geistMono.variable} antialiased font-sans`}
+      className={`${plusJakartaSans.variable} ${geistMono.variable} font-sans antialiased`}
     >
-      <body className="min-h-screen flex flex-col bg-background text-foreground font-sans">
+      <body className="bg-background text-foreground flex min-h-screen flex-col font-sans">
         <NextIntlClientProvider locale={locale} messages={messages}>
           <AuthProvider>
             <NotificationProvider>
               <NotifikasiPerangkatProvider>
                 <ToastProvider>{children}</ToastProvider>
+                <PromptPemasangan />
               </NotifikasiPerangkatProvider>
             </NotificationProvider>
           </AuthProvider>

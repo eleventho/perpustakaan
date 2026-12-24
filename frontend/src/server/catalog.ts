@@ -1,93 +1,99 @@
+import { metric } from "@vercel/functions";
 import { unstable_cache, revalidateTag } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/prisma";
 import type { BookItem, CategoryItem } from "@/types/library";
 
-const getCachedPublicCatalogRaw = unstable_cache(
-  async (): Promise<{
-    books: BookItem[];
-    categories: CategoryItem[];
-  }> => {
-    const [books, categories] = await Promise.all([
+const catalogBookSelect = {
+  id: true,
+  judul: true,
+  penulis: true,
+  penerbit: true,
+  tahun_terbit: true,
+  isbn: true,
+  nomor_panggil: true,
+  kategori_id: true,
+  cover_url: true,
+  kategori: { select: { nama: true, slug: true } },
+} satisfies Prisma.BukuSelect;
+
+type CatalogBookRow = Prisma.BukuGetPayload<{
+  select: typeof catalogBookSelect;
+}>;
+
+async function ambilHalamanBukuPublik(
+  where: Prisma.BukuWhereInput,
+  orderBy: Prisma.BukuOrderByWithRelationInput[],
+  limit: number,
+  cursor?: string | null
+): Promise<{ books: CatalogBookRow[]; total: number }> {
+  const startedAt = performance.now();
+  let outcome = "success";
+  try {
+    const [books, total] = await Promise.all([
       prisma.buku.findMany({
-        select: {
-          id: true,
-          judul: true,
-          penulis: true,
-          penerbit: true,
-          tahun_terbit: true,
-          isbn: true,
-          nomor_panggil: true,
-          kategori_id: true,
-          cover_url: true,
-          kategori: { select: { nama: true, slug: true } },
-          eksemplar: {
-            where: { deleted_at: null },
-            select: { id: true, status: true },
-          },
-          ulasan: { select: { rating: true } },
-          reservasi: {
-            where: { jenis: "antre", status: "menunggu" },
-            select: { id: true },
-          },
-        },
-        orderBy: { created_at: "desc" },
+        where,
+        select: catalogBookSelect,
+        orderBy,
+        take: limit + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       }),
-      prisma.kategori.findMany({
-        select: {
-          id: true,
-          nama: true,
-          slug: true,
-          _count: { select: { buku: true } },
-        },
-        orderBy: { nama: "asc" },
-      }),
+      prisma.buku.count({ where }),
     ]);
+    return { books, total };
+  } catch (error) {
+    outcome = "error";
+    throw error;
+  } finally {
+    metric("katalog.database.query", 1, { outcome });
+    metric("katalog.database.duration_ms", performance.now() - startedAt, {
+      outcome,
+    });
+  }
+}
 
-    const mappedBooks: BookItem[] = books.map((b) => {
-      const totalEksemplar = b.eksemplar.length;
-      const tersedia = b.eksemplar.filter((e) => e.status === "tersedia").length;
-      const direservasi = b.eksemplar.filter((e) => e.status === "direservasi").length;
-      const jumlahUlasan = b.ulasan.length;
-      const ratingRata =
-        jumlahUlasan > 0
-          ? Number((b.ulasan.reduce((acc, u) => acc + u.rating, 0) / jumlahUlasan).toFixed(1))
-          : 0;
-
-      return {
-        id: b.id,
-        judul: b.judul,
-        penulis: b.penulis,
-        penerbit: b.penerbit,
-        tahun: b.tahun_terbit,
-        isbn: b.isbn,
-        nomor_panggil: b.nomor_panggil ?? "-",
-        sinopsis: "",
-        kategori_id: b.kategori_id,
-        kategori_nama: b.kategori.nama,
-        kategori_slug: b.kategori.slug,
-        cover_url: b.cover_url,
-        total_eksemplar: totalEksemplar,
-        eksemplar_tersedia: tersedia,
-        eksemplar_direservasi: direservasi,
-        jumlah_antrean: b.reservasi.length,
-        maks_antrean: totalEksemplar <= 5 ? 3 : 5,
-        rating_rata: ratingRata,
-        jumlah_ulasan: jumlahUlasan,
-        is_favorit: false,
-      };
+export const getCachedCatalogCategories = unstable_cache(
+  async (): Promise<CategoryItem[]> => {
+    const categories = await prisma.kategori.findMany({
+      select: {
+        id: true,
+        nama: true,
+        slug: true,
+        _count: { select: { buku: true } },
+      },
+      orderBy: { nama: "asc" },
     });
 
-    return {
-      books: mappedBooks,
-      categories: categories.map((k) => ({
-        id: k.id,
-        nama: k.nama,
-        slug: k.slug,
-        jumlah_judul: k._count.buku,
-      })),
-    };
+    return categories.map((category) => ({
+      id: category.id,
+      nama: category.nama,
+      slug: category.slug,
+      jumlah_judul: category._count.buku,
+    }));
   },
-  ["bilik-public-catalog"],
+  ["bilik-public-catalog-categories"],
+  { revalidate: 300, tags: ["katalog"] }
+);
+
+const getCachedCatalogFirstPage = unstable_cache(
+  async (
+    limit: number,
+    tersediaOnly: boolean,
+    sort: "relevan" | "terbaru" | "az" | "za"
+  ) => {
+    const where: Prisma.BukuWhereInput = tersediaOnly
+      ? { eksemplar: { some: { deleted_at: null, status: "tersedia" } } }
+      : {};
+    const orderBy: Prisma.BukuOrderByWithRelationInput[] =
+      sort === "az"
+        ? [{ judul: "asc" }, { id: "asc" }]
+        : sort === "za"
+          ? [{ judul: "desc" }, { id: "desc" }]
+          : [{ created_at: "desc" }, { id: "desc" }];
+
+    return ambilHalamanBukuPublik(where, orderBy, limit);
+  },
+  ["bilik-public-catalog-first-page"],
   { revalidate: 60, tags: ["katalog"] }
 );
 
@@ -97,34 +103,6 @@ export function invalidateCatalogCache() {
   } catch {
     // Abaikan jika dipanggil di luar konteks request Next.js (mis. unit test)
   }
-}
-
-export async function getCatalogData(userId?: string | null): Promise<{
-  books: BookItem[];
-  categories: CategoryItem[];
-}> {
-  const [publicCatalog, userFavs] = await Promise.all([
-    getCachedPublicCatalogRaw(),
-    userId
-      ? prisma.favorit.findMany({
-          where: { pengguna_id: userId },
-          select: { buku_id: true },
-        })
-      : Promise.resolve([]),
-  ]);
-
-  if (userFavs.length === 0) {
-    return publicCatalog;
-  }
-
-  const favSet = new Set(userFavs.map((f) => f.buku_id));
-  return {
-    books: publicCatalog.books.map((b) => ({
-      ...b,
-      is_favorit: favSet.has(b.id),
-    })),
-    categories: publicCatalog.categories,
-  };
 }
 
 export interface PaginatedCatalogParams {
@@ -182,71 +160,98 @@ export async function getPaginatedCatalog(params: PaginatedCatalogParams): Promi
       : {}),
   };
 
-  const orderBy =
+  const orderBy: Prisma.BukuOrderByWithRelationInput[] =
     params.sort === "az"
-      ? [{ judul: "asc" as const }, { id: "asc" as const }]
+      ? [{ judul: "asc" }, { id: "asc" }]
       : params.sort === "za"
-        ? [{ judul: "desc" as const }, { id: "desc" as const }]
-        : [{ created_at: "desc" as const }, { id: "desc" as const }];
+        ? [{ judul: "desc" }, { id: "desc" }]
+        : [{ created_at: "desc" }, { id: "desc" }];
 
-  const [rawBooks, total, publicCatalog] = await Promise.all([
-    prisma.buku.findMany({
-      where,
-      select: {
-        id: true,
-        judul: true,
-        penulis: true,
-        penerbit: true,
-        tahun_terbit: true,
-        isbn: true,
-        nomor_panggil: true,
-        kategori_id: true,
-        cover_url: true,
-        kategori: { select: { nama: true, slug: true } },
-        eksemplar: {
-          where: { deleted_at: null },
-          select: { id: true, status: true },
-        },
-        ulasan: { select: { rating: true } },
-        reservasi: {
-          where: { jenis: "antre", status: "menunggu" },
-          select: { id: true },
-        },
-      },
-      orderBy,
-      take: limit + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    }),
-    prisma.buku.count({ where }),
-    getCachedPublicCatalogRaw(),
+  const cacheablePage =
+    !q && !kategori && !penulis && excludeIds.length === 0 && !cursor;
+  const [pageData, categories] = await Promise.all([
+    cacheablePage
+      ? getCachedCatalogFirstPage(
+          limit,
+          Boolean(params.tersediaOnly),
+          params.sort ?? "relevan"
+        )
+      : ambilHalamanBukuPublik(where, orderBy, limit, cursor),
+    getCachedCatalogCategories(),
   ]);
+  const rawBooks = pageData.books;
+  const total = pageData.total;
 
   const hasMore = rawBooks.length > limit;
   const sliced = hasMore ? rawBooks.slice(0, limit) : rawBooks;
   const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
 
-  const userFavs =
-    params.userId && sliced.length > 0
-      ? await prisma.favorit.findMany({
+  const bookIds = sliced.map((book) => book.id);
+  const [copyCounts, reviewCounts, queueCounts, userFavs] =
+    bookIds.length > 0
+      ? await Promise.all([
+          prisma.eksemplar.groupBy({
+            by: ["buku_id", "status"],
+            where: { buku_id: { in: bookIds }, deleted_at: null },
+            _count: { _all: true },
+          }),
+          prisma.ulasan.groupBy({
+            by: ["buku_id"],
+            where: { buku_id: { in: bookIds }, disembunyikan: false },
+            _count: { _all: true },
+            _avg: { rating: true },
+          }),
+          prisma.reservasi.groupBy({
+            by: ["buku_id"],
+            where: {
+              buku_id: { in: bookIds },
+              jenis: "antre",
+              status: "menunggu",
+            },
+            _count: { _all: true },
+          }),
+          params.userId
+            ? prisma.favorit.findMany({
           where: {
             pengguna_id: params.userId,
-            buku_id: { in: sliced.map((b) => b.id) },
+            buku_id: { in: bookIds },
           },
           select: { buku_id: true },
-        })
-      : [];
+              })
+            : Promise.resolve([]),
+        ])
+      : [[], [], [], []];
 
+  const copyCountByBook = new Map<string, { total: number; tersedia: number; direservasi: number }>();
+  for (const count of copyCounts) {
+    const current = copyCountByBook.get(count.buku_id) ?? {
+      total: 0,
+      tersedia: 0,
+      direservasi: 0,
+    };
+    current.total += count._count._all;
+    if (count.status === "tersedia") current.tersedia += count._count._all;
+    if (count.status === "direservasi") current.direservasi += count._count._all;
+    copyCountByBook.set(count.buku_id, current);
+  }
+  const reviewCountByBook = new Map(
+    reviewCounts.map((count) => [
+      count.buku_id,
+      { total: count._count._all, rata: count._avg.rating },
+    ])
+  );
+  const queueCountByBook = new Map(
+    queueCounts.map((count) => [count.buku_id, count._count._all])
+  );
   const favSet = new Set(userFavs.map((f) => f.buku_id));
 
   const mappedBooks: BookItem[] = sliced.map((b) => {
-    const totalEksemplar = b.eksemplar.length;
-    const tersedia = b.eksemplar.filter((e) => e.status === "tersedia").length;
-    const direservasi = b.eksemplar.filter((e) => e.status === "direservasi").length;
-    const jumlahUlasan = b.ulasan.length;
-    const ratingRata =
-      jumlahUlasan > 0
-        ? Number((b.ulasan.reduce((acc, u) => acc + u.rating, 0) / jumlahUlasan).toFixed(1))
-        : 0;
+    const copies = copyCountByBook.get(b.id) ?? { total: 0, tersedia: 0, direservasi: 0 };
+    const reviews = reviewCountByBook.get(b.id);
+    const jumlahUlasan = reviews?.total ?? 0;
+    const ratingRata = reviews?.rata
+      ? Number(reviews.rata.toFixed(1))
+      : 0;
 
     return {
       id: b.id,
@@ -261,11 +266,11 @@ export async function getPaginatedCatalog(params: PaginatedCatalogParams): Promi
       kategori_nama: b.kategori.nama,
       kategori_slug: b.kategori.slug,
       cover_url: b.cover_url,
-      total_eksemplar: totalEksemplar,
-      eksemplar_tersedia: tersedia,
-      eksemplar_direservasi: direservasi,
-      jumlah_antrean: b.reservasi.length,
-      maks_antrean: totalEksemplar <= 5 ? 3 : 5,
+      total_eksemplar: copies.total,
+      eksemplar_tersedia: copies.tersedia,
+      eksemplar_direservasi: copies.direservasi,
+      jumlah_antrean: queueCountByBook.get(b.id) ?? 0,
+      maks_antrean: copies.total <= 5 ? 3 : 5,
       rating_rata: ratingRata,
       jumlah_ulasan: jumlahUlasan,
       is_favorit: favSet.has(b.id),
@@ -274,7 +279,7 @@ export async function getPaginatedCatalog(params: PaginatedCatalogParams): Promi
 
   return {
     books: mappedBooks,
-    categories: publicCatalog.categories,
+    categories,
     total,
     nextCursor,
     hasMore,

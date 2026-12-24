@@ -4,6 +4,7 @@ import { prisma } from "@/server/prisma";
 import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { keteranganWarga } from "@/lib/pengguna";
+import { invalidateCatalogCache } from "@/server/catalog";
 
 const ulasanSchema = z.object({
   buku_id: z.string().min(1, "buku_id wajib diisi"),
@@ -20,8 +21,23 @@ export async function GET(request: NextRequest) {
         return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
       }
 
-      const myReviews = await prisma.ulasan.findMany({
-        where: { pengguna_id: sesi.pengguna.id },
+      const params = request.nextUrl.searchParams;
+      const bukuId = params.get("buku_id");
+      const pageValue = Number(params.get("page") || "1");
+      const limitValue = Number(params.get("limit") || "20");
+      const page =
+        Number.isSafeInteger(pageValue) && pageValue > 0 ? Math.min(pageValue, 10000) : 1;
+      const limit =
+        Number.isSafeInteger(limitValue) && limitValue > 0
+          ? Math.min(limitValue, 100)
+          : 20;
+      const where = {
+        pengguna_id: sesi.pengguna.id,
+        ...(bukuId ? { buku_id: bukuId } : {}),
+      };
+      const [myReviews, total] = await Promise.all([
+        prisma.ulasan.findMany({
+          where,
         include: {
           buku: {
             select: {
@@ -34,7 +50,11 @@ export async function GET(request: NextRequest) {
           },
         },
         orderBy: { created_at: "desc" },
-      });
+          skip: bukuId ? 0 : (page - 1) * limit,
+          take: bukuId ? 1 : limit,
+        }),
+        prisma.ulasan.count({ where }),
+      ]);
 
       return NextResponse.json({
         data: myReviews.map((u) => ({
@@ -49,6 +69,12 @@ export async function GET(request: NextRequest) {
           komentar: u.komentar,
           tanggal: u.created_at.toISOString(),
         })),
+        pagination: {
+          page,
+          limit,
+          total,
+          total_pages: Math.max(Math.ceil(total / limit), 1),
+        },
       });
     }
 
@@ -57,30 +83,56 @@ export async function GET(request: NextRequest) {
       return problemResponse(400, "MISSING_PARAM", "Parameter Kurang", "Parameter buku_id wajib diisi.");
     }
 
-    const items = await prisma.ulasan.findMany({
-      where: { buku_id: bukuId, disembunyikan: false },
-      include: {
-        pengguna: {
-          select: {
-            id: true,
-            nama_lengkap: true,
-            jabatan: true,
-            kelas: true,
-            jurusan: true,
-            foto_url: true,
+    const pageValue = Number(request.nextUrl.searchParams.get("page") || "1");
+    const limitValue = Number(request.nextUrl.searchParams.get("limit") || "20");
+    const page =
+      Number.isSafeInteger(pageValue) && pageValue > 0 ? Math.min(pageValue, 10000) : 1;
+    const limit =
+      Number.isSafeInteger(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 100)
+        : 20;
+    const where = { buku_id: bukuId, disembunyikan: false };
+    const [items, aggregate] = await Promise.all([
+      prisma.ulasan.findMany({
+        where,
+        include: {
+          pengguna: {
+            select: {
+              id: true,
+              nama_lengkap: true,
+              jabatan: true,
+              kelas: true,
+              jurusan: true,
+              foto_url: true,
+            },
           },
         },
-      },
-      orderBy: { created_at: "desc" },
-    });
+        orderBy: { created_at: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.ulasan.aggregate({
+        where,
+        _count: { _all: true },
+        _avg: { rating: true },
+      }),
+    ]);
 
-    const total = items.length;
-    const rata = total > 0 ? Number((items.reduce((s, u) => s + u.rating, 0) / total).toFixed(1)) : 0;
+    const total = aggregate._count._all;
+    const rata = aggregate._avg.rating
+      ? Number(aggregate._avg.rating.toFixed(1))
+      : 0;
 
     return NextResponse.json({
       buku_id: bukuId,
       rating_rata: rata,
       total_ulasan: total,
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages: Math.max(Math.ceil(total / limit), 1),
+      },
       data: items.map((u) => ({
         id: u.id,
         pengguna_id: u.pengguna_id,
@@ -191,6 +243,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    invalidateCatalogCache();
     return NextResponse.json(
       {
         data: {
@@ -224,13 +277,14 @@ export async function DELETE(request: NextRequest) {
       return problemResponse(400, "MISSING_PARAM", "Parameter Kurang", "Parameter buku_id wajib diisi.");
     }
 
-    await prisma.ulasan.deleteMany({
+    const deleted = await prisma.ulasan.deleteMany({
       where: {
         pengguna_id: sesi.pengguna.id,
         buku_id: bukuId,
       },
     });
 
+    if (deleted.count > 0) invalidateCatalogCache();
     return NextResponse.json({ deleted: true });
   } catch (err) {
     console.error("Ulasan DELETE error:", err);

@@ -165,7 +165,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
   React.useEffect(() => {
     fetchBookDetail();
-    fetch("/api/v1/katalog", { cache: "no-store" })
+    fetch("/api/v1/katalog?limit=12", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.data && Array.isArray(d.data)) {

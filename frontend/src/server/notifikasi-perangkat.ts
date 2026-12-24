@@ -89,6 +89,26 @@ function jeda(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function buatMuatanNotifikasiPerangkat(notifikasi: {
+  id: string;
+  judul: string;
+  pesan: string;
+  tautan: string | null;
+}): string {
+  const judul = notifikasi.judul.trim().slice(0, 80);
+  const pesan = notifikasi.pesan.trim().slice(0, 180);
+
+  return JSON.stringify({
+    id: notifikasi.id,
+    judul: judul || "Pembaruan BILIK",
+    pesan: pesan || "Ada pembaruan baru di perpustakaan.",
+    tautan:
+      notifikasi.tautan?.startsWith("/") && !notifikasi.tautan.startsWith("//")
+        ? notifikasi.tautan
+        : "/notifikasi",
+  });
+}
+
 export async function kirimNotifikasiPerangkat(
   klien: KlienNotifikasiPerangkat,
   notifikasi_id: string
@@ -115,6 +135,8 @@ export async function kirimNotifikasiPerangkat(
       select: {
         id: true,
         pengguna_id: true,
+        judul: true,
+        pesan: true,
         tautan: true,
       },
     });
@@ -143,16 +165,7 @@ export async function kirimNotifikasiPerangkat(
       konfigurasi.kunci_privat
     );
 
-    const muatan_notifikasi = JSON.stringify({
-      id: notifikasi.id,
-      judul: "Pembaruan BILIK",
-      pesan: "Ada pembaruan perpustakaan. Buka BILIK untuk melihat rinciannya.",
-      tautan:
-        notifikasi.tautan?.startsWith("/") &&
-        !notifikasi.tautan.startsWith("//")
-          ? notifikasi.tautan
-          : "/notifikasi",
-    });
+    const muatan_notifikasi = buatMuatanNotifikasiPerangkat(notifikasi);
 
     const hasilPengiriman = await Promise.all(
       perangkat.map(async (item) => {

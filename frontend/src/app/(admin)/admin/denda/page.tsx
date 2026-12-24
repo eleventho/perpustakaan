@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
+import { PaginationControls } from "@/components/admin/pagination-controls";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -53,6 +54,13 @@ export default function DendaAdminPage() {
   const { toast } = useToast();
   const [items, setItems] = React.useState<DendaRow[]>([]);
   const [dendaBerjalan, setDendaBerjalan] = React.useState<DendaBerjalanRow[]>([]);
+  const [dendaPage, setDendaPage] = React.useState(1);
+  const [dendaTotalPages, setDendaTotalPages] = React.useState(1);
+  const [dendaTotal, setDendaTotal] = React.useState(0);
+  const [berjalanPage, setBerjalanPage] = React.useState(1);
+  const [berjalanTotalPages, setBerjalanTotalPages] = React.useState(1);
+  const [berjalanTotal, setBerjalanTotal] = React.useState(0);
+  const [totalBelumLunas, setTotalBelumLunas] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [pendingAction, setPendingAction] = React.useState<{
@@ -62,16 +70,26 @@ export default function DendaAdminPage() {
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [isBulkUpdating, setIsBulkUpdating] = React.useState(false);
 
-  const loadData = React.useCallback(async () => {
+  const loadData = React.useCallback(async (
+    requestedDendaPage: number,
+    requestedBerjalanPage: number
+  ) => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch("/api/v1/admin/denda", { cache: "no-store" });
+      const params = new URLSearchParams({
+        denda_page: String(requestedDendaPage),
+        denda_limit: "25",
+        berjalan_page: String(requestedBerjalanPage),
+        berjalan_limit: "25",
+      });
+      const res = await fetch(`/api/v1/admin/denda?${params}`, { cache: "no-store" });
       const data = await res.json().catch(() => null);
       if (
         !res.ok ||
         !Array.isArray(data?.data) ||
-        !Array.isArray(data?.denda_berjalan)
+        !Array.isArray(data?.denda_berjalan) ||
+        !data?.pagination
       ) {
         throw new Error(
           typeof data?.detail === "string"
@@ -81,6 +99,11 @@ export default function DendaAdminPage() {
       }
       setItems(data.data);
       setDendaBerjalan(data.denda_berjalan);
+      setDendaTotalPages(Math.max(Number(data.pagination.denda?.total_pages) || 1, 1));
+      setDendaTotal(Number(data.pagination.denda?.total) || 0);
+      setBerjalanTotalPages(Math.max(Number(data.pagination.denda_berjalan?.total_pages) || 1, 1));
+      setBerjalanTotal(Number(data.pagination.denda_berjalan?.total) || 0);
+      setTotalBelumLunas(Number(data.ringkasan?.total_belum_lunas) || 0);
       setLoadError(null);
     } catch (error) {
       console.error("Pemuatan data denda admin gagal:", error);
@@ -96,10 +119,15 @@ export default function DendaAdminPage() {
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadData();
+      void loadData(dendaPage, berjalanPage);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadData]);
+  }, [dendaPage, loadData, berjalanPage]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
+    return () => window.clearTimeout(timer);
+  }, [dendaPage]);
 
   const handleSettle = async (id: string, status: "lunas" | "dibebaskan") => {
     if (pendingAction) return;
@@ -115,7 +143,7 @@ export default function DendaAdminPage() {
         toast({ message: data?.detail || "Gagal memperbarui status denda.", variant: "error" });
         return;
       }
-      await loadData();
+      await loadData(dendaPage, berjalanPage);
       toast({ message: status === "lunas" ? "Denda berhasil dilunasi." : "Denda berhasil dibebaskan.", variant: "success" });
     } catch (error) {
       console.error("Pembaruan denda gagal:", error);
@@ -150,7 +178,7 @@ export default function DendaAdminPage() {
       });
       if (!res.ok) failed += 1;
     }
-    await loadData();
+    await loadData(dendaPage, berjalanPage);
     setSelectedIds(new Set());
     toast({
       message: failed ? `${failed} denda gagal diproses.` : `Denda terpilih berhasil ${status === "lunas" ? "dilunasi" : "dibebaskan"}.`,
@@ -171,11 +199,6 @@ export default function DendaAdminPage() {
     anchor.click();
     URL.revokeObjectURL(url);
   };
-
-  const totalBelumLunas = items
-    .filter((d) => d.status === "belum_lunas")
-    .reduce((acc, d) => acc + d.nominal, 0) +
-    dendaBerjalan.reduce((acc, d) => acc + d.nominal, 0);
 
   return (
     <div className="space-y-6">
@@ -207,7 +230,7 @@ export default function DendaAdminPage() {
             type="button"
             variant="outline"
             disabled={isLoading}
-            onClick={() => void loadData()}
+            onClick={() => void loadData(dendaPage, berjalanPage)}
             className="min-h-11 gap-2"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -216,7 +239,7 @@ export default function DendaAdminPage() {
         </div>
       )}
 
-      {dendaBerjalan.length > 0 && (
+      {berjalanTotal > 0 && (
         <section
           aria-labelledby="denda-berjalan-heading"
           className="rounded-xl border border-border bg-card p-4"
@@ -267,6 +290,15 @@ export default function DendaAdminPage() {
               </li>
             ))}
           </ul>
+          <PaginationControls
+            page={berjalanPage}
+            totalPages={berjalanTotalPages}
+            total={berjalanTotal}
+            limit={25}
+            itemCount={dendaBerjalan.length}
+            label="Halaman daftar denda berjalan"
+            onPageChange={setBerjalanPage}
+          />
         </section>
       )}
 
@@ -361,6 +393,15 @@ export default function DendaAdminPage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          page={dendaPage}
+          totalPages={dendaTotalPages}
+          total={dendaTotal}
+          limit={25}
+          itemCount={items.length}
+          label="Halaman riwayat denda"
+          onPageChange={setDendaPage}
+        />
       </div>
     </div>
   );

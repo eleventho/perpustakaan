@@ -78,9 +78,16 @@ export async function GET(request: NextRequest) {
             ],
           }
         : {}),
-      ...(peran === "warga" || peran === "admin" || peran === "admin_master"
-        ? { peran: { has: peran as KodePeran } }
-        : {}),
+      ...(peran === "admin_master"
+        ? { is_admin_master: true }
+        : peran === "admin"
+          ? { peran: { has: "admin" as KodePeran } }
+          : peran === "warga"
+            ? {
+                peran: { has: "warga" as KodePeran },
+                NOT: { peran: { has: "admin" as KodePeran } },
+              }
+            : {}),
     };
 
     const [users, total] = await Promise.all([

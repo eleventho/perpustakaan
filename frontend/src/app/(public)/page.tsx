@@ -65,7 +65,7 @@ async function LainnyaSection({
 
   const lainnya = await getPaginatedCatalog({
     excludeIds,
-    limit: 96,
+    limit: 24,
     userId,
   });
   const kunciKetersediaan = lainnya.books
