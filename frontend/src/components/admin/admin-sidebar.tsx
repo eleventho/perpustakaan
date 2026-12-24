@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { UserAvatar } from "@/components/media/user-avatar";
 import { useAuth } from "@/lib/auth-context";
@@ -117,8 +117,7 @@ export function AdminSidebar({
   onCloseMobile,
 }: AdminSidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, logout, switchContext } = useAuth();
 
   const isMaster = user?.peran === "admin_master";
 
@@ -340,7 +339,7 @@ export function AdminSidebar({
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem
-              onClick={() => router.push("/")}
+              onClick={() => void switchContext("warga")}
               className="gap-2 cursor-pointer text-xs font-semibold text-primary"
             >
               <ExternalLink className="h-3.5 w-3.5 text-primary" />

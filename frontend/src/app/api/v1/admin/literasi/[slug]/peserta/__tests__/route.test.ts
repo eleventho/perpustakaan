@@ -6,11 +6,15 @@ const mocks = vi.hoisted(() => ({
   requireAdmin: vi.fn(),
   cariSesi: vi.fn(),
   cariPeserta: vi.fn(),
+  punyaAksesSesi: vi.fn(() => true),
   metric: vi.fn(),
 }));
 
 vi.mock("@/server/auth", () => ({
   requireAdmin: mocks.requireAdmin,
+}));
+vi.mock("@/server/akses-sesi", () => ({
+  punyaAksesSesi: mocks.punyaAksesSesi,
 }));
 vi.mock("@/server/prisma", () => ({
   prisma: {

@@ -20,7 +20,10 @@ export default function AdminWorkspaceLayout({
   // Guard Akses Mode Admin: Hanya untuk peran admin atau admin_master
   React.useEffect(() => {
     if (!isLoading && user) {
-      if (user.peran !== "admin" && user.peran !== "admin_master") {
+      if (
+        (user.peran !== "admin" && user.peran !== "admin_master") ||
+        user.konteks_peran_aktif === "warga"
+      ) {
         router.replace("/");
       }
     } else if (!isLoading && !user) {
@@ -28,7 +31,12 @@ export default function AdminWorkspaceLayout({
     }
   }, [user, isLoading, router]);
 
-  if (isLoading || !user || (user.peran !== "admin" && user.peran !== "admin_master")) {
+  if (
+    isLoading ||
+    !user ||
+    (user.peran !== "admin" && user.peran !== "admin_master") ||
+    user.konteks_peran_aktif === "warga"
+  ) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background text-primary">
         <div className="flex flex-col items-center gap-3">

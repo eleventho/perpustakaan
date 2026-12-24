@@ -50,8 +50,10 @@ export async function POST(
       );
     }
 
-    return hapusCookieAksesSesi(
+    return await hapusCookieAksesSesi(
       NextResponse.json({ ok: true, data: result.data }),
+      request,
+      auth,
       "opname",
       id
     );

@@ -183,8 +183,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     emitRealtimeEvent({ topic: "literasi", action: "updated", target_peran: "all", entity_id: sesi.id });
     hasil = "berhasil";
     metric("literasi.sesi.diselesaikan", 1, { outcome: hasil });
-    return hapusCookieAksesSesi(
+    return await hapusCookieAksesSesi(
       NextResponse.json({ data: { status: "selesai", selesai_pada: selesai_pada.toISOString() } }),
+      request,
+      auth,
       "literasi",
       slug
     );

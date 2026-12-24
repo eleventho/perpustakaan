@@ -75,6 +75,7 @@ export async function GET() {
     return NextResponse.json({
       pengguna: {
         id: u.id,
+        konteks_peran_aktif: sesi.konteks_peran_aktif,
         nomor_induk: u.nomor_induk,
         nama_lengkap: u.nama_lengkap,
         email: u.email,

@@ -35,9 +35,30 @@ export interface paths {
         put?: never;
         /**
          * Keluar dari Sistem (Logout)
-         * @description Menghapus token sesi dari basis data dan mengosongkan cookie autentikasi.
+         * @description Menghapus token sesi dari basis data. Jika akses Stock Opname atau Pekan Literasi masih aktif, kode sesi yang sesuai wajib disertakan sebelum logout.
          */
         post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/konteks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Beralih Workspace
+         * @description Mengubah konteks peran aktif di server. Keluar dari Workspace Admin ke Warga saat cookie akses Stock Opname atau Pekan Literasi masih aktif wajib menyertakan kode sesi yang cocok.
+         *     Setelah perpindahan berhasil, cookie akses sesi yang aktif dicabut. Akses API Admin juga mensyaratkan konteks Admin aktif di server.
+         */
+        post: operations["ubahKonteksPeranAktif"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1025,6 +1046,18 @@ export interface components {
              */
             password: string;
         };
+        KeluarSesiRequest: {
+            /** @description Wajib jika terdapat akses sesi aktif dengan kode akses. */
+            kode_akses?: string;
+            /** @description Endpoint langganan notifikasi perangkat yang akan dilepas. */
+            alamat_endpoint?: string;
+        };
+        KonteksSesiRequest: {
+            /** @enum {string} */
+            konteks_peran_aktif: "warga" | "admin" | "admin_master";
+            /** @description Wajib untuk keluar dari sesi Stock Opname atau Pekan Literasi aktif. */
+            kode_akses?: string;
+        };
         PreferensiNotifikasi: {
             email_pengajuan_antrean: boolean;
             email_peminjaman_pengembalian: boolean;
@@ -1600,7 +1633,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["KeluarSesiRequest"];
+            };
+        };
         responses: {
             /** @description Berhasil keluar */
             200: {
@@ -1616,6 +1653,42 @@ export interface operations {
                     };
                 };
             };
+            403: components["responses"]["ProblemForbidden"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    ubahKonteksPeranAktif: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KonteksSesiRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace aktif berhasil diubah */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example true */
+                        ok: boolean;
+                        /** @enum {string} */
+                        konteks_peran_aktif: "warga" | "admin" | "admin_master";
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
         };
     };
     getMe: {

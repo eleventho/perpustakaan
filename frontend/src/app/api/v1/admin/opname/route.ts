@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth";
 import { isTransactionConflict, problemResponse } from "@/server/errors";
-import { berikanCookieAksesSesi } from "@/server/akses-sesi";
+import {
+  ambilAksesSesiAktif,
+  berikanCookieAksesSesi,
+  daftarkanAksesSesiAktif,
+} from "@/server/akses-sesi";
 import { buatSesiOpnameSchema } from "@/lib/opname-validation";
 import { listOpnameSesiSummaries } from "@/server/opname/repository";
 import { buatSesiOpname, cekPrasyaratOpname } from "@/server/opname/service";
@@ -50,6 +54,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (ambilAksesSesiAktif(request, auth, "admin")) {
+      return problemResponse(
+        409,
+        "SESI_AKSES_LAIN_MASIH_AKTIF",
+        "Akses Sesi Belum Ditutup",
+        "Tutup akses sesi yang sedang dibuka sebelum memulai sesi baru."
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const parsed = buatSesiOpnameSchema.safeParse(body);
     if (!parsed.success) {
@@ -78,6 +91,19 @@ export async function POST(request: NextRequest) {
       jumlah_pengajuan_dibatalkan,
       jumlah_antrean_dibatalkan,
     } = result.data;
+    const aksesTerdaftar = await daftarkanAksesSesiAktif(
+      auth,
+      "opname",
+      id
+    );
+    if (!aksesTerdaftar) {
+      return problemResponse(
+        409,
+        "SESI_AKSES_LAIN_MASIH_AKTIF",
+        "Akses Sesi Belum Ditutup",
+        "Tutup akses sesi yang sedang dibuka sebelum memulai sesi baru."
+      );
+    }
     const response = NextResponse.json(
       {
         data: {

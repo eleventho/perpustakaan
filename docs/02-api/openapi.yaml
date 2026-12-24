@@ -40,8 +40,14 @@ paths:
   /auth/keluar:
     post:
       summary: Keluar dari Sistem (Logout)
-      description: Menghapus token sesi dari basis data dan mengosongkan cookie autentikasi.
+      description: Menghapus token sesi dari basis data. Jika akses Stock Opname atau Pekan Literasi masih aktif, kode sesi yang sesuai wajib disertakan sebelum logout.
       operationId: logout
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeluarSesiRequest'
       responses:
         '200':
           description: Berhasil keluar
@@ -56,6 +62,49 @@ paths:
                   pesan:
                     type: string
                     example: "Sesi berhasil diakhiri."
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /auth/konteks:
+    post:
+      summary: Beralih Workspace
+      description: |
+        Mengubah konteks peran aktif di server. Keluar dari Workspace Admin ke Warga saat cookie akses Stock Opname atau Pekan Literasi masih aktif wajib menyertakan kode sesi yang cocok.
+        Setelah perpindahan berhasil, cookie akses sesi yang aktif dicabut. Akses API Admin juga mensyaratkan konteks Admin aktif di server.
+      operationId: ubahKonteksPeranAktif
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KonteksSesiRequest'
+      responses:
+        '200':
+          description: Workspace aktif berhasil diubah
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, konteks_peran_aktif]
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  konteks_peran_aktif:
+                    type: string
+                    enum: [warga, admin, admin_master]
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
 
   /auth/me:
     get:
@@ -2249,6 +2298,34 @@ components:
           type: string
           format: password
           example: "Bilik2026!"
+
+    KeluarSesiRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib jika terdapat akses sesi aktif dengan kode akses.
+        alamat_endpoint:
+          type: string
+          maxLength: 2048
+          description: Endpoint langganan notifikasi perangkat yang akan dilepas.
+
+    KonteksSesiRequest:
+      type: object
+      additionalProperties: false
+      required: [konteks_peran_aktif]
+      properties:
+        konteks_peran_aktif:
+          type: string
+          enum: [warga, admin, admin_master]
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib untuk keluar dari sesi Stock Opname atau Pekan Literasi aktif.
 
     PreferensiNotifikasi:
       type: object

@@ -4,6 +4,15 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { keteranganWarga, type JabatanWarga } from "@/lib/pengguna";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 export interface AuthReservasiAktif {
   id: string;
@@ -29,6 +38,7 @@ export interface AuthPinjamanAktif {
 
 export interface AuthUser {
   id: string;
+  konteks_peran_aktif: "warga" | "admin" | "admin_master";
   nomor_induk: string;
   identitas: string;
   nama_lengkap: string;
@@ -64,10 +74,24 @@ export interface AuthContextType {
   user: AuthUser | null;
   isLoading: boolean;
   login: (nomorInduk: string, password: string) => Promise<LoginResult>;
-  logout: () => Promise<void>;
+  logout: () => Promise<boolean>;
+  switchContext: (
+    konteks: AuthUser["konteks_peran_aktif"]
+  ) => Promise<boolean>;
   refreshSession: () => Promise<AuthUser | null>;
   setPreferensiAnimasiAscii: (aktif: boolean) => void;
 }
+
+type HasilPermintaanAkses = {
+  ok: boolean;
+  code?: string;
+  detail?: string;
+};
+
+type AksiBerizin = {
+  kirim: (kodeAkses?: string) => Promise<HasilPermintaanAkses>;
+  selesai: () => Promise<void>;
+};
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
 
@@ -88,6 +112,11 @@ function mapApiUser(raw: Record<string, unknown>): AuthUser {
 
   return {
     id: String(raw.id || ""),
+    konteks_peran_aktif:
+      raw.konteks_peran_aktif === "admin" ||
+      raw.konteks_peran_aktif === "admin_master"
+        ? raw.konteks_peran_aktif
+        : "warga",
     nomor_induk: String(raw.nomor_induk || ""),
     identitas: String(raw.nomor_induk || ""),
     nama_lengkap: String(raw.nama_lengkap || ""),
@@ -120,6 +149,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [user, setUser] = React.useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [dialogKodeAksesTerbuka, setDialogKodeAksesTerbuka] =
+    React.useState(false);
+  const [kodeAkses, setKodeAkses] = React.useState("");
+  const [pesanKodeAkses, setPesanKodeAkses] = React.useState("");
+  const [sedangMemverifikasi, setSedangMemverifikasi] = React.useState(false);
+  const [aksiBerizin, setAksiBerizin] = React.useState<AksiBerizin | null>(
+    null
+  );
+  const [pesanAksi, setPesanAksi] = React.useState("");
+  const penyelesaianAksi = React.useRef<((berhasil: boolean) => void) | null>(
+    null
+  );
 
   const refreshSession = React.useCallback(async () => {
     try {
@@ -220,44 +261,184 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const logout = async () => {
-    let langganan: PushSubscription | null = null;
+  const jalankanAksiBerizin = async (
+    aksi: AksiBerizin
+  ): Promise<boolean> => {
+    setPesanAksi("");
     try {
-      if ("serviceWorker" in navigator) {
-        const pendaftaran = await navigator.serviceWorker.getRegistration("/");
-        langganan = await pendaftaran?.pushManager.getSubscription() ?? null;
+      const hasil = await aksi.kirim();
+      if (hasil.ok) {
+        await aksi.selesai();
+        return true;
       }
+      if (hasil.code === "KODE_AKSES_DIPERLUKAN") {
+        setAksiBerizin(aksi);
+        setKodeAkses("");
+        setPesanKodeAkses("");
+        setDialogKodeAksesTerbuka(true);
+        return await new Promise<boolean>((resolve) => {
+          penyelesaianAksi.current = resolve;
+        });
+      }
+      setPesanAksi(
+        hasil.detail || "Permintaan tidak dapat diselesaikan. Silakan coba lagi."
+      );
+      return false;
     } catch (error) {
-      console.error("Langganan notifikasi perangkat gagal dibaca saat keluar.", error);
+      console.error("Permintaan perubahan sesi gagal.", error);
+      setPesanAksi("Tidak dapat terhubung ke server. Silakan coba lagi.");
+      return false;
+    }
+  };
+
+  const logout = async () => {
+    const kirim = async (kodeAkses?: string): Promise<HasilPermintaanAkses> => {
+      let langganan: PushSubscription | null = null;
+      try {
+        if ("serviceWorker" in navigator) {
+          const pendaftaran = await navigator.serviceWorker.getRegistration("/");
+          langganan = (await pendaftaran?.pushManager.getSubscription()) ?? null;
+        }
+      } catch (error) {
+        console.error(
+          "Langganan notifikasi perangkat gagal dibaca saat keluar.",
+          error
+        );
+      }
+
+      const isi: {
+        kode_akses?: string;
+        alamat_endpoint?: string;
+      } = {};
+      if (kodeAkses) isi.kode_akses = kodeAkses;
+      if (langganan) isi.alamat_endpoint = langganan.endpoint;
+      try {
+        const respons = await fetch("/api/v1/auth/keluar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(isi),
+        });
+        const data = await respons.json().catch(() => null);
+        if (!respons.ok) {
+          return {
+            ok: false,
+            code: data?.code,
+            detail: data?.detail || "Sesi tidak dapat ditutup.",
+          };
+        }
+
+        if (langganan) {
+          try {
+            await langganan.unsubscribe();
+          } catch (error) {
+            console.error(
+              "Langganan notifikasi perangkat gagal dimatikan.",
+              error
+            );
+          }
+        }
+        return { ok: true };
+      } catch (error) {
+        console.error("Permintaan keluar gagal dikirim.", error);
+        return {
+          ok: false,
+          detail: "Tidak dapat terhubung ke server. Sesi Anda tetap aktif.",
+        };
+      }
+    };
+
+    return jalankanAksiBerizin({
+      kirim,
+      selesai: async () => {
+        setUser(null);
+        window.dispatchEvent(new Event("bilik_auth_change"));
+        router.push("/");
+        router.refresh();
+      },
+    });
+  };
+
+  const switchContext = async (
+    konteks: AuthUser["konteks_peran_aktif"]
+  ) => {
+    const kirim = async (kodeAkses?: string): Promise<HasilPermintaanAkses> => {
+      try {
+        const respons = await fetch("/api/v1/auth/konteks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            konteks_peran_aktif: konteks,
+            ...(kodeAkses ? { kode_akses: kodeAkses } : {}),
+          }),
+        });
+        const data = await respons.json().catch(() => null);
+        return respons.ok
+          ? { ok: true }
+          : {
+              ok: false,
+              code: data?.code,
+              detail: data?.detail || "Workspace tidak dapat diubah.",
+            };
+      } catch (error) {
+        console.error("Permintaan pergantian workspace gagal.", error);
+        return {
+          ok: false,
+          detail: "Tidak dapat terhubung ke server. Silakan coba lagi.",
+        };
+      }
+    };
+
+    return jalankanAksiBerizin({
+      kirim,
+      selesai: async () => {
+        setUser((current) =>
+          current ? { ...current, konteks_peran_aktif: konteks } : current
+        );
+        window.dispatchEvent(new Event("bilik_auth_change"));
+        router.push(konteks === "warga" ? "/" : "/admin");
+        router.refresh();
+      },
+    });
+  };
+
+  const kirimKodeAkses = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!aksiBerizin || !kodeAkses.trim()) {
+      setPesanKodeAkses("Masukkan kode sesi.");
+      return;
     }
 
+    setSedangMemverifikasi(true);
+    setPesanKodeAkses("");
     try {
-      const respons = await fetch("/api/v1/auth/keluar", {
-        method: "POST",
-        headers: langganan
-          ? { "Content-Type": "application/json" }
-          : undefined,
-        body: langganan
-          ? JSON.stringify({ alamat_endpoint: langganan.endpoint })
-          : undefined,
-      });
-      if (!respons.ok) {
-        console.error("Sesi gagal ditutup di server saat keluar.");
+      const hasil = await aksiBerizin.kirim(kodeAkses.trim());
+      if (!hasil.ok) {
+        setPesanKodeAkses(
+          hasil.detail || "Kode akses sesi tidak dapat diverifikasi."
+        );
+        return;
       }
+      await aksiBerizin.selesai();
+      penyelesaianAksi.current?.(true);
+      penyelesaianAksi.current = null;
+      setAksiBerizin(null);
+      setDialogKodeAksesTerbuka(false);
     } catch (error) {
-      console.error("Permintaan keluar gagal dikirim.", error);
+      console.error("Verifikasi kode sesi gagal.", error);
+      setPesanKodeAkses("Tidak dapat terhubung ke server. Silakan coba lagi.");
     } finally {
-      if (langganan) {
-        try {
-          await langganan.unsubscribe();
-        } catch (error) {
-          console.error("Langganan notifikasi perangkat gagal dimatikan.", error);
-        }
-      }
-      setUser(null);
-      window.dispatchEvent(new Event("bilik_auth_change"));
-      router.push("/");
-      router.refresh();
+      setSedangMemverifikasi(false);
+    }
+  };
+
+  const ubahStatusDialogKodeAkses = (terbuka: boolean) => {
+    setDialogKodeAksesTerbuka(terbuka);
+    if (!terbuka && !sedangMemverifikasi) {
+      penyelesaianAksi.current?.(false);
+      penyelesaianAksi.current = null;
+      setAksiBerizin(null);
+      setKodeAkses("");
+      setPesanKodeAkses("");
     }
   };
 
@@ -268,11 +449,90 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         logout,
+        switchContext,
         refreshSession,
         setPreferensiAnimasiAscii,
       }}
     >
       {children}
+      {pesanAksi && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-4 right-4 z-[90] mx-auto flex max-w-lg items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm text-foreground shadow-lg"
+        >
+          <span>{pesanAksi}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setPesanAksi("")}
+          >
+            Tutup
+          </Button>
+        </div>
+      )}
+      <Dialog
+        open={dialogKodeAksesTerbuka}
+        onOpenChange={ubahStatusDialogKodeAkses}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Kode Akses Sesi</DialogTitle>
+            <DialogDescription>
+              Sesi Stock Opname atau Pekan Literasi sedang aktif. Masukkan kode
+              sesi untuk melanjutkan.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={kirimKodeAkses} className="space-y-4">
+            <div className="space-y-2">
+              <label
+                htmlFor="kode-akses-sesi"
+                className="text-sm font-medium text-heading"
+              >
+                Kode sesi
+              </label>
+              <input
+                id="kode-akses-sesi"
+                type="password"
+                autoComplete="current-password"
+                value={kodeAkses}
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                  setKodeAkses(event.target.value)
+                }
+                aria-invalid={Boolean(pesanKodeAkses)}
+                aria-describedby={
+                  pesanKodeAkses ? "pesan-kode-akses" : undefined
+                }
+                disabled={sedangMemverifikasi}
+                autoFocus
+                className="flex h-11 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              {pesanKodeAkses && (
+                <p
+                  id="pesan-kode-akses"
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {pesanKodeAkses}
+                </p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => ubahStatusDialogKodeAkses(false)}
+                disabled={sedangMemverifikasi}
+              >
+                Batal
+              </Button>
+              <Button type="submit" disabled={sedangMemverifikasi}>
+                {sedangMemverifikasi ? "Memeriksa..." : "Lanjutkan"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </AuthContext.Provider>
   );
 }
