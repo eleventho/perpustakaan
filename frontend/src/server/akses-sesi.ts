@@ -5,7 +5,7 @@ import { prisma } from "@/server/prisma";
 export type JenisAksesSesi = "opname" | "literasi";
 
 type KonteksAksesSesi = {
-  sesi: { token: string; akses_sesi_aktif?: string | null };
+  sesi: { token: string; akses_sesi_aktif: string | null };
   pengguna: { id: string };
 };
 
@@ -124,16 +124,9 @@ export function validasiTokenAksesSesi(
 }
 
 export function ambilAksesSesiAktif(
-  request: NextRequest,
-  konteks: KonteksAksesSesi,
-  area: "admin" | "auth"
+  konteks: KonteksAksesSesi
 ): CakupanAksesSesi | null {
-  const cakupanTersimpan = konteks.sesi.akses_sesi_aktif;
-  const tokenCookie = request.cookies.get(namaCookieAktif(area))?.value;
-  const cakupanCookie = bacaTokenAksesSesi(tokenCookie, konteks)?.cakupan;
-  const [jenis, ...bagianId] = (
-    cakupanTersimpan ?? cakupanCookie ?? ""
-  ).split(":");
+  const [jenis, ...bagianId] = (konteks.sesi.akses_sesi_aktif ?? "").split(":");
   const id = bagianId.join(":");
   if ((jenis !== "opname" && jenis !== "literasi") || !id) return null;
 
@@ -168,6 +161,7 @@ export function punyaAksesSesi(
   const tokenAkses = request.cookies.get(namaCookieAkses(jenis, id))?.value;
   const tokenAktif = request.cookies.get(namaCookieAktif("admin"))?.value;
   return (
+    konteks.sesi.akses_sesi_aktif === cakupanAkses(jenis, id) &&
     validasiTokenAksesSesi(tokenAkses, konteks, jenis, id) &&
     validasiTokenAksesSesi(tokenAktif, konteks, jenis, id)
   );

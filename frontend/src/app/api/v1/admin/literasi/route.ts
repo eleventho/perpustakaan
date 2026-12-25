@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
-    if (ambilAksesSesiAktif(request, auth, "admin")) {
+    if (ambilAksesSesiAktif(auth)) {
       hasil = "akses_sesi_lain_aktif";
       return problemResponse(
         409,

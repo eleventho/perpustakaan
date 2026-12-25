@@ -1,5 +1,4 @@
 import bcrypt from "bcryptjs";
-import type { NextRequest } from "next/server";
 import { normalizeOpnameStatus } from "@/lib/opname-validation";
 import { prisma } from "@/server/prisma";
 import {
@@ -8,7 +7,7 @@ import {
 } from "@/server/akses-sesi";
 
 type KonteksAksesSesi = {
-  sesi: { token: string; akses_sesi_aktif?: string | null };
+  sesi: { token: string; akses_sesi_aktif: string | null };
   pengguna: { id: string };
 };
 
@@ -52,11 +51,10 @@ function hasilKodeSalah(cakupan: CakupanAksesSesi): HasilVerifikasi {
 }
 
 export async function verifikasiAksesSesiUntukKeluar(
-  request: NextRequest,
   konteks: KonteksAksesSesi,
   kodeAkses?: string
 ): Promise<HasilVerifikasi> {
-  const cakupan = ambilAksesSesiAktif(request, konteks, "auth");
+  const cakupan = ambilAksesSesiAktif(konteks);
   if (!cakupan) return { ok: true, cakupan: null };
 
   let kodeHash: string | null = null;

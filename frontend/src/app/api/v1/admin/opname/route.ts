@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (ambilAksesSesiAktif(request, auth, "admin")) {
+    if (ambilAksesSesiAktif(auth)) {
       return problemResponse(
         409,
         "SESI_AKSES_LAIN_MASIH_AKTIF",

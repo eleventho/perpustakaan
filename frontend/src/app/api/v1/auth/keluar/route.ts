@@ -35,7 +35,6 @@ export async function POST(request: NextRequest) {
     const konteks = sesi ? { sesi, pengguna: sesi.pengguna } : null;
     const verifikasi = konteks
       ? await verifikasiAksesSesiUntukKeluar(
-          request,
           konteks,
           parsed.data.kode_akses
         )
