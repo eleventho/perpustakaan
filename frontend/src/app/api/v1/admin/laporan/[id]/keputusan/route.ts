@@ -54,7 +54,7 @@ export async function POST(
         include: {
           ulasan: {
             include: {
-              buku: { select: { id: true, judul: true } },
+              buku: { select: { id: true, slug: true, judul: true } },
               pengguna: { select: { id: true, nama_lengkap: true } },
               laporan: { select: { id: true } },
             },
@@ -130,7 +130,7 @@ export async function POST(
               pesan: nonaktifkan_ulasan_7_hari
                 ? `Ulasan Anda pada buku "${laporan.ulasan.buku.judul}" melanggar pedoman komunitas. Akses menulis ulasan dinonaktifkan selama 7 hari.`
                 : `Ulasan Anda pada buku "${laporan.ulasan.buku.judul}" telah ditinjau oleh Admin karena melanggar pedoman komunitas.`,
-              tautan: `/buku/${laporan.ulasan.buku.id}`,
+              tautan: `/buku/${laporan.ulasan.buku.slug}`,
             },
           });
         }

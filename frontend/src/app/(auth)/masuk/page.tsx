@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { tentukanTujuanLokal } from "@/lib/tujuan-pengalihan";
 import { AmbientAsciiBackground } from "@/components/layout/ambient-ascii-background";
 import { Button } from "@/components/ui/button";
 import { LogIn, AlertCircle, Eye, EyeOff } from "lucide-react";
@@ -12,7 +13,7 @@ import { LogIn, AlertCircle, Eye, EyeOff } from "lucide-react";
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/";
+  const nextUrl = tentukanTujuanLokal(searchParams.get("next"));
   const { login } = useAuth();
 
   const [nomorInduk, setNomorInduk] = React.useState("");

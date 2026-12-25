@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
           buku: {
             select: {
               id: true,
+              slug: true,
               judul: true,
               penulis: true,
               penerbit: true,
@@ -94,6 +95,7 @@ export async function GET(request: NextRequest) {
       const ratingRata = reviews?.rata ? Number(reviews.rata.toFixed(1)) : 0;
       return {
         id: b.id,
+        slug: b.slug,
         judul: b.judul,
         penulis: b.penulis,
         penerbit: b.penerbit,

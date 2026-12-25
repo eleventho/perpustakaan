@@ -912,7 +912,7 @@ Layout: Search/filter sidebar atau top filter bar + Book grid
 Grid: 2 kolom mobile, 3–4 tablet, 5 desktop
 Fitur: Search, filter kategori, sorting, pagination
 
-### 18.3 Book Detail (`/buku/[id]`)
+### 18.3 Book Detail (`/buku/[slug]`)
 
 `[APPROVED DECISION]`
 

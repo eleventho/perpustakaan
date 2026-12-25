@@ -6,15 +6,17 @@ import { keteranganWarga } from "@/lib/pengguna";
 
 export async function GET(
   _request: NextRequest,
-  context: { params: Promise<{ id: string }> }
+  context: { params: Promise<{ slug: string }> }
 ) {
   try {
-    const { id } = await context.params;
+    const { slug: pengenalBuku } = await context.params;
     const sesi = await ambilSesiAktif();
     const userId = sesi?.pengguna.id ?? null;
 
     const buku = await prisma.buku.findUnique({
-      where: { id },
+      where: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pengenalBuku)
+        ? { id: pengenalBuku }
+        : { slug: pengenalBuku },
       include: {
         kategori: true,
         eksemplar: {
@@ -73,6 +75,7 @@ export async function GET(
     return NextResponse.json({
       data: {
         id: buku.id,
+        slug: buku.slug,
         judul: buku.judul,
         penulis: buku.penulis,
         penerbit: buku.penerbit,

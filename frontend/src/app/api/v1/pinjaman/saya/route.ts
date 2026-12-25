@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
               buku_id: true,
               buku: {
                 select: {
+                  slug: true,
                   judul: true,
                   penulis: true,
                   cover_url: true,
@@ -81,6 +82,7 @@ export async function GET(request: NextRequest) {
               buku_id: true,
               buku: {
                 select: {
+                  slug: true,
                   judul: true,
                   penulis: true,
                   cover_url: true,
@@ -119,6 +121,7 @@ export async function GET(request: NextRequest) {
           buku_id: true,
           buku: {
             select: {
+              slug: true,
               judul: true,
               penulis: true,
               cover_url: true,
@@ -162,6 +165,11 @@ export async function GET(request: NextRequest) {
       }),
     ]);
     const pinjaman = [...pinjamanAktif, ...pinjamanRiwayat];
+    const pinjamanDenganPerpanjanganDisetujui = new Set(
+      perpanjangan
+        .filter((ajuan) => ajuan.status === "disetujui")
+        .map((ajuan) => ajuan.pinjaman_id)
+    );
 
     const hasUnpaidFine = denda.some(
       (d) => d.status === "belum_lunas" && d.nominal > 0
@@ -230,7 +238,7 @@ export async function GET(request: NextRequest) {
           alasanTidakBisa = "Lunasi denda terlebih dahulu sebelum memperpanjang.";
         } else if (lastExt?.status === "menunggu") {
           alasanTidakBisa = "Ajuan perpanjangan sedang menunggu persetujuan Admin.";
-        } else if (lastExt?.status === "disetujui") {
+        } else if (pinjamanDenganPerpanjanganDisetujui.has(p.id)) {
           alasanTidakBisa = "Batas perpanjangan untuk pinjaman ini sudah digunakan.";
         }
 
@@ -243,6 +251,7 @@ export async function GET(request: NextRequest) {
           tanggal_jatuh_tempo: p.tanggal_jatuh_tempo.toISOString(),
           tanggal_kembali: p.tanggal_kembali?.toISOString() ?? null,
           buku_id: p.eksemplar.buku_id,
+          slug: p.eksemplar.buku.slug,
           judul: p.eksemplar.buku.judul,
           penulis: p.eksemplar.buku.penulis,
           kategori_nama: p.eksemplar.buku.kategori.nama,
@@ -270,6 +279,7 @@ export async function GET(request: NextRequest) {
         alasan_batal: r.alasan_batal,
         created_at: r.created_at.toISOString(),
         buku_id: r.buku_id,
+        slug: r.buku.slug,
         judul: r.buku.judul,
         penulis: r.buku.penulis,
         kategori_nama: r.buku.kategori.nama,

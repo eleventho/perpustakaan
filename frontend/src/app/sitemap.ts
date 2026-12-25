@@ -14,13 +14,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const books = await prisma.buku.findMany({
-      select: { id: true, created_at: true },
+      select: { slug: true, created_at: true },
       orderBy: { created_at: "desc" },
       take: 500,
     });
 
     const bookRoutes: MetadataRoute.Sitemap = books.map((b) => ({
-      url: `/buku/${b.id}`,
+      url: `/buku/${b.slug}`,
       lastModified: b.created_at,
       changeFrequency: "weekly",
       priority: 0.7,

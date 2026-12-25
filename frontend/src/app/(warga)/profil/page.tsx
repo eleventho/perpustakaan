@@ -37,6 +37,7 @@ import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth-context";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import { usePreferensiAscii } from "@/lib/ambient-ascii-setting";
+import { hitungRingkasanPinjamanProfil } from "@/lib/ringkasan-pinjaman-profil";
 import type { BookItem } from "@/types/library";
 import type { UserLoanItem, UserQueueItem } from "@/types/profile";
 
@@ -388,8 +389,7 @@ export default function ProfilPage() {
     );
   }
 
-  const activeLoansCount = loans.filter((l) => l.status !== "kembali").length;
-  const activeQueuesCount = queues.filter((q) => q.status === "menunggu" || q.status === "siap_diambil").length;
+  const ringkasanPinjaman = hitungRingkasanPinjamanProfil(loans, queues);
 
   const renderTabContent = () => (
     <>
@@ -573,8 +573,8 @@ export default function ProfilPage() {
                     className="flex items-center px-4 py-3.5 min-h-[56px] transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-muted/40 active:scale-[0.98] rounded-l-xl"
                   >
                     <div className="min-w-0">
-                      <span className="block text-[11px] text-muted-foreground">Pinjaman Aktif</span>
-                      <span className="text-sm font-bold text-heading">{activeLoansCount} Buku</span>
+                      <span className="block text-[11px] text-muted-foreground">Pinjaman</span>
+                      <span className="text-sm font-bold text-heading">{ringkasanPinjaman.pinjaman} Buku</span>
                     </div>
                   </Link>
                   <Link
@@ -583,7 +583,7 @@ export default function ProfilPage() {
                   >
                     <div className="min-w-0">
                       <span className="block text-[11px] text-muted-foreground">Antrean</span>
-                      <span className="text-sm font-bold text-primary">{activeQueuesCount} Buku</span>
+                      <span className="text-sm font-bold text-primary">{ringkasanPinjaman.antrean} Buku</span>
                     </div>
                   </Link>
                 </div>

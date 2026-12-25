@@ -37,6 +37,7 @@ export async function GET() {
               buku: {
                 select: {
                   id: true,
+                  slug: true,
                   judul: true,
                   cover_url: true,
                 },

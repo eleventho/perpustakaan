@@ -1,5 +1,6 @@
 export interface BookItem {
   id: string;
+  slug: string;
   judul: string;
   penulis: string;
   penerbit?: string;

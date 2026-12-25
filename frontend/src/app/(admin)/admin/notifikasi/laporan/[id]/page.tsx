@@ -29,6 +29,7 @@ interface ReportDetailResponse {
   created_at: string;
   buku: {
     id: string;
+    slug: string;
     judul: string;
     penulis: string;
     isbn: string;
@@ -250,7 +251,7 @@ export default function AdminDetailLaporanPage({
                 <span>Buku Terkait</span>
               </h2>
               <Link
-                href={`/buku/${detail.buku.id}`}
+                href={`/buku/${detail.buku.slug}`}
                 target="_blank"
                 className="text-xs font-semibold text-primary hover:underline"
               >
