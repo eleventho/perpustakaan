@@ -27,31 +27,34 @@ export async function GET(request: NextRequest) {
         ? Math.min(limitValue, 100)
         : 25;
     const q = (params.get("q") || "").trim().slice(0, 100);
-    const where: Prisma.AjuanPerpanjanganWhereInput = {
-      status: statusFilter as "menunggu" | "disetujui" | "ditolak",
-      ...(q
-        ? {
-            OR: [
-              { pengguna: { nama_lengkap: { contains: q, mode: "insensitive" } } },
-              { pengguna: { nomor_induk: { contains: q, mode: "insensitive" } } },
-              {
-                pinjaman: {
-                  eksemplar: {
-                    kode_barcode: { contains: q, mode: "insensitive" },
+    const ajuanId = (params.get("id") || "").trim().slice(0, 100);
+    const where: Prisma.AjuanPerpanjanganWhereInput = ajuanId
+      ? { id: ajuanId }
+      : {
+          status: statusFilter as "menunggu" | "disetujui" | "ditolak",
+          ...(q
+            ? {
+                OR: [
+                  { pengguna: { nama_lengkap: { contains: q, mode: "insensitive" } } },
+                  { pengguna: { nomor_induk: { contains: q, mode: "insensitive" } } },
+                  {
+                    pinjaman: {
+                      eksemplar: {
+                        kode_barcode: { contains: q, mode: "insensitive" },
+                      },
+                    },
                   },
-                },
-              },
-              {
-                pinjaman: {
-                  eksemplar: {
-                    buku: { judul: { contains: q, mode: "insensitive" } },
+                  {
+                    pinjaman: {
+                      eksemplar: {
+                        buku: { judul: { contains: q, mode: "insensitive" } },
+                      },
+                    },
                   },
-                },
-              },
-            ],
-          }
-        : {}),
-    };
+                ],
+              }
+            : {}),
+        };
 
     const [rows, total] = await Promise.all([
       prisma.ajuanPerpanjangan.findMany({

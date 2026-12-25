@@ -1,3 +1,4 @@
+import { metric } from "@vercel/functions";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
@@ -7,14 +8,22 @@ import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 import { keteranganWarga } from "@/lib/pengguna";
 
 export async function GET(request: NextRequest) {
+  const startedAt = performance.now();
+  let hasil = "gagal";
+  const params = request.nextUrl.searchParams;
+  const q = (params.get("q") || "").trim();
+  const barcode = (params.get("barcode") || "").trim();
+  const wargaId = (params.get("warga_id") || "").trim().slice(0, 100);
+  const reservasiId = (params.get("reservasi_id") || "").trim().slice(0, 100);
+  const mode = barcode ? "barcode" : wargaId || reservasiId ? "tautan" : "daftar";
+
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
+      hasil = "ditolak";
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
-    const q = (request.nextUrl.searchParams.get("q") || "").trim();
-    const barcode = (request.nextUrl.searchParams.get("barcode") || "").trim();
     const jabatanCari = ["siswa", "guru", "staf"].find(
       (nilai) => nilai === q.toLowerCase()
     );
@@ -49,9 +58,11 @@ export async function GET(request: NextRequest) {
       });
 
       if (!eksemplar) {
+        hasil = "tidak_ditemukan";
         return problemResponse(404, "COPY_NOT_FOUND", "Eksemplar Tidak Ditemukan", `Barcode ${barcode} tidak terdaftar.`);
       }
 
+      hasil = "berhasil";
       return NextResponse.json({
         eksemplar: {
           id: eksemplar.id,
@@ -96,11 +107,23 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const pencarianTertarget = Boolean(wargaId || reservasiId);
     const [wargaList, pinjamanAktif, reservasiSiap, kebijakan] = await Promise.all([
       prisma.pengguna.findMany({
         where: {
           deleted_at: null,
-          ...(q
+          ...(wargaId ? { id: wargaId } : {}),
+          ...(reservasiId
+            ? {
+                reservasi: {
+                  some: {
+                    id: reservasiId,
+                    status: { in: ["menunggu", "siap_diambil"] },
+                  },
+                },
+              }
+            : {}),
+          ...(!pencarianTertarget && q
             ? {
                 OR: [
                   { nama_lengkap: { contains: q, mode: "insensitive" } },
@@ -119,12 +142,15 @@ export async function GET(request: NextRequest) {
             include: { denda: { select: { nominal: true, status: true } } },
           },
           reservasi: {
-            where: { status: { in: ["menunggu", "siap_diambil"] } },
+            where: {
+              status: { in: ["menunggu", "siap_diambil"] },
+              ...(reservasiId ? { id: reservasiId } : {}),
+            },
             include: { buku: true, eksemplar: true },
           },
         },
         orderBy: { nama_lengkap: "asc" },
-        take: 20,
+        take: pencarianTertarget ? 1 : 20,
       }),
       prisma.pinjaman.findMany({
         where: { status: { in: ["aktif", "terlambat"] } },
@@ -170,6 +196,7 @@ export async function GET(request: NextRequest) {
     const sekarang = new Date();
     const tarifPer24Jam = kebijakan?.denda_per_hari ?? 500;
 
+    hasil = "berhasil";
     return NextResponse.json({
       warga: wargaList.map((w) => ({
         id: w.id,
@@ -242,7 +269,11 @@ export async function GET(request: NextRequest) {
       kebijakan: { durasi_pinjam_hari: kebijakan?.durasi_pinjam_hari ?? 7 },
     });
   } catch (err) {
+    hasil = "gagal";
     console.error("Admin sirkulasi GET error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat data meja sirkulasi.");
+  } finally {
+    metric("sirkulasi.get", 1, { mode, hasil });
+    metric("sirkulasi.get.durasi_ms", performance.now() - startedAt, { mode, hasil });
   }
 }

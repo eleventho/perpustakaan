@@ -102,6 +102,7 @@ export default function ProfilPage() {
 
   const [loans, setLoans] = React.useState<UserLoanItem[]>([]);
   const [queues, setQueues] = React.useState<UserQueueItem[]>([]);
+  const [maksDurasiPerpanjanganHari, setMaksDurasiPerpanjanganHari] = React.useState(14);
   const [favorites, setFavorites] = React.useState<BookItem[]>([]);
   const [totalFavorites, setTotalFavorites] = React.useState(0);
   const [loanHistoryPage, setLoanHistoryPage] = React.useState(1);
@@ -182,6 +183,14 @@ export default function ProfilPage() {
       const pinjamanRes = await fetch(`/api/v1/pinjaman/saya?${params}`, { cache: "no-store" });
       if (pinjamanRes.ok) {
         const pData = await pinjamanRes.json();
+        const batasPerpanjangan = pData.kebijakan?.maks_durasi_perpanjangan_hari;
+        if (
+          typeof batasPerpanjangan === "number" &&
+          Number.isSafeInteger(batasPerpanjangan) &&
+          batasPerpanjangan > 0
+        ) {
+          setMaksDurasiPerpanjanganHari(batasPerpanjangan);
+        }
         const historyPagination = pData.pagination?.riwayat;
         setLoanHistoryPage(
           typeof historyPagination?.page === "number" ? historyPagination.page : requestedHistoryPage
@@ -461,6 +470,7 @@ export default function ProfilPage() {
             key={initialLoanSubtab ?? "aktif"}
             initialLoans={loans}
             initialQueues={queues}
+            maksDurasiPerpanjanganHari={maksDurasiPerpanjanganHari}
             initialSubtab={initialLoanSubtab}
             historyPage={loanHistoryPage}
             historyTotal={loanHistoryTotal}

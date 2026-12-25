@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,6 +26,9 @@ interface PerpanjanganRow {
 }
 
 export default function PengajuanPerpanjanganPage() {
+  const searchParams = useSearchParams();
+  const ajuanParam = searchParams.get("ajuan");
+  const deepLinkAppliedRef = React.useRef(false);
   const [rows, setRows] = React.useState<PerpanjanganRow[]>([]);
   const [status, setStatus] = React.useState("menunggu");
   const [search, setSearch] = React.useState("");
@@ -44,8 +48,9 @@ export default function PengajuanPerpanjanganPage() {
   const loadData = React.useCallback(async (
     requestedPage: number,
     requestedSearch: string,
-    requestedStatus: string
-  ) => {
+    requestedStatus: string,
+    ajuanId?: string
+  ): Promise<PerpanjanganRow[]> => {
     setIsLoading(true);
     setLoadError(null);
     try {
@@ -55,33 +60,58 @@ export default function PengajuanPerpanjanganPage() {
         limit: "25",
       });
       if (requestedSearch.trim()) params.set("q", requestedSearch.trim());
+      if (ajuanId) params.set("id", ajuanId);
       const [res, policyRes] = await Promise.all([
         fetch(`/api/v1/admin/perpanjangan?${params}`, { cache: "no-store" }),
         fetch("/api/v1/admin/pengaturan", { cache: "no-store" }),
       ]);
       if (!res.ok) throw new Error("Respons daftar perpanjangan gagal dimuat.");
       const data = await res.json();
-      setRows(Array.isArray(data.data) ? data.data : []);
+      const loadedRows: PerpanjanganRow[] = Array.isArray(data.data) ? data.data : [];
+      setRows(loadedRows);
       setTotalPages(Math.max(Number(data.pagination?.total_pages) || 1, 1));
       setTotalRows(Number(data.pagination?.total) || 0);
       if (policyRes.ok) {
         const policy = await policyRes.json();
         setMaksDurasi(policy?.data?.maks_durasi_perpanjangan_hari ?? 14);
       }
+      return loadedRows;
     } catch (error) {
       console.error("Gagal memuat daftar perpanjangan:", error);
       setLoadError("Daftar perpanjangan tidak dapat dimuat. Coba muat ulang.");
+      return [];
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
+    let dibatalkan = false;
     const timer = window.setTimeout(() => {
-      void loadData(page, search, status);
+      const targetAjuanId =
+        ajuanParam && !deepLinkAppliedRef.current ? ajuanParam : undefined;
+      if (targetAjuanId) deepLinkAppliedRef.current = true;
+      void loadData(page, search, status, targetAjuanId).then((loadedRows) => {
+        if (dibatalkan || !targetAjuanId) return;
+        const target = loadedRows.find((row) => row.id === targetAjuanId);
+        if (!target) {
+          setFeedback("Pengajuan perpanjangan dari notifikasi tidak ditemukan.");
+          return;
+        }
+        if (target.status !== status) setStatus(target.status);
+        if (target.status === "menunggu") {
+          setApproveDuration(target.durasi_hari_diminta);
+          setApproveIds([target.id]);
+        } else {
+          setDetailRow(target);
+        }
+      });
     }, search.trim() ? 250 : 0);
-    return () => window.clearTimeout(timer);
-  }, [loadData, page, search, status]);
+    return () => {
+      dibatalkan = true;
+      window.clearTimeout(timer);
+    };
+  }, [loadData, page, search, status, ajuanParam]);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
@@ -96,6 +126,10 @@ export default function PengajuanPerpanjanganPage() {
   });
 
   const filtered = rows;
+  const approveRow =
+    approveIds.length === 1
+      ? rows.find((row) => row.id === approveIds[0]) ?? null
+      : null;
   const selectable = filtered.filter((row) => row.status === "menunggu");
   const allSelected = selectable.length > 0 && selectable.every((row) => selectedIds.has(row.id));
 
@@ -279,9 +313,21 @@ export default function PengajuanPerpanjanganPage() {
         <DialogContent showCloseButton>
           <DialogHeader><DialogTitle>Setujui Perpanjangan</DialogTitle></DialogHeader>
           <div className="space-y-2 py-2">
+            {approveRow ? (
+              <div className="space-y-1 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+                <p><strong>Warga:</strong> {approveRow.nama_peminjam} ({approveRow.nomor_induk})</p>
+                <p><strong>Buku:</strong> {approveRow.judul_buku} ({approveRow.kode_barcode})</p>
+                <p><strong>Durasi diminta:</strong> {approveRow.durasi_hari_diminta} hari</p>
+                <p><strong>Alasan:</strong> {approveRow.alasan || "-"}</p>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Durasi yang dipilih akan diterapkan ke semua pengajuan terpilih.
+              </p>
+            )}
             <label htmlFor="durasi-perpanjangan" className="text-sm font-medium">Durasi penambahan (hari)</label>
-            <input id="durasi-perpanjangan" type="number" min={1} max={maksDurasi} value={approveDuration} onChange={(event) => setApproveDuration(Number(event.target.value))} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-            <p className="text-xs text-muted-foreground">Nilai awal mengikuti durasi pengajuan pertama yang dipilih.</p>
+            <input id="durasi-perpanjangan" name="durasi_hari_disetujui" type="number" min={1} max={maksDurasi} step={1} value={approveDuration} onChange={(event) => setApproveDuration(Number(event.target.value))} className="min-h-11 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+            <p className="text-xs text-muted-foreground">Admin dapat menyetujui jumlah hari yang diminta atau menyesuaikannya.</p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setApproveIds([])}>Batal</Button>

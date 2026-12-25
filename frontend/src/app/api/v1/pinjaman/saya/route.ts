@@ -155,7 +155,10 @@ export async function GET(request: NextRequest) {
       }),
       prisma.kebijakanSistem.findUnique({
         where: { id: "default" },
-        select: { denda_per_hari: true },
+        select: {
+          denda_per_hari: true,
+          maks_durasi_perpanjangan_hari: true,
+        },
       }),
     ]);
     const pinjaman = [...pinjamanAktif, ...pinjamanRiwayat];
@@ -282,6 +285,10 @@ export async function GET(request: NextRequest) {
         created_at: d.created_at.toISOString(),
       })),
       perpanjangan,
+      kebijakan: {
+        maks_durasi_perpanjangan_hari:
+          kebijakan?.maks_durasi_perpanjangan_hari ?? 14,
+      },
       pagination: {
         riwayat: {
           page: historyPage,

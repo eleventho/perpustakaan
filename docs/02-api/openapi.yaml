@@ -2788,6 +2788,13 @@ components:
           properties:
             riwayat:
               $ref: '#/components/schemas/PaginationMetadata'
+        kebijakan:
+          type: object
+          properties:
+            maks_durasi_perpanjangan_hari:
+              type: integer
+              minimum: 1
+              description: Batas maksimum durasi perpanjangan warga sesuai kebijakan sistem.
 
     AjuanPerpanjanganRequest:
       type: object
@@ -2802,6 +2809,8 @@ components:
         durasi_hari_diminta:
           type: integer
           default: 7
+          minimum: 1
+          description: Durasi permintaan perpanjangan dalam hari. Batas maksimum mengikuti kebijakan sistem (nilai awal 14 hari).
 
     AjuanPerpanjanganDetail:
       type: object
