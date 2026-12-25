@@ -38,6 +38,7 @@ import { POST } from "../konteks/route";
 const sesi = {
   token: "token-sesi",
   konteks_peran_aktif: "admin",
+  akses_sesi_aktif: null,
   pengguna: {
     id: "admin-1",
     is_admin_master: false,
@@ -129,5 +130,26 @@ describe("POST /api/v1/auth/konteks", () => {
       "opname",
       "opname-1"
     );
+  });
+
+  it("switches to warga without a code when no session access is open", async () => {
+    mocks.verifikasiAksesSesiUntukKeluar.mockResolvedValue({
+      ok: true,
+      cakupan: null,
+    });
+
+    const response = await POST(
+      buatPermintaan({ konteks_peran_aktif: "warga" })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.updateSesi).toHaveBeenCalledWith({
+      where: { token: "token-sesi" },
+      data: {
+        konteks_peran_aktif: "warga",
+        akses_sesi_aktif: null,
+      },
+    });
+    expect(mocks.hapusCookieAksesSesi).not.toHaveBeenCalled();
   });
 });

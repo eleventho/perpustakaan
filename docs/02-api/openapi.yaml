@@ -73,8 +73,8 @@ paths:
     post:
       summary: Beralih Workspace
       description: |
-        Mengubah konteks peran aktif di server. Keluar dari Workspace Admin ke Warga saat cookie akses Stock Opname atau Pekan Literasi masih aktif wajib menyertakan kode sesi yang cocok.
-        Setelah perpindahan berhasil, cookie akses sesi yang aktif dicabut. Akses API Admin juga mensyaratkan konteks Admin aktif di server.
+        Mengubah konteks peran aktif di server. Kode sesi hanya diperlukan jika penanda cakupan akses masih tersimpan pada sesi server; cookie bertanda tangan yang tertinggal saja tidak memicu verifikasi.
+        Setelah perpindahan ke Warga berhasil, cakupan dan cookie akses sesi dicabut. Akses API Admin juga mensyaratkan konteks Admin aktif di server.
       operationId: ubahKonteksPeranAktif
       requestBody:
         required: true
