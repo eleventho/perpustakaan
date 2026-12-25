@@ -76,7 +76,8 @@ export interface AuthContextType {
   login: (nomorInduk: string, password: string) => Promise<LoginResult>;
   logout: () => Promise<boolean>;
   switchContext: (
-    konteks: AuthUser["konteks_peran_aktif"]
+    konteks: AuthUser["konteks_peran_aktif"],
+    tujuanSetelahBeralih?: "/" | "/profil" | "/admin"
   ) => Promise<boolean>;
   refreshSession: () => Promise<AuthUser | null>;
   setPreferensiAnimasiAscii: (aktif: boolean) => void;
@@ -359,7 +360,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const switchContext = async (
-    konteks: AuthUser["konteks_peran_aktif"]
+    konteks: AuthUser["konteks_peran_aktif"],
+    tujuanSetelahBeralih?: "/" | "/profil" | "/admin"
   ) => {
     const kirim = async (kodeAkses?: string): Promise<HasilPermintaanAkses> => {
       try {
@@ -395,7 +397,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           current ? { ...current, konteks_peran_aktif: konteks } : current
         );
         window.dispatchEvent(new Event("bilik_auth_change"));
-        router.push(konteks === "warga" ? "/" : "/admin");
+        router.push(
+          tujuanSetelahBeralih ?? (konteks === "warga" ? "/" : "/admin")
+        );
         router.refresh();
       },
     });

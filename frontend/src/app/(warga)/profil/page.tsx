@@ -85,7 +85,13 @@ const TAB_LABELS: Record<ProfileTab, string> = {
 };
 
 export default function ProfilPage() {
-  const { user, isLoading: authLoading, logout, refreshSession } = useAuth();
+  const {
+    user,
+    isLoading: authLoading,
+    logout,
+    refreshSession,
+    switchContext,
+  } = useAuth();
   const {
     enabled: asciiEnabled,
     isSaving: isSavingAscii,
@@ -110,6 +116,20 @@ export default function ProfilPage() {
   const [isMobileHeaderScrolled, setIsMobileHeaderScrolled] = React.useState(false);
 
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = React.useState(false);
+  const [isSwitchingToAdmin, setIsSwitchingToAdmin] = React.useState(false);
+
+  const bukaModeAdmin = async () => {
+    if (!user || isSwitchingToAdmin) return;
+
+    setIsSwitchingToAdmin(true);
+    try {
+      await switchContext(
+        user.peran === "admin_master" ? "admin_master" : "admin"
+      );
+    } finally {
+      setIsSwitchingToAdmin(false);
+    }
+  };
 
   React.useEffect(() => {
     const updateHeaderState = () => setIsMobileHeaderScrolled(window.scrollY > 8);
@@ -617,15 +637,22 @@ export default function ProfilPage() {
                     </span>
                   </Link>
                   {(user.peran === "admin" || user.peran === "admin_master") && (
-                    <Link
-                      href="/admin"
-                      className="flex min-h-[52px] items-center rounded-lg bg-primary-soft/50 px-3 py-2.5 text-sm font-semibold text-primary transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-primary-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    <button
+                      type="button"
+                      onClick={() => void bukaModeAdmin()}
+                      disabled={isSwitchingToAdmin}
+                      aria-busy={isSwitchingToAdmin}
+                      className="flex min-h-[52px] w-full cursor-pointer items-center rounded-lg bg-primary-soft/50 px-3 py-2.5 text-left text-sm font-semibold text-primary transition-all duration-200 ease-[cubic-bezier(0.2,0.0,0,1.0)] hover:bg-primary-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span className="flex items-center gap-3.5">
                         <ShieldCheck className="h-5 w-5" />
-                        <span>Mode Admin</span>
+                        <span>
+                          {isSwitchingToAdmin
+                            ? "Membuka Mode Admin..."
+                            : "Mode Admin"}
+                        </span>
                       </span>
-                    </Link>
+                    </button>
                   )}
                 </div>
 

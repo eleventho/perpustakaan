@@ -43,7 +43,7 @@ export async function POST(
       );
     }
 
-    const aksesAktif = ambilAksesSesiAktif(request, auth, "admin");
+    const aksesAktif = ambilAksesSesiAktif(auth);
     if (
       parsed.data.aksi === "buka" &&
       aksesAktif &&

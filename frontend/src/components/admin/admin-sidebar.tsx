@@ -332,11 +332,12 @@ export function AdminSidebar({
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/profil" className="gap-2 cursor-pointer text-xs">
-                <User className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>Profil Akun</span>
-              </Link>
+            <DropdownMenuItem
+              onClick={() => void switchContext("warga", "/profil")}
+              className="gap-2 cursor-pointer text-xs"
+            >
+              <User className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>Profil Akun</span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => void switchContext("warga")}

@@ -25,14 +25,14 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 1. Seluruh endpoint warga dan staf wajib memverifikasi **sesi terautentikasi** dari cookie `httpOnly` (bukan header `x-user-id` bebas di produksi).
 2. Backend wajib memeriksa izin (*permission*) berdasarkan peran aktif (`warga`, `admin`, `admin_master`) sesuai matriks di [Spesifikasi Teknis Backend](../01-arsitektur/spesifikasi-backend.md) dan [Workflow Peran Backend](../01-arsitektur/workflow-peran-backend.md).
 3. Mutasi sensitif oleh staf harus dicatat ke `log_audit`. Endpoint Stock Opname memakai field khusus sesuai aksi: `pesan_commit` saat konfirmasi (opsional, dengan pesan audit bawaan), `alasan_batal` saat pembatalan, dan tidak meminta catatan saat sesi diselesaikan.
-4. Konteks workspace dan cakupan sesi aktif disimpan di basis data pada sesi server. Endpoint Admin menolak konteks Warga. Perubahan ke Warga dan logout wajib memvalidasi ulang kode akses jika akses Stock Opname atau Pekan Literasi masih aktif; status ini tidak hanya bergantung pada cookie browser, sehingga menghapus cookie tidak melewati verifikasi. Kode salah tidak mengubah konteks dan tidak menghapus login.
+4. Konteks workspace dan cakupan sesi aktif disimpan di basis data pada sesi server. Penanda sesi server adalah sumber kebenaran: cookie bertanda tangan yang tertinggal tidak cukup untuk meminta kode atau memberi akses jika penanda server sudah kosong. Endpoint Admin menolak konteks Warga. Kode diminta saat membuka sesi aktif dan saat menutup akses selama sesi masih aktif; akses sesi yang sudah selesai atau dibatalkan dapat ditutup tanpa kode. Setelah ditutup, navigasi ke halaman Admin lain, perpindahan ke Warga, dan logout tidak meminta kode hanya karena ada sesi aktif lain. Masuk kembali ke sesi aktif meminta kode lagi. Kode salah tidak mengubah konteks dan tidak menghapus login.
 
 ### Autentikasi & workspace
 
 | Metode | Endpoint | Fungsi |
 |---|---|---|
-| `POST` | `/api/v1/auth/konteks` | Mengubah `konteks_peran_aktif`; memvalidasi kode sesi aktif sebelum beralih ke Warga dan mencabut cookie akses setelah berhasil |
-| `POST` | `/api/v1/auth/keluar` | Menutup sesi login; memvalidasi kode akses aktif sebelum menghapus sesi |
+| `POST` | `/api/v1/auth/konteks` | Mengubah `konteks_peran_aktif`; memvalidasi kode untuk akses yang masih terbuka dan sesinya masih aktif, lalu mencabut aksesnya |
+| `POST` | `/api/v1/auth/keluar` | Menutup sesi login; memvalidasi kode hanya untuk akses yang masih terbuka dan sesinya masih aktif |
 
 ## 3. Cache dan Pagination
 

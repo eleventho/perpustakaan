@@ -68,7 +68,6 @@ export async function POST(request: NextRequest) {
     let cakupanAkses: CakupanAksesSesi | null = null;
     if (konteks_peran_aktif === "warga") {
       const verifikasi = await verifikasiAksesSesiUntukKeluar(
-        request,
         { sesi, pengguna },
         kode_akses
       );
