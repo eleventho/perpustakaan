@@ -1200,13 +1200,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/KatalogResponse'
 
-  /buku/{id}:
+  /buku/{slug}:
     get:
       summary: Detail Informasi Buku
-      description: Mengambil data lengkap satu judul buku termasuk ringkasan eksemplar dan sinopsis.
-      operationId: getBukuById
+      description: Mengambil data lengkap berdasarkan slug buku. UUID lama tetap diterima untuk kompatibilitas.
+      operationId: getBukuBySlug
       parameters:
-        - name: id
+        - name: slug
           in: path
           required: true
           schema:
@@ -1804,6 +1804,7 @@ paths:
       description: |
         Mengajukan perpanjangan durasi pinjaman untuk buku yang sedang aktif dipinjam.
         Wajib menyertakan alasan. Admin akan memproses dan dapat menyesuaikan durasi hari sebelum konfirmasi.
+        Satu pinjaman hanya dapat diperpanjang satu kali setelah pengajuan disetujui.
       operationId: createAjuanPerpanjangan
       requestBody:
         required: true
@@ -1822,6 +1823,12 @@ paths:
           $ref: '#/components/responses/ProblemConflict'
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          description: Pinjaman tidak memenuhi aturan perpanjangan atau sudah pernah diperpanjang.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /denda/saya:
     get:
@@ -2563,6 +2570,8 @@ components:
       properties:
         id:
           type: string
+        slug:
+          type: string
         judul:
           type: string
         penulis:
@@ -2714,6 +2723,8 @@ components:
                 nullable: true
               buku_id:
                 type: string
+              slug:
+                type: string
               judul:
                 type: string
               kode_barcode:
@@ -2755,6 +2766,8 @@ components:
                 format: date-time
                 nullable: true
               buku_id:
+                type: string
+              slug:
                 type: string
               judul:
                 type: string

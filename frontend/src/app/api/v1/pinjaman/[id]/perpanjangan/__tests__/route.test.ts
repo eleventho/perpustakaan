@@ -156,4 +156,59 @@ describe("POST ajuan perpanjangan", () => {
     expect(response.status).toBe(422);
     expect(mocks.transaksi).not.toHaveBeenCalled();
   });
+
+  it("rejects another request after an extension has been approved", async () => {
+    mocks.cariRiwayatAjuan.mockResolvedValue([
+      {
+        id: "ajuan-sebelumnya",
+        status: "disetujui",
+        diproses_pada: new Date("2026-12-16T00:00:00.000Z"),
+        created_at: new Date("2026-12-15T00:00:00.000Z"),
+      },
+    ]);
+
+    const response = await POST(
+      new NextRequest("https://bilik.test/api/v1/pinjaman/pinjaman-1/perpanjangan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          durasi_hari_diminta: 4,
+          alasan: "Masih dibutuhkan untuk tugas.",
+        }),
+      }),
+      { params: Promise.resolve({ id: "pinjaman-1" }) }
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(data.code).toBe("BATAS_PERPANJANGAN_TERCAPAI");
+    expect(mocks.transaksi).not.toHaveBeenCalled();
+  });
+
+  it("still allows a retry after rejection when the cooldown has passed", async () => {
+    const ditolakPada = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    mocks.cariRiwayatAjuan.mockResolvedValue([
+      {
+        id: "ajuan-ditolak",
+        status: "ditolak",
+        diproses_pada: ditolakPada,
+        created_at: ditolakPada,
+      },
+    ]);
+
+    const response = await POST(
+      new NextRequest("https://bilik.test/api/v1/pinjaman/pinjaman-1/perpanjangan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          durasi_hari_diminta: 4,
+          alasan: "Masih dibutuhkan untuk tugas.",
+        }),
+      }),
+      { params: Promise.resolve({ id: "pinjaman-1" }) }
+    );
+
+    expect(response.status).toBe(201);
+    expect(transaksiMock.ajuanPerpanjangan.create).toHaveBeenCalled();
+  });
 });

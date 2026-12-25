@@ -94,6 +94,15 @@ export async function POST(
       select: { id: true, status: true, diproses_pada: true, created_at: true },
     });
 
+    if (attempts.some((attempt) => attempt.status === "disetujui")) {
+      return problemResponse(
+        409,
+        "BATAS_PERPANJANGAN_TERCAPAI",
+        "Batas Perpanjangan Tercapai",
+        "Pinjaman ini sudah pernah diperpanjang dan tidak dapat diajukan kembali."
+      );
+    }
+
     if (attempts.length >= batasPercobaan) {
       const latest = attempts[0];
       if (latest?.status === "ditolak") {

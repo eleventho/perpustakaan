@@ -1,6 +1,7 @@
 import { PrismaClient, KodePeran, StatusEksemplar } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { validatePasswordPolicy } from "../src/server/password-policy";
+import { buatSlugBukuUnik } from "../src/lib/slug-buku";
 import { MOCK_BOOKS } from "./catalog-data";
 
 const prisma = new PrismaClient();
@@ -172,8 +173,17 @@ async function main() {
     });
 
     if (!existingBook) {
+      const slugBuku = await buatSlugBukuUnik(b.judul, async (candidate) =>
+        Boolean(
+          await prisma.buku.findUnique({
+            where: { slug: candidate },
+            select: { id: true },
+          })
+        )
+      );
       const createdBook = await prisma.buku.create({
         data: {
+          slug: slugBuku,
           judul: b.judul,
           penulis: b.penulis,
           penerbit: b.penerbit,

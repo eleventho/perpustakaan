@@ -80,6 +80,7 @@
    - Pengajuan mengirim notifikasi ke petugas (termasuk tautan langsung/deep-link dari email petugas menuju halaman konfirmasi).
    - Admin dapat **menyetujui sesuai ajuan**, **mengubah jumlah hari** melalui stepper (`-`/`+`), atau **menolak** dengan alasan.
    - Setelah dikonfirmasi, tanggal jatuh tempo dan *countdown* pinjaman warga langsung bertambah secara real-time.
+4. **Batas Perpanjangan:** Satu pinjaman hanya dapat diperpanjang satu kali setelah pengajuan disetujui. Pengajuan baru diblokir oleh sistem setelah persetujuan; pengajuan yang ditolak tetap mengikuti batas percobaan dan jeda yang diatur dalam kebijakan sistem.
 
 ---
 

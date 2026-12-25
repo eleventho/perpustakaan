@@ -26,6 +26,7 @@ import { PaginationControls } from "@/components/admin/pagination-controls";
 interface UserReviewItem {
   id: string;
   buku_id: string;
+  slug: string;
   judul_buku: string;
   penulis_buku: string;
   cover_url: string | null;
@@ -205,7 +206,7 @@ export function TabUlasanAnda() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3.5 min-w-0 flex-1">
                       <Link
-                        href={`/buku/${rev.buku_id}`}
+                        href={`/buku/${rev.slug}`}
                         className="relative w-14 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-muted/20 shadow-xs"
                       >
                         <BookCover
@@ -221,7 +222,7 @@ export function TabUlasanAnda() {
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-xs text-muted-foreground">{formattedDate}</p>
                         <Link
-                          href={`/buku/${rev.buku_id}`}
+                          href={`/buku/${rev.slug}`}
                           className="block text-sm sm:text-base font-bold text-heading hover:text-primary transition-colors leading-snug line-clamp-2"
                         >
                           {rev.judul_buku}

@@ -133,7 +133,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                 >
                   <div className="flex items-start gap-4 min-w-0">
                     <Link
-                      href={`/buku/${item.buku_id}`}
+                      href={`/buku/${item.slug}`}
                       className="relative block w-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border border-border/80 shadow-md bg-muted/20"
                     >
                       <BookCover
@@ -171,7 +171,7 @@ export function TabAntreanBuku({ initialQueues, onRefresh }: TabAntreanBukuProps
                       </div>
 
                       <Link
-                        href={`/buku/${item.buku_id}`}
+                        href={`/buku/${item.slug}`}
                         className="block text-sm sm:text-base font-bold text-heading hover:text-primary transition-colors leading-snug"
                       >
                         {item.judul_buku}

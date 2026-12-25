@@ -116,7 +116,7 @@ export function BookCard({
 
   return (
     <Link
-      href={`/buku/${book.id}`}
+      href={`/buku/${book.slug}`}
       className={`group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-all duration-200 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isCompact ? "w-[min(180px,calc((100vw-44px)/2))] shrink-0 sm:w-[180px]" : "w-full"} ${className}`}
     >
       {/* Area Cover */}

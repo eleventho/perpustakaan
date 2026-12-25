@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { metric } from "@vercel/functions";
 import { z } from "zod";
-import { ambilSesiAktif } from "@/server/auth";
+import { ambilSesiAktif, hapusSesiAktif } from "@/server/auth";
 import { prisma } from "@/server/prisma";
 import { problemResponse } from "@/server/errors";
 import { validatePasswordPolicy } from "@/server/password-policy";
@@ -13,8 +14,13 @@ const changePasswordSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const startedAt = performance.now();
+  let outcome: "success" | "failure" = "failure";
+
   try {
-    const sesi = await ambilSesiAktif();
+    const sesi = await ambilSesiAktif({
+      izinkanWajibGantiPassword: true,
+    });
     if (!sesi) {
       return problemResponse(401, "UNAUTHORIZED", "Belum Masuk", "Silakan masuk terlebih dahulu.");
     }
@@ -66,6 +72,9 @@ export async function POST(request: NextRequest) {
           wajib_ganti_password: false,
         },
       });
+      await tx.sesi.deleteMany({
+        where: { pengguna_id: sesi.pengguna.id },
+      });
 
       await catatAuditCommit(tx, {
         pengguna_id: sesi.pengguna.id,
@@ -81,9 +90,16 @@ export async function POST(request: NextRequest) {
       });
     });
 
+    await hapusSesiAktif();
+    outcome = "success";
     return NextResponse.json({ ok: true, wajib_ganti_password: false });
   } catch (err) {
     console.error("Change password error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memperbarui kata sandi.");
+  } finally {
+    metric("auth.password.change", 1, { outcome });
+    metric("auth.password.change.duration_ms", performance.now() - startedAt, {
+      outcome,
+    });
   }
 }

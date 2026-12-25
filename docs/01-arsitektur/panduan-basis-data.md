@@ -1,6 +1,6 @@
 # Panduan Eksekusi Basis Data & Migrasi BILIK
 
-Panduan ini menjelaskan cara menjalankan basis data PostgreSQL lokal (atau Supabase cloud), menjalankan migrasi skema murni dengan **dbmate**, serta menanam data seed pengujian.
+Panduan ini menjelaskan cara menjalankan basis data PostgreSQL lokal (atau Supabase cloud), menyelaraskan skema Prisma, menjalankan migrasi SQL, serta menanam data seed pengujian.
 
 ---
 
@@ -26,18 +26,30 @@ docker compose -f infra/docker-compose.dev.yml ps
 
 ---
 
-## 2. Menjalankan Migrasi Skema (`dbmate`)
+## 2. Menyelaraskan Skema Prisma
 
-Seluruh skema dikelola secara terpusat oleh **dbmate** di `infra/db/migrations/`:
+`frontend/prisma/schema.prisma` adalah sumber skema. Perintah `db:up` menjalankan `prisma db push`; perintah ini tidak menjalankan file SQL di folder migrasi.
 
-* **Menerapkan Migrasi (Up):**
+* **Menyelaraskan skema database dengan Prisma:**
   ```powershell
   npm --prefix frontend run db:up
   ```
-* **Membatalkan Migrasi (Down / Rollback):**
+
+* **Membuat client Prisma setelah perubahan skema:**
   ```powershell
-  npm --prefix frontend run db:down
+  npm --prefix frontend run db:generate
   ```
+
+### Migrasi slug buku
+
+Sebelum menyelaraskan skema database yang sudah berisi data buku, terapkan SQL ini satu kali pada database target untuk membuat dan mengisi slug unik dari judul:
+
+```powershell
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f frontend/prisma/migrations/202612250001_slug_buku/migration.sql
+npm --prefix frontend run db:up
+```
+
+Pastikan `DATABASE_URL` menunjuk ke database yang benar dan buat cadangan sebelum menjalankan perubahan pada database produksi. Migrasi mempertahankan UUID buku; URL publik memakai slug, sedangkan relasi dan transaksi tetap memakai UUID.
 
 ### Catatan Pembaruan Skema Lanjutan untuk Tim Backend
 Sesuai [Spesifikasi Teknis Backend](spesifikasi-backend.md) dan [Standar Penamaan & Bahasa](penamaan-dan-bahasa.md), migrasi lanjutan sebelum produksi perlu menyelaraskan:

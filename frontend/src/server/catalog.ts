@@ -6,6 +6,7 @@ import type { BookItem, CategoryItem } from "@/types/library";
 
 const catalogBookSelect = {
   id: true,
+  slug: true,
   judul: true,
   penulis: true,
   penerbit: true,
@@ -255,6 +256,7 @@ export async function getPaginatedCatalog(params: PaginatedCatalogParams): Promi
 
     return {
       id: b.id,
+      slug: b.slug,
       judul: b.judul,
       penulis: b.penulis,
       penerbit: b.penerbit,

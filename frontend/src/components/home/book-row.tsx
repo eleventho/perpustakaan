@@ -64,7 +64,8 @@ export function BookRow({
     if (!el || !firstSlide) return;
 
     const gap = Number.parseFloat(window.getComputedStyle(el).columnGap) || 0;
-    const distance = firstSlide.getBoundingClientRect().width + gap;
+    const jumlahBukuPerGeser = 5;
+    const distance = (firstSlide.getBoundingClientRect().width + gap) * jumlahBukuPerGeser;
     const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? "auto"
       : "smooth";
@@ -129,7 +130,7 @@ export function BookRow({
             onFocus={() => { lastFocusedControlRef.current = "previous"; }}
             onClick={() => scrollBy(-1)}
             className={`pointer-events-auto absolute left-0 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${canScrollLeft ? "opacity-100" : "opacity-0"}`}
-            aria-label={`Geser ${title} ke kiri`}
+            aria-label={`Geser ${title} mundur 5 buku`}
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -140,7 +141,7 @@ export function BookRow({
             onFocus={() => { lastFocusedControlRef.current = "next"; }}
             onClick={() => scrollBy(1)}
             className={`pointer-events-auto absolute right-0 top-1/2 flex h-11 w-11 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${canScrollRight ? "opacity-100" : "opacity-0"}`}
-            aria-label={`Geser ${title} ke kanan`}
+            aria-label={`Geser ${title} maju 5 buku`}
           >
             <ChevronRight className="h-5 w-5" />
           </button>

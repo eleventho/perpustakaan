@@ -6,7 +6,7 @@ Pengalaman utama BILIK untuk siswa, guru, staf sekolah, serta Admin saat beralih
 
 ## 1. Eksplorasi Katalog & Detail Buku
 1. Warga membuka beranda atau katalog (`/katalog`), mencari buku berdasarkan judul, penulis, ISBN, atau filter kategori.
-2. Pada halaman detail buku (`/buku/[id]`):
+2. Pada halaman detail buku (`/buku/[slug]`):
    - Melihat ketersediaan eksemplar fisik (`tersedia`, `direservasi`, `dipinjam`), rating, dan ulasan.
    - Tombol aksi tersedia dengan posisi standar:
      - **Kiri (Outline):** `Antre Buku`

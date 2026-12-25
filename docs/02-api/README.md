@@ -41,6 +41,7 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 - Cache server internal katalog menggunakan TTL 60 detik untuk halaman pertama tanpa filter; kategori menggunakan TTL 300 detik. Cache dibatalkan setelah perubahan buku, eksemplar, antrean yang memengaruhi ketersediaan, atau rating ulasan.
 - Sitemap memakai revalidasi 3600 detik. Ini bukan kebijakan cache untuk respons API.
 - Daftar yang tumbuh menggunakan parameter `page` dan `limit` (limit dibatasi server) dengan objek `pagination`; riwayat pinjaman memakai `riwayat_page` dan `riwayat_limit`; katalog memakai `cursor` dan `limit`. UI harus menggunakan metadata pagination dari API, bukan mengambil seluruh tabel lalu memotongnya di browser.
+- Halaman publik detail buku memakai slug judul di `/buku/{slug}`. API detail tetap menerima UUID lama untuk kompatibilitas; ID internal dan payload transaksi tetap memakai UUID.
 
 ## 4. Pekan Literasi
 

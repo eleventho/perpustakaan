@@ -65,7 +65,7 @@ import {
 import { cn } from "@/lib/utils";
 
 interface BookDetailPageProps {
-  params: Promise<{ id: string }>;
+  params: Promise<{ slug: string }>;
 }
 
 function hitungInsetAtasSampul(lebar: number, tinggi: number): number {
@@ -74,7 +74,7 @@ function hitungInsetAtasSampul(lebar: number, tinggi: number): number {
 }
 
 export default function BookDetailPage({ params }: BookDetailPageProps) {
-  const { id } = React.use(params);
+  const { slug } = React.use(params);
   const router = useRouter();
   const { user, refreshSession } = useAuth();
   const { toast } = useToast();
@@ -114,7 +114,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
   React.useLayoutEffect(() => {
     window.scrollTo(0, 0);
-  }, [id]);
+  }, [slug]);
 
   React.useEffect(() => {
     const sentinel = mobileHeaderSentinelRef.current;
@@ -125,11 +125,11 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [id, isLoadingBook]);
+  }, [slug, isLoadingBook]);
 
   const fetchBookDetail = React.useCallback(async () => {
     try {
-      const res = await fetch(`/api/v1/buku/${id}`, { cache: "no-store" });
+      const res = await fetch(`/api/v1/buku/${slug}`, { cache: "no-store" });
       if (res.status === 404) {
         setIsNotFound(true);
         return;
@@ -138,6 +138,9 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       const json = await res.json();
       const detail = json.data as BookDetailItem;
       setBook(detail);
+      if (detail.slug !== slug) {
+        router.replace(`/buku/${detail.slug}`, { scroll: false });
+      }
       setIsFavorited(Boolean(detail.is_favorit));
       setReviews(
         (detail.ulasan || []).map((u) => ({
@@ -161,7 +164,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     } finally {
       setIsLoadingBook(false);
     }
-  }, [id]);
+  }, [router, slug]);
 
   React.useEffect(() => {
     fetchBookDetail();
@@ -169,11 +172,13 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.data && Array.isArray(d.data)) {
-          setRelatedBooks((d.data as BookItem[]).filter((b) => b.id !== id).slice(0, 8));
+          setRelatedBooks((d.data as BookItem[])
+            .filter((b) => b.slug !== slug && b.id !== slug)
+            .slice(0, 8));
         }
       })
       .catch(() => {});
-  }, [fetchBookDetail, id]);
+  }, [fetchBookDetail, slug]);
 
   useRealtimeSync({
     enabled: true,
@@ -216,7 +221,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   // Handler Favorit
   const handleFavoriteClick = async () => {
     if (!user) {
-      router.push(`/masuk?next=/buku/${book.id}`);
+      router.push(`/masuk?next=/buku/${book.slug}`);
       return;
     }
     const res = await fetch("/api/v1/favorit", {
@@ -299,7 +304,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     }
 
     if (!user) {
-      router.push(`/masuk?next=/buku/${book.id}`);
+      router.push(`/masuk?next=/buku/${book.slug}`);
       return;
     }
 
@@ -395,7 +400,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     if (isSubmittingReview) return;
     if (!newReviewText.trim()) return;
     if (!user) {
-      router.push(`/masuk?next=/buku/${book.id}`);
+      router.push(`/masuk?next=/buku/${book.slug}`);
       return;
     }
 
@@ -1162,7 +1167,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                               <DropdownMenuItem
                                 onClick={() => {
                                   if (!user) {
-                                    router.push(`/masuk?redirect=${encodeURIComponent(`/buku/${id}`)}`);
+                                    router.push(`/masuk?redirect=${encodeURIComponent(`/buku/${slug}`)}`);
                                     return;
                                   }
                                   setReportTarget(rev);

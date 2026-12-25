@@ -21,6 +21,7 @@ Admin bekerja di **Workspace Admin** (`/admin`) dengan kendali penuh atas seluru
 ## 2. Pengelolaan Akun Pengguna (*Hybrid Delete* & Pemberian Peran)
 1. **CRUD Akun Warga:**
    - Menambah anggota baru, memperbarui data, mereset kata sandi ke default, dan membuka blokir permanen warga (akibat 3x blokir sementara).
+   - Admin hanya dapat mereset akun warga. Hanya Admin Master yang dapat mengelola akun Admin; reset kata sandi mencabut sesi lama dan mewajibkan penggantian kata sandi sebelum endpoint terautentikasi dapat digunakan kembali.
 2. **Penghapusan Akun:**
    - **Soft Delete (`deleted_at`):** Untuk warga yang sudah lulus/pindah atau sudah memiliki histori transaksi pinjaman/denda agar integritas data riwayat tetap terjaga.
    - **Hard Delete (Permanen):** Hanya untuk akun yang salah buat dan belum memiliki histori transaksi apa pun.

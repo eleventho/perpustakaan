@@ -48,6 +48,13 @@ Dokumen ini merupakan pedoman teknis lengkap untuk implementasi backend permanen
 - `kelas` dan `jurusan` wajib diisi untuk `siswa`; akun `guru` dan `staf` menyimpan `-` pada kedua kolom.
 - Peran akses (`warga`, `admin`, `admin_master`) tetap terpisah dari jabatan warga.
 
+### 1.5 Pengamanan Kata Sandi Awal
+
+- Jika `wajib_ganti_password` bernilai `true`, backend menolak sesi tersebut pada seluruh endpoint terautentikasi. Pengecualian hanya untuk membaca identitas minimum pada endpoint sesi, mengganti kata sandi, dan keluar.
+- Endpoint sesi untuk akun yang wajib mengganti kata sandi tidak mengembalikan data profil, pinjaman, denda, atau reservasi. Pengecekan ini harus dilakukan di lapisan server, bukan hanya melalui pengalihan halaman di klien.
+- Reset kata sandi mencabut seluruh sesi akun sasaran dan mengaktifkan kembali `wajib_ganti_password`. Admin hanya dapat mengelola akun warga; pengelolaan akun Admin hanya untuk Admin Master.
+- Sandi awal bersama tetap memiliki risiko: siapa pun yang mengetahui sandi tersebut dapat masuk dan menggantinya lebih dulu. Kewajiban ganti sandi di server membatasi akses API sebelum perubahan itu, tetapi tidak mencegah pengambilalihan akun melalui endpoint ganti sandi. Gunakan sandi sementara unik per akun atau alur pemulihan terverifikasi untuk menghilangkan risiko tersebut.
+
 ---
 
 ## 2. Kebijakan Penghapusan Akun (Hybrid Delete)

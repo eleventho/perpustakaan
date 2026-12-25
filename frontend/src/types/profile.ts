@@ -2,6 +2,7 @@ export interface UserLoanItem {
   id: string;
   kode_pinjaman: string;
   buku_id: string;
+  slug: string;
   judul: string;
   judul_buku: string;
   penulis: string;
@@ -24,6 +25,7 @@ export interface UserLoanItem {
 export interface UserQueueItem {
   id: string;
   buku_id: string;
+  slug: string;
   judul: string;
   judul_buku: string;
   penulis: string;

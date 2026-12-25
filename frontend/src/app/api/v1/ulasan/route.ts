@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
           buku: {
             select: {
               id: true,
+              slug: true,
               judul: true,
               penulis: true,
               cover_url: true,
@@ -60,6 +61,7 @@ export async function GET(request: NextRequest) {
         data: myReviews.map((u) => ({
           id: u.id,
           buku_id: u.buku_id,
+          slug: u.buku.slug,
           judul_buku: u.buku.judul,
           penulis_buku: u.buku.penulis,
           cover_url: u.buku.cover_url,

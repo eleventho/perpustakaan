@@ -5,12 +5,27 @@ import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 
 export async function GET() {
   try {
-    const sesi = await ambilSesiAktif();
+    const sesi = await ambilSesiAktif({
+      izinkanWajibGantiPassword: true,
+    });
     if (!sesi) {
       return NextResponse.json({ pengguna: null }, { status: 200 });
     }
 
     const u = sesi.pengguna;
+    if (u.wajib_ganti_password) {
+      return NextResponse.json({
+        pengguna: {
+          id: u.id,
+          konteks_peran_aktif: sesi.konteks_peran_aktif,
+          nomor_induk: u.nomor_induk,
+          nama_lengkap: u.nama_lengkap,
+          peran: u.peran,
+          is_admin_master: u.is_admin_master,
+          wajib_ganti_password: true,
+        },
+      });
+    }
 
     const [dendaAgg, reservasiAktif, pinjamanAktif, kebijakan] = await Promise.all([
       prisma.denda.aggregate({

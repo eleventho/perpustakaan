@@ -8,7 +8,7 @@ Dokumen ini menetapkan standar pembagian rute, strategi rendering, caching, pagi
 
 | Segmen Rute | Karakteristik | Strategi Rendering & Data |
 | :--- | :--- | :--- |
-| **`(public)`** (`/`, `/katalog`, `/pencarian`, `/buku/[id]`) | Dibaca banyak pengguna, data utama bersifat katalog publik | **Static Shell + Server Cache (`unstable_cache`, tag `katalog`, TTL 60s)** + query kolom minimal (`select`) + **Progressive / Load-More Loading** (render batch awal yang terlihat dulu, muat batch berikutnya saat scroll). |
+| **`(public)`** (`/`, `/katalog`, `/pencarian`, `/buku/[slug]`) | Dibaca banyak pengguna, data utama bersifat katalog publik | **Static Shell + Server Cache (`unstable_cache`, tag `katalog`, TTL 60s)** + query kolom minimal (`select`) + **Progressive / Load-More Loading** (render batch awal yang terlihat dulu, muat batch berikutnya saat scroll). |
 | **`(warga)`** (`/profil`, `/favorit`, `/notifikasi`) | Spesifik per akun login, harus selalu akurat | **Dynamic Route + `loading.tsx` Skeleton** + **Optimistic UI** pada aksi cepat (favorit, tandai dibaca) + **SSE Realtime (`/api/v1/realtime/stream?konteks=warga`)**. |
 | **`(admin)`** (`/admin/**`) | Operasional perpustakaan, butuh data real-time & konsisten | **Dynamic Route + `loading.tsx` Skeleton** + **SSE Realtime (`/api/v1/realtime/stream?konteks=admin`)** + transaksi atomik Prisma + `revalidateTag("katalog")` setelah mutasi stok/buku. |
 

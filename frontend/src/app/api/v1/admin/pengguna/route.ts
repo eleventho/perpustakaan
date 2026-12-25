@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { metric } from "@vercel/functions";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
-import { requireAdmin } from "@/server/auth";
+import {
+  adalahAdminMaster,
+  hapusSesiAktif,
+  requireAdmin,
+} from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { validatePasswordPolicy } from "@/server/password-policy";
 import { catatAuditCommit } from "@/server/audit";
@@ -48,6 +53,8 @@ const bulkUserSchema = z.discriminatedUnion("action", [
     ids: z.array(z.string().min(1)).min(1).max(100),
   }),
 ]);
+
+class KesalahanTargetPenggunaBerubah extends Error {}
 
 export async function GET(request: NextRequest) {
   try {
@@ -168,7 +175,7 @@ export async function POST(request: NextRequest) {
 
     const { nomor_induk, nama_lengkap, jabatan, kelas, jurusan, email, password, peran } = parsed.data;
 
-    if (peran === "admin" && !auth.pengguna.is_admin_master) {
+    if (peran === "admin" && !adalahAdminMaster(auth.pengguna)) {
       return problemResponse(
         403,
         "FORBIDDEN",
@@ -215,7 +222,7 @@ export async function POST(request: NextRequest) {
 
       await catatAuditCommit(tx, {
         pengguna_id: auth.pengguna.id,
-        konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+        konteks_peran: adalahAdminMaster(auth.pengguna) ? "admin_master" : "admin",
         aksi: "tambah_pengguna",
         pesan_commit: `Mendaftarkan akun ${user.nomor_induk} (${roles.join(", ")})`,
         tabel: "pengguna",
@@ -233,6 +240,10 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const startedAt = performance.now();
+  let ukurResetMassal = false;
+  let outcome: "success" | "failure" = "failure";
+
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
@@ -248,13 +259,37 @@ export async function PATCH(request: NextRequest) {
     const ids = [...new Set(parsed.data.ids)];
     const targets = await prisma.pengguna.findMany({
       where: { id: { in: ids }, deleted_at: null },
-      select: { id: true, is_admin_master: true, status_blokir: true },
+      select: {
+        id: true,
+        is_admin_master: true,
+        peran: true,
+        status_blokir: true,
+      },
     });
-    if (targets.some((target) => target.is_admin_master)) {
-      return problemResponse(403, "IMMUTABLE_MASTER", "Akun Terlindungi", "Akun Admin Master tidak dapat diproses massal.");
-    }
     if (targets.length !== ids.length) {
       return problemResponse(404, "USER_NOT_FOUND", "Pengguna Tidak Ditemukan", "Ada pengguna yang tidak ditemukan.");
+    }
+
+    const pengelolaAdminMaster = adalahAdminMaster(auth.pengguna);
+    const targetMencakupAdmin = targets.some(
+      (target) =>
+        target.is_admin_master ||
+        target.peran.includes("admin") ||
+        target.peran.includes("admin_master")
+    );
+    if (!pengelolaAdminMaster && targetMencakupAdmin) {
+      return problemResponse(
+        403,
+        "ADMIN_MASTER_DIPERLUKAN",
+        "Akun Admin Terlindungi",
+        "Hanya Admin Master yang dapat mengelola akun Admin."
+      );
+    }
+    if (
+      parsed.data.action !== "reset_password" &&
+      targets.some((target) => target.is_admin_master || target.peran.includes("admin_master"))
+    ) {
+      return problemResponse(403, "IMMUTABLE_MASTER", "Akun Terlindungi", "Akun Admin Master tidak dapat diproses massal.");
     }
 
     if (parsed.data.action === "blokir" && targets.some((target) => target.status_blokir !== "normal")) {
@@ -265,21 +300,42 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (parsed.data.action === "reset_password") {
+      ukurResetMassal = true;
       const passwordHash = await bcrypt.hash("Warga@1992", 10);
       await prisma.$transaction(async (tx) => {
-        await tx.pengguna.updateMany({
-          where: { id: { in: ids }, deleted_at: null, is_admin_master: false },
+        const perubahan = await tx.pengguna.updateMany({
+          where: {
+            id: { in: ids },
+            deleted_at: null,
+            ...(pengelolaAdminMaster
+              ? {}
+              : {
+                  is_admin_master: false,
+                  peran: { has: "warga" as const },
+                  NOT: { peran: { has: "admin" as const } },
+                }),
+          },
           data: { password_hash: passwordHash, wajib_ganti_password: true },
+        });
+        if (perubahan.count !== ids.length) {
+          throw new KesalahanTargetPenggunaBerubah();
+        }
+        await tx.sesi.deleteMany({
+          where: { pengguna_id: { in: ids } },
         });
         await catatAuditCommit(tx, {
           pengguna_id: auth.pengguna.id,
-          konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+          konteks_peran: pengelolaAdminMaster ? "admin_master" : "admin",
           aksi: "reset_password_massal",
           pesan_commit: `Mereset kata sandi massal ${ids.length} pengguna ke kata sandi default`,
           tabel: "pengguna",
           entitas_id: ids.join(","),
         });
       });
+      if (ids.includes(auth.pengguna.id)) {
+        await hapusSesiAktif();
+      }
+      outcome = "success";
       return NextResponse.json({ ok: true, diproses: ids.length });
     }
 
@@ -293,13 +349,26 @@ export async function PATCH(request: NextRequest) {
         return problemResponse(409, "USER_HAS_ACTIVE_DATA", "Pengguna Masih Memiliki Data Aktif", "Pengguna terpilih memiliki pinjaman, pengajuan, atau denda aktif sehingga tidak dapat dihapus.");
       }
       await prisma.$transaction(async (tx) => {
-        await tx.pengguna.updateMany({
-          where: { id: { in: ids }, deleted_at: null, is_admin_master: false },
+        const perubahan = await tx.pengguna.updateMany({
+          where: {
+            id: { in: ids },
+            deleted_at: null,
+            is_admin_master: false,
+            ...(pengelolaAdminMaster
+              ? {}
+              : {
+                  peran: { has: "warga" as const },
+                  NOT: { peran: { has: "admin" as const } },
+                }),
+          },
           data: { deleted_at: new Date() },
         });
+        if (perubahan.count !== ids.length) {
+          throw new KesalahanTargetPenggunaBerubah();
+        }
         await catatAuditCommit(tx, {
           pengguna_id: auth.pengguna.id,
-          konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+          konteks_peran: pengelolaAdminMaster ? "admin_master" : "admin",
           aksi: "hapus_pengguna_massal",
           pesan_commit: `Menghapus ${ids.length} pengguna`,
           tabel: "pengguna",
@@ -312,10 +381,23 @@ export async function PATCH(request: NextRequest) {
     const nextStatus = parsed.data.action === "blokir" ? "blokir_sementara" : "normal";
     const promotions: Array<{ id: string; pengguna_id: string; eksemplar_id: string | null }> = [];
     await prisma.$transaction(async (tx) => {
-      await tx.pengguna.updateMany({
-        where: { id: { in: ids }, deleted_at: null, is_admin_master: false },
+      const perubahan = await tx.pengguna.updateMany({
+        where: {
+          id: { in: ids },
+          deleted_at: null,
+          is_admin_master: false,
+          ...(pengelolaAdminMaster
+            ? {}
+            : {
+                peran: { has: "warga" as const },
+                NOT: { peran: { has: "admin" as const } },
+              }),
+        },
         data: { status_blokir: nextStatus, ...(nextStatus === "normal" ? { blokir_hingga: null } : {}) },
       });
+      if (perubahan.count !== ids.length) {
+        throw new KesalahanTargetPenggunaBerubah();
+      }
       if (nextStatus !== "normal") {
         const reservations = await tx.reservasi.findMany({
           where: { pengguna_id: { in: ids }, status: { in: ["menunggu", "siap_diambil"] } },
@@ -336,7 +418,7 @@ export async function PATCH(request: NextRequest) {
       }
       await catatAuditCommit(tx, {
         pengguna_id: auth.pengguna.id,
-        konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+        konteks_peran: pengelolaAdminMaster ? "admin_master" : "admin",
         aksi: parsed.data.action === "blokir" ? "blokir_pengguna_massal" : "buka_blokir_massal",
         pesan_commit: `${parsed.data.action === "blokir" ? "Memblokir" : "Membuka blokir"} ${ids.length} pengguna`,
         tabel: "pengguna",
@@ -350,7 +432,22 @@ export async function PATCH(request: NextRequest) {
     }
     return NextResponse.json({ ok: true, diproses: ids.length });
   } catch (err) {
+    if (err instanceof KesalahanTargetPenggunaBerubah) {
+      return problemResponse(
+        409,
+        "TARGET_PENGGUNA_BERUBAH",
+        "Izin Pengguna Berubah",
+        "Peran akun berubah saat diproses. Muat ulang data lalu coba kembali."
+      );
+    }
     console.error("Bulk pengguna PATCH error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memproses aksi massal pengguna.");
+  } finally {
+    if (ukurResetMassal) {
+      metric("admin.password.reset_bulk", 1, { outcome });
+      metric("admin.password.reset_bulk.duration_ms", performance.now() - startedAt, {
+        outcome,
+      });
+    }
   }
 }

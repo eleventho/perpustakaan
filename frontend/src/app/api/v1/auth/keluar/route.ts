@@ -19,7 +19,9 @@ export async function POST(request: NextRequest) {
   const mulai = performance.now();
   let hasil = "gagal";
   try {
-    const sesi = await ambilSesiAktif();
+    const sesi = await ambilSesiAktif({
+      izinkanWajibGantiPassword: true,
+    });
     const body = await request.json().catch(() => ({}));
     const parsed = keluarSchema.safeParse(body);
     if (!parsed.success) {
