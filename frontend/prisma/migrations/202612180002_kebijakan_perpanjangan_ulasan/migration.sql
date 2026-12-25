@@ -1,0 +1,8 @@
+ALTER TABLE "ajuan_perpanjangan"
+ADD COLUMN IF NOT EXISTS "diproses_pada" TIMESTAMP(3);
+
+ALTER TABLE "kebijakan_sistem"
+ADD COLUMN IF NOT EXISTS "jeda_perpanjangan_jam" INTEGER NOT NULL DEFAULT 24,
+ADD COLUMN IF NOT EXISTS "batas_percobaan_perpanjangan" INTEGER NOT NULL DEFAULT 2,
+ADD COLUMN IF NOT EXISTS "batas_ulasan_hari" INTEGER NOT NULL DEFAULT 10,
+ADD COLUMN IF NOT EXISTS "batas_laporan_ulasan_hari" INTEGER NOT NULL DEFAULT 3;

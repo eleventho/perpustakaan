@@ -1,0 +1,3415 @@
+openapi: 3.1.0
+info:
+  title: API Perpustakaan Digital SMK TI Bazma ("BILIK")
+  description: |
+    Kontrak API resmi sistem informasi perpustakaan digital BILIK - SMK TI Bazma di bawah Yayasan BAZMA.
+    Mencakup sirkulasi warga (pengajuan peminjaman, antrean FIFO, perpanjangan mandiri, denda) dan meja sirkulasi Admin.
+    Menggunakan format error terstandarisasi RFC 9457 (application/problem+json).
+  version: 1.0.0
+servers:
+  - url: /api/v1
+    description: Route Handlers Sementara Next.js / Server Backend Utama
+
+paths:
+  # ============================================================================
+  # 1. AUTENTIKASI & SESI
+  # ============================================================================
+  /auth/masuk:
+    post:
+      summary: Masuk ke Sistem (Login)
+      description: Otentikasi warga atau admin menggunakan Nomor Induk (NISN/NIP) dan kata sandi. Mengembalikan cookie httpOnly dan data sesi.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Berhasil masuk ke sistem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /auth/keluar:
+    post:
+      summary: Keluar dari Sistem (Logout)
+      description: Menghapus token sesi dari basis data. Jika akses Stock Opname atau Pekan Literasi masih aktif, kode sesi yang sesuai wajib disertakan sebelum logout.
+      operationId: logout
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeluarSesiRequest'
+      responses:
+        '200':
+          description: Berhasil keluar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sukses:
+                    type: boolean
+                    example: true
+                  pesan:
+                    type: string
+                    example: "Sesi berhasil diakhiri."
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /auth/konteks:
+    post:
+      summary: Beralih Workspace
+      description: |
+        Mengubah konteks peran aktif di server. Keluar dari Workspace Admin ke Warga saat cookie akses Stock Opname atau Pekan Literasi masih aktif wajib menyertakan kode sesi yang cocok.
+        Setelah perpindahan berhasil, cookie akses sesi yang aktif dicabut. Akses API Admin juga mensyaratkan konteks Admin aktif di server.
+      operationId: ubahKonteksPeranAktif
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KonteksSesiRequest'
+      responses:
+        '200':
+          description: Workspace aktif berhasil diubah
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, konteks_peran_aktif]
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  konteks_peran_aktif:
+                    type: string
+                    enum: [warga, admin, admin_master]
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /auth/me:
+    get:
+      summary: Informasi Profil Pengguna Aktif
+      description: Mengambil data pengguna yang sedang login berdasarkan cookie sesi, termasuk status denda aktif, blokir, dan reservasi aktif.
+      operationId: getMe
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PenggunaDetail'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /auth/ganti-password:
+    post:
+      summary: Ganti Kata Sandi
+      description: Mengubah kata sandi pengguna yang sedang masuk setelah memvalidasi kata sandi saat ini dan kebijakan keamanan.
+      operationId: gantiPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password_lama, password_baru]
+              properties:
+                password_lama:
+                  type: string
+                password_baru:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Kata sandi berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  wajib_ganti_password:
+                    type: boolean
+                    example: false
+        '400':
+          description: Kata sandi saat ini salah atau kata sandi baru sama dengan yang lama
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil:
+    patch:
+      summary: Perbarui Informasi Kontak
+      description: Memperbarui email dan/atau nomor telepon. Perubahan alamat email menghapus status verifikasi sebelumnya.
+      operationId: perbaruiProfil
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                email:
+                  type: [string, 'null']
+                  format: email
+                nomor_telepon:
+                  type: [string, 'null']
+                  description: 9 sampai 15 digit; tanda tambah dan spasi diperbolehkan.
+      responses:
+        '200':
+          description: Informasi kontak berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      email:
+                        type: [string, 'null']
+                        format: email
+                      email_terverifikasi_pada:
+                        type: [string, 'null']
+                        format: date-time
+                      nomor_telepon:
+                        type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          description: Alamat email sudah digunakan oleh akun lain
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil/notifikasi:
+    get:
+      summary: Ambil Preferensi Notifikasi Email
+      description: Mengambil preferensi email warga. Notifikasi dalam aplikasi tetap aktif dan pengiriman email belum tersedia.
+      operationId: ambilPreferensiNotifikasi
+      responses:
+        '200':
+          description: Preferensi notifikasi berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PreferensiNotifikasi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+    patch:
+      summary: Simpan Preferensi Notifikasi Email
+      description: Menyimpan pilihan kategori notifikasi email untuk warga yang sedang masuk.
+      operationId: simpanPreferensiNotifikasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferensiNotifikasi'
+      responses:
+        '200':
+          description: Preferensi notifikasi berhasil disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PreferensiNotifikasi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil/animasi-ascii:
+    patch:
+      summary: Simpan Preferensi Animasi ASCII
+      description: Menyimpan pilihan animasi pada akun warga. Nilai awal untuk seluruh akun adalah mati.
+      operationId: simpanPreferensiAnimasiAscii
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - animasi_ascii_beranda
+              properties:
+                animasi_ascii_beranda:
+                  type: boolean
+      responses:
+        '200':
+          description: Preferensi animasi berhasil disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - animasi_ascii_beranda
+                    properties:
+                      animasi_ascii_beranda:
+                        type: boolean
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /admin/denda:
+    get:
+      summary: Ambil Riwayat dan Denda Berjalan
+      description: Mengambil catatan denda yang tersimpan dan menghitung nominal berjalan untuk pinjaman yang belum dikembalikan.
+      operationId: daftar_denda_admin
+      responses:
+        '200':
+          description: Riwayat dan denda berjalan berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DendaAdminResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil/pelanggaran:
+    get:
+      summary: Ambil Riwayat Denda dan Pengajuan Tidak Diambil
+      description: Mengambil jumlah Pengajuan Tidak Diambil dalam 30 hari terakhir, riwayat catatan tersebut, denda tersimpan, dan nominal denda berjalan dari pinjaman yang belum dikembalikan.
+      operationId: ambilPelanggaranProfil
+      responses:
+        '200':
+          description: Riwayat pelanggaran berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PelanggaranProfilResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil/literasi:
+    get:
+      summary: Ambil Sesi Pekan Literasi Milik Warga
+      description: Mengambil sesi, status kehadiran, dan bacaan milik akun yang sedang masuk. Respons dipaginasi dan bersifat privat.
+      operationId: daftar_literasi_profil
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Daftar sesi literasi warga
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        status:
+                          type: string
+                          enum: [hadir, tidak_hadir]
+                        buku_id:
+                          type: [string, 'null']
+                        judul_buku:
+                          type: [string, 'null']
+                        penulis_buku:
+                          type: [string, 'null']
+                        halaman_dari:
+                          type: [integer, 'null']
+                        halaman_sampai:
+                          type: [integer, 'null']
+                        metode:
+                          type: [string, 'null']
+                          enum: [kiosk, mandiri, null]
+                        waktu_input:
+                          type: [string, 'null']
+                          format: date-time
+                        dapat_input:
+                          type: boolean
+                        sesi:
+                          type: object
+                          properties:
+                            slug:
+                              type: string
+                            judul:
+                              type: string
+                            status:
+                              type: string
+                              enum: [aktif, selesai]
+                            created_at:
+                              type: string
+                              format: date-time
+                            selesai_pada:
+                              type: [string, 'null']
+                              format: date-time
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMetadata'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /profil/literasi/{pesertaId}:
+    patch:
+      summary: Simpan Bacaan Mandiri
+      description: Guru atau staf mengisi atau mengubah bacaan saat sesi masih aktif.
+      operationId: simpan_bacaan_mandiri
+      parameters:
+        - name: pesertaId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [judul_buku, halaman_dari, halaman_sampai]
+              properties:
+                judul_buku:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                penulis_buku:
+                  type: [string, 'null']
+                  maxLength: 160
+                buku_id:
+                  type: [string, 'null']
+                halaman_dari:
+                  type: integer
+                  minimum: 1
+                halaman_sampai:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Bacaan tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [hadir]
+                      waktu_input:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: Input mandiri hanya untuk guru dan staf
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Sesi sudah selesai
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/literasi:
+    get:
+      summary: Daftar Sesi Pekan Literasi
+      description: Mengambil sesi dengan pencarian judul dan filter tanggal.
+      operationId: daftar_sesi_literasi
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: dari
+          in: query
+          description: Tanggal awal, format YYYY-MM-DD
+          schema:
+            type: string
+            format: date
+        - name: sampai
+          in: query
+          description: Tanggal akhir, format YYYY-MM-DD
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Daftar sesi dan ringkasan peserta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        slug:
+                          type: string
+                        judul:
+                          type: string
+                        status:
+                          type: string
+                          enum: [aktif, selesai]
+                        created_at:
+                          type: string
+                          format: date-time
+                        selesai_pada:
+                          type: [string, 'null']
+                          format: date-time
+                        dibuat_oleh:
+                          type: string
+                        total_warga:
+                          type: integer
+                        hadir:
+                          type: integer
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+    post:
+      summary: Buat Sesi Pekan Literasi
+      description: Membuat sesi aktif, menginisialisasi peserta warga, dan mengirim notifikasi.
+      operationId: buat_sesi_literasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [judul, pin]
+              properties:
+                judul:
+                  type: string
+                  minLength: 3
+                  maxLength: 120
+                pin:
+                  type: string
+                  pattern: '^\d{4,12}$'
+      responses:
+        '201':
+          description: Sesi berhasil dibuat dan cookie akses HttpOnly diterbitkan
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      slug:
+                        type: string
+                      judul:
+                        type: string
+                      created_at:
+                        type: string
+                        format: date-time
+                      total_warga:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+    delete:
+      summary: Arsipkan Sesi Pekan Literasi
+      description: Mengarsipkan satu atau beberapa sesi yang sudah selesai.
+      operationId: arsipkan_sesi_literasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Sesi diarsipkan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      jumlah:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          description: Sesi aktif tidak dapat diarsipkan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/literasi/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Ambil Detail Sesi Literasi
+      description: |
+        Sesi aktif hanya mengembalikan detail setelah PIN diverifikasi dan akses sesi terikat pada cookie HttpOnly.
+        Detail sesi selesai tetap dapat dibaca tanpa PIN.
+      operationId: detail_sesi_literasi
+      responses:
+        '200':
+          description: Detail sesi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      slug:
+                        type: string
+                      judul:
+                        type: string
+                      status:
+                        type: string
+                        enum: [aktif, selesai]
+                      peserta:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            status:
+                              type: string
+                              enum: [hadir, tidak_hadir]
+                            judul_buku:
+                              type: [string, 'null']
+                            halaman_dari:
+                              type: [integer, 'null']
+                            halaman_sampai:
+                              type: [integer, 'null']
+                            metode:
+                              type: [string, 'null']
+                              enum: [kiosk, mandiri, null]
+                            waktu_input:
+                              type: [string, 'null']
+                              format: date-time
+                            pengguna:
+                              type: object
+                              properties:
+                                id:
+                                  type: string
+                                nama_lengkap:
+                                  type: string
+                                nomor_induk:
+                                  type: string
+                                jabatan:
+                                  type: string
+                                  enum: [siswa, guru, staf]
+                                kelas:
+                                  type: string
+                                jurusan:
+                                  type: string
+                      ringkasan:
+                        type: object
+                        properties:
+                          total:
+                            type: integer
+                          hadir:
+                            type: integer
+                          tidak_hadir:
+                            type: integer
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN sesi diperlukan untuk sesi aktif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Sesi tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    patch:
+      summary: Selesaikan Sesi Literasi
+      description: Menutup sesi setelah PIN sesi divalidasi.
+      operationId: selesaikan_sesi_literasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aksi, pin]
+              properties:
+                aksi:
+                  type: string
+                  enum: [selesaikan]
+                pin:
+                  type: string
+                  pattern: '^\d{4,12}$'
+      responses:
+        '200':
+          description: Sesi selesai dan cookie akses HttpOnly dihapus
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [selesai]
+                      selesai_pada:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN tidak cocok
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Sesi sudah selesai
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/literasi/{slug}/pin:
+    post:
+      summary: Verifikasi PIN Sesi
+      operationId: verifikasi_pin_literasi
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin:
+                  type: string
+                  pattern: '^\d{4,12}$'
+                aksi:
+                  type: string
+                  enum: [buka, keluar]
+                  default: buka
+      responses:
+        '200':
+          description: PIN sesuai; akses sesi diperbarui pada cookie HttpOnly
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      valid:
+                        type: boolean
+                      status:
+                        type: string
+                        enum: [aktif, selesai]
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN tidak cocok
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /admin/literasi/{slug}/peserta:
+    get:
+      summary: Cocokkan Kartu Warga dengan Peserta Sesi
+      description: Memeriksa nomor induk pada basis data dan mengembalikan peserta sesi aktif yang cocok.
+      operationId: cocokkan_kartu_peserta_literasi
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: nomor_induk
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      responses:
+        '200':
+          description: Peserta ditemukan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      status:
+                        type: string
+                        enum: [hadir, tidak_hadir]
+                      buku_id:
+                        type: [string, 'null']
+                      judul_buku:
+                        type: [string, 'null']
+                      penulis_buku:
+                        type: [string, 'null']
+                      halaman_dari:
+                        type: [integer, 'null']
+                      halaman_sampai:
+                        type: [integer, 'null']
+                      metode:
+                        type: [string, 'null']
+                        enum: [kiosk, mandiri, null]
+                      waktu_input:
+                        type: [string, 'null']
+                        format: date-time
+                      pengguna:
+                        type: object
+                        properties:
+                          id:
+                            type: string
+                          nama_lengkap:
+                            type: string
+                          nomor_induk:
+                            type: string
+                          jabatan:
+                            type: string
+                            enum: [siswa, guru, staf]
+                          kelas:
+                            type: string
+                          jurusan:
+                            type: string
+                      penginput:
+                        type: [object, 'null']
+                        properties:
+                          nama_lengkap:
+                            type: string
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN sesi diperlukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Sesi atau peserta tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Sesi sudah selesai
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+    patch:
+      summary: Ubah Catatan Bacaan Peserta
+      description: Input atau ubah bacaan kiosk, atau hapus perubahan agar peserta kembali tidak hadir.
+      operationId: ubah_bacaan_peserta_literasi
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [aksi, peserta_id, judul_buku, halaman_dari, halaman_sampai]
+                  properties:
+                    aksi:
+                      type: string
+                      enum: [input, ubah]
+                    peserta_id:
+                      type: string
+                    buku_id:
+                      type: [string, 'null']
+                    judul_buku:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    penulis_buku:
+                      type: [string, 'null']
+                      maxLength: 160
+                    halaman_dari:
+                      type: integer
+                      minimum: 1
+                    halaman_sampai:
+                      type: integer
+                      minimum: 1
+                - type: object
+                  required: [aksi, peserta_id]
+                  properties:
+                    aksi:
+                      type: string
+                      enum: [hapus]
+                    peserta_id:
+                      type: string
+      responses:
+        '200':
+          description: Catatan bacaan tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      peserta_id:
+                        type: string
+                      status:
+                        type: string
+                        enum: [hadir, tidak_hadir]
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN sesi diperlukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Sesi sudah selesai
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/literasi/{slug}/peserta/{pesertaId}:
+    get:
+      summary: Ambil Jejak Audit Peserta Literasi
+      operationId: jejak_audit_peserta_literasi
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: pesertaId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Riwayat perubahan peserta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      status:
+                        type: string
+                        enum: [hadir, tidak_hadir]
+                      pengguna:
+                        type: object
+                        properties:
+                          nama_lengkap:
+                            type: string
+                          nomor_induk:
+                            type: string
+                      riwayat:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            aksi:
+                              type: string
+                              enum: [input, ubah, hapus]
+                            metode:
+                              type: [string, 'null']
+                              enum: [kiosk, mandiri, null]
+                            data_sebelum: {}
+                            data_sesudah: {}
+                            created_at:
+                              type: string
+                              format: date-time
+                            pengubah:
+                              type: object
+                              properties:
+                                nama_lengkap:
+                                  type: string
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: PIN sesi diperlukan untuk membaca audit pada sesi aktif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Peserta tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /admin/literasi/buku:
+    get:
+      summary: Cari Buku atau Barcode untuk Literasi
+      operationId: cari_buku_literasi
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+      responses:
+        '200':
+          description: Hasil pencarian katalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        judul:
+                          type: string
+                        penulis:
+                          type: string
+                        cocok_barcode:
+                          type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  # ============================================================================
+  # 2. KATALOG & DETAIL BUKU
+  # ============================================================================
+  /katalog/kategori:
+    get:
+      summary: Daftar Kategori Buku
+      description: Mengambil kategori buku dan jumlah koleksinya. Respons publik di-cache selama 300 detik pada CDN.
+      operationId: getKategoriKatalog
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Kategori'
+
+  /katalog:
+    get:
+      summary: Pencarian & Eksplorasi Katalog Buku
+      description: Menampilkan halaman terbatas buku. Respons API tetap privat karena status favorit dipersonalisasi; halaman katalog publik dapat menggunakan cache internal server.
+      operationId: getKatalog
+      parameters:
+        - name: q
+          in: query
+          description: Kata kunci pencarian judul, penulis, atau ISBN
+          schema:
+            type: string
+        - name: kategori
+          in: query
+          description: Slug kategori buku (misal teknologi-sija, keislaman)
+          schema:
+            type: string
+        - name: penulis
+          in: query
+          description: Filter berdasarkan penulis
+          schema:
+            type: string
+        - name: tersedia
+          in: query
+          description: Batasi pada buku dengan eksemplar tersedia jika bernilai true
+          schema:
+            type: boolean
+        - name: exclude
+          in: query
+          description: Daftar ID buku yang dipisahkan koma untuk dikecualikan
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [relevan, az, za, terbaru]
+            default: relevan
+        - name: cursor
+          in: query
+          description: ID buku terakhir pada halaman sebelumnya
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 48
+            default: 12
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KatalogResponse'
+
+  /buku/{id}:
+    get:
+      summary: Detail Informasi Buku
+      description: Mengambil data lengkap satu judul buku termasuk ringkasan eksemplar dan sinopsis.
+      operationId: getBukuById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BukuDetail'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  # ============================================================================
+  # STOCK OPNAME
+  # ============================================================================
+  /admin/opname:
+    get:
+      summary: Daftar Sesi Stock Opname
+      description: Mengembalikan daftar sesi beserta jumlah pinjaman aktif yang menjadi prasyarat pembuatan sesi.
+      operationId: daftarSesiOpname
+      responses:
+        '200':
+          description: Daftar sesi dan prasyarat berhasil dimuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, prasyarat]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OpnameSesiRingkasan'
+                  prasyarat:
+                    $ref: '#/components/schemas/OpnamePrasyarat'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+    post:
+      summary: Buat Sesi Stock Opname
+      description: |
+        Menolak pembuatan sesi jika masih ada pinjaman aktif atau sesi opname belum tuntas.
+        Jika tidak ada pinjaman aktif, pengajuan peminjaman dan antrean aktif dibatalkan, warga terdampak diberi notifikasi, lalu snapshot eksemplar dibuat dalam satu transaksi. Kode akses disimpan sebagai hash; cookie HttpOnly terikat ke sesi login diterbitkan setelah sesi dibuat.
+      operationId: buatSesiOpname
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameBuatSesiRequest'
+      responses:
+        '201':
+          description: Sesi dan snapshot berhasil dibuat; cookie akses sesi diterbitkan
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpnameSesiDibuat'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/opname/prasyarat:
+    get:
+      summary: Periksa Prasyarat Stock Opname
+      operationId: cekPrasyaratOpname
+      responses:
+        '200':
+          description: Prasyarat sesi berhasil diperiksa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpnamePrasyarat'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+
+  /admin/opname/{id}:
+    get:
+      summary: Detail Sesi Stock Opname
+      description: Detail sesi berlangsung hanya tersedia setelah kode akses divalidasi dan cookie HttpOnly sesi diterbitkan. Sesi yang tidak aktif dapat dilihat tanpa kode.
+      operationId: detailSesiOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Snapshot dan hasil sesi berhasil dimuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpnameSesiDetail'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          description: Kode akses sesi diperlukan untuk sesi berlangsung
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  /admin/opname/{id}/akses:
+    post:
+      summary: Verifikasi Kode Akses Sesi
+      operationId: verifikasiAksesOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameKodeAksesRequest'
+      responses:
+        '200':
+          description: Kode akses valid; aksi buka menerbitkan cookie dan aksi keluar menghapusnya
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          description: Sesi tidak aktif atau tidak memiliki kode akses
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/opname/{id}/pindai:
+    post:
+      summary: Pindai Eksemplar Stock Opname
+      description: |
+        Memvalidasi barcode terhadap snapshot sesi dan menyimpan kondisi tersedia atau rusak.
+        Barcode di luar snapshot dan pemindaian duplikat ditolak tanpa mengganti hasil yang telah tersimpan.
+        Respons berisi metadata buku serta jumlah verifikasi aktual dari sesi, bukan nilai simulasi klien.
+        Endpoint menggunakan cookie HttpOnly dari verifikasi kode akses; kode tidak dikirim ulang pada setiap scan.
+      operationId: pindaiEksemplarOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnamePindaiRequest'
+      responses:
+        '200':
+          description: Eksemplar berhasil diverifikasi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OpnameHasilPindai'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/opname/{id}/selesai:
+    post:
+      summary: Selesaikan Pemindaian Stock Opname
+      description: Menetapkan sesi ke status menunggu konfirmasi dan menandai eksemplar yang belum dipindai sebagai hilang pada hasil sesi. Inventaris utama belum berubah.
+      operationId: selesaikanSesiOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameSelesaiRequest'
+      responses:
+        '200':
+          description: Sesi menunggu konfirmasi Admin; cookie akses sesi dihapus
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OpnameStatusSesi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+
+  /admin/opname/{id}/konfirmasi:
+    post:
+      summary: Konfirmasi Hasil Stock Opname
+      description: Memeriksa status snapshot, menerapkan kondisi akhir ke inventaris dalam satu transaksi, dan mencatat audit.
+      operationId: konfirmasiSesiOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameKonfirmasiRequest'
+      responses:
+        '200':
+          description: Hasil sesi diterapkan ke inventaris; cookie akses sesi dihapus
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OpnameKonfirmasiResult'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /admin/opname/{id}/batal:
+    post:
+      summary: Batalkan Sesi Stock Opname
+      description: Membatalkan sesi tanpa mengubah status inventaris utama.
+      operationId: batalkanSesiOpname
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpnameBatalRequest'
+      responses:
+        '200':
+          description: Sesi dibatalkan; cookie akses sesi dihapus
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OpnameStatusSesi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /buku/{id}/kelayakan:
+    get:
+      summary: Cek Kelayakan Pengajuan atau Antrean Pengguna
+      description: |
+        Memeriksa apakah warga yang sedang login berhak mengajukan peminjaman atau masuk antrean pada buku ini.
+        Memeriksa aturan: bebas pinjaman aktif, bebas denda aktif, bebas sanksi blokir, dan sisa kuota antrean.
+      operationId: checkKelayakanBuku
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KelayakanResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  # ============================================================================
+  # 3. PENGAJUAN & ANTREAN FIFO
+  # ============================================================================
+  /reservasi/saya:
+    get:
+      summary: Status Reservasi Aktif Warga
+      description: Mengambil informasi reservasi aktif milik pengguna, termasuk pengajuan siap diambil dan posisi antrean FIFO.
+      operationId: getReservasiSaya
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    anyOf:
+                      - $ref: '#/components/schemas/ReservasiDetail'
+                      - type: 'null'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /reservasi/pengajuan:
+    post:
+      summary: Ajukan Peminjaman Eksemplar Tersedia
+      description: |
+        Mengajukan peminjaman untuk buku yang memiliki eksemplar berstatus 'tersedia'.
+        Eksemplar dialokasikan secara atomik dan ditahan selama batas pengambilan. `durasi_hari` mencatat permintaan warga, bukan persetujuan akhir.
+        Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
+      operationId: createPengajuan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [buku_id]
+              properties:
+                buku_id:
+                  type: string
+                durasi_hari:
+                  type: integer
+                  minimum: 1
+                  maximum: 14
+                  default: 7
+      responses:
+        '201':
+          description: Pengajuan peminjaman berhasil dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservasiDetail'
+        '400':
+          $ref: '#/components/responses/ProblemConflict'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+
+  /reservasi/antre:
+    post:
+      summary: Masuk Antrean Online (FIFO)
+      description: |
+        Mengantre judul buku yang tidak memiliki eksemplar berstatus tersedia.
+        Posisi antrean dihitung berdasarkan waktu pembuatan dan id. Jika stok tersedia, antrean terdepan menjadi pengajuan peminjaman dengan durasi permintaan tetap tersimpan.
+        Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
+      operationId: createAntrean
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [buku_id]
+              properties:
+                buku_id:
+                  type: string
+                durasi_hari:
+                  type: integer
+                  minimum: 1
+                  maximum: 14
+                  default: 7
+      responses:
+        '201':
+          description: Berhasil masuk ke nomor antrean
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservasiDetail'
+                  posisi_antrean:
+                    type: integer
+                    nullable: true
+        '400':
+          $ref: '#/components/responses/ProblemConflict'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+
+  /reservasi/{id}/batal:
+    post:
+      summary: Batalkan Pengajuan atau Antrean Aktif
+      description: Membatalkan reservasi secara sukarela sebelum batas waktu berakhir. Jika yang dibatalkan adalah pengajuan siap diambil, eksemplar otomatis dialihkan ke antrean berikutnya atau kembali ke stok umum.
+      operationId: cancelReservasi
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sukses:
+                    type: boolean
+                    example: true
+                  pesan:
+                    type: string
+                    example: "Reservasi berhasil dibatalkan."
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  /reservasi/{id}/kedaluwarsa:
+    post:
+      summary: Proses Pengajuan yang Melewati Batas Pengambilan
+      description: |
+        Memproses kedaluwarsa pengajuan milik warga yang sedang masuk jika batas pengambilan telah lewat.
+        Operasi ini idempoten. Jika tenggat belum lewat, server mengembalikan status dan waktu server agar hitung mundur dapat mencoba kembali.
+      operationId: prosesKedaluwarsaReservasi
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Status pengajuan terbaru
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [status, waktu_tenggat, waktu_server]
+                    properties:
+                      status:
+                        type: string
+                        enum: [menunggu, siap_diambil, kedaluwarsa, selesai, batal, ditolak]
+                      waktu_tenggat:
+                        type: string
+                        format: date-time
+                        nullable: true
+                      waktu_server:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  # ============================================================================
+  # 4. PINJAMAN, PERPANJANGAN & DENDA
+  # ============================================================================
+  /pinjaman/saya:
+    get:
+      summary: Riwayat & Pinjaman Aktif Warga
+      description: Mengambil pinjaman aktif dan satu halaman riwayat pinjaman warga. Respons privat, tidak di-cache CDN.
+      operationId: getPinjamanSaya
+      parameters:
+        - name: riwayat_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: riwayat_limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PinjamanSayaResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /perpanjangan:
+    post:
+      summary: Ajukan Perpanjangan Pinjaman
+      description: |
+        Mengajukan perpanjangan durasi pinjaman untuk buku yang sedang aktif dipinjam.
+        Wajib menyertakan alasan. Admin akan memproses dan dapat menyesuaikan durasi hari sebelum konfirmasi.
+      operationId: createAjuanPerpanjangan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AjuanPerpanjanganRequest'
+      responses:
+        '201':
+          description: Ajuan perpanjangan berhasil dikirim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AjuanPerpanjanganDetail'
+        '400':
+          $ref: '#/components/responses/ProblemConflict'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /denda/saya:
+    get:
+      summary: Daftar Tagihan & Riwayat Denda Warga
+      description: Mengambil seluruh riwayat denda keterlambatan warga, baik yang masih berstatus belum lunas maupun yang sudah lunas/dibebaskan.
+      operationId: getDendaSaya
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_belum_lunas:
+                    type: integer
+                    example: 1500
+                  riwayat:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DendaDetail'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  # ============================================================================
+  # 5. FAVORIT, PENGUMUMAN & NOTIFIKASI
+  # ============================================================================
+  /ulasan:
+    get:
+      summary: Daftar Ulasan Buku atau Milik Warga
+      description: Mengambil halaman ulasan publik suatu buku dengan buku_id, atau ulasan akun sendiri dengan saya=1.
+      operationId: daftarUlasan
+      parameters:
+        - name: buku_id
+          in: query
+          schema:
+            type: string
+        - name: saya
+          in: query
+          schema:
+            type: string
+            enum: ['1']
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Halaman ulasan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMetadata'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    post:
+      summary: Tulis atau Ubah Ulasan
+      operationId: simpanUlasan
+      responses:
+        '201':
+          description: Ulasan tersimpan
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    delete:
+      summary: Hapus Ulasan Milik Sendiri
+      operationId: hapusUlasan
+      parameters:
+        - name: buku_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ulasan dihapus
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /favorit:
+    get:
+      summary: Daftar Buku Favorit Warga
+      description: Mengambil halaman daftar buku favorit milik pengguna yang sedang login. Respons privat, tidak di-cache CDN.
+      operationId: getFavorit
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [terbaru, terlama]
+            default: terbaru
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BukuRingkas'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMetadata'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    post:
+      summary: Tambah atau Hapus Buku dari Favorit
+      description: Membalik status favorit berdasarkan buku_id milik akun yang sedang masuk.
+      operationId: toggleFavorit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [buku_id]
+              properties:
+                buku_id:
+                  type: string
+      responses:
+        '201':
+          description: Buku ditambahkan ke favorit
+        '200':
+          description: Buku dihapus dari favorit
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /pengumuman:
+    get:
+      summary: Daftar Pengumuman & Hero Banner
+      description: Mengambil pengumuman aktif dan banner literasi sekolah untuk halaman utama.
+      operationId: getPengumuman
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Pengumuman'
+
+  /notifikasi:
+    get:
+      summary: Notifikasi Masuk Pengguna
+      description: Mengambil daftar pemberitahuan sirkulasi (batas pengambilan, jatuh tempo, dan denda).
+      operationId: getNotifikasi
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  unread_count:
+                    type: integer
+                    example: 1
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notifikasi'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /notifikasi/perangkat:
+    get:
+      summary: Baca Kesiapan Notifikasi Perangkat
+      description: Mengambil kunci publik VAPID untuk PWA dan memerlukan sesi pengguna.
+      operationId: ambilKesiapanNotifikasiPerangkat
+      responses:
+        '200':
+          description: Status konfigurasi notifikasi perangkat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [tersedia, kunci_publik]
+                    properties:
+                      tersedia:
+                        type: boolean
+                      kunci_publik:
+                        type: string
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+    post:
+      summary: Daftarkan Notifikasi Perangkat
+      description: Menautkan endpoint push dan kunci enkripsi perangkat ke akun yang sedang masuk.
+      operationId: daftarkanNotifikasiPerangkat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifikasiPerangkatRequest'
+      responses:
+        '201':
+          description: Langganan perangkat tersimpan
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '503':
+          description: Konfigurasi VAPID belum tersedia
+    delete:
+      summary: Hapus Notifikasi Perangkat
+      description: Menghapus langganan push perangkat dari akun yang sedang masuk.
+      operationId: hapusNotifikasiPerangkat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifikasiPerangkatDeleteRequest'
+      responses:
+        '200':
+          description: Langganan perangkat dihapus
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /notifikasi/{id}/baca:
+    patch:
+      summary: Tandai Notifikasi Telah Dibaca
+      operationId: markNotifikasiRead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sukses:
+                    type: boolean
+                    example: true
+
+  # ============================================================================
+  # 6. MEJA SIRKULASI ADMIN (STAFF DESK ENDPOINTS)
+  # ============================================================================
+  /staff/sirkulasi/scan-warga:
+    post:
+      summary: Validasi Identitas Warga di Meja Admin
+      description: |
+        Dipanggil saat admin melakukan scan kartu anggota atau input manual NISN/identitas warga.
+        Mengembalikan ringkasan data warga, kelayakan pinjam, status denda aktif, pinjaman berjalan, atau ajuan pengajuan peminjaman siap diambil.
+      operationId: staffScanWarga
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nomor_induk]
+              properties:
+                nomor_induk:
+                  type: string
+                  description: NISN untuk siswa atau NIP/ID untuk guru/staf
+                  example: "0061234567"
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffScanWargaResult'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  /staff/sirkulasi/scan-eksemplar:
+    post:
+      summary: Scan Barcode Eksemplar Buku Fisik
+      description: |
+        Dipanggil saat admin melakukan scan barcode eksemplar fisik buku (`EXM-xxxx-xx`).
+        Memeriksa apakah eksemplar berstatus 'tersedia' untuk dipinjam langsung, atau berstatus 'direservasi' oleh warga tertentu.
+        Jika seluruh stok umum kosong atau direservasi, sistem menampilkan notifikasi stok penuh dan menolak pengisian pinjam offline.
+      operationId: staffScanEksemplar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nomor_induk_eksemplar]
+              properties:
+                nomor_induk_eksemplar:
+                  type: string
+                  example: "EXM-0051-03"
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffScanEksemplarResult'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  /admin/sirkulasi/konfirmasi-pinjam:
+    post:
+      summary: Konfirmasi Peminjaman Buku di Meja Admin
+      description: |
+        Menyelesaikan transaksi peminjaman (baik alur Pengajuan Peminjaman Online maupun Pinjam Langsung Offline).
+        Admin dapat menyetujui durasi yang diminta warga atau mengubahnya. Jika tidak ada reservasi, gunakan durasi standar dari kebijakan.
+        Permintaan ditolak dengan HTTP 409 selama sesi Stock Opname berstatus berlangsung atau menunggu konfirmasi.
+      operationId: staffKonfirmasiPinjam
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffKonfirmasiPinjamRequest'
+      responses:
+        '201':
+          description: Transaksi peminjaman berhasil dicatat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffTransaksiPinjamResult'
+        '400':
+          $ref: '#/components/responses/ProblemConflict'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+
+  /staff/sirkulasi/kembali:
+    post:
+      summary: Proses Pengembalian Buku Fisik
+      description: |
+        Admin menerima pengembalian buku fisik.
+        Sistem mengenakan tarif denda pertama saat waktu jatuh tempo terlewati, lalu menambah satu tarif setiap 24 jam. Akrual berhenti saat buku dikembalikan; Cron hanya merekonsiliasi catatan denda dan pemberitahuan.
+        Jika terlambat, otomatis menerbitkan data denda belum lunas dan menghalangi peminjaman baru sampai dilunasi.
+        Jika ada antrean online FIFO untuk judul ini, antrean terdepan berubah menjadi pengajuan peminjaman siap diambil.
+      operationId: staffKembalikanBuku
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nomor_induk_eksemplar]
+              properties:
+                nomor_induk_eksemplar:
+                  type: string
+                  example: "EXM-0051-01"
+                kondisi:
+                  type: string
+                  enum: [baik, rusak, hilang]
+                  default: baik
+                catatan:
+                  type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffKembaliResult'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+
+  /staff/denda/{id}/bayar:
+    post:
+      summary: Pelunasan Denda Keterlambatan di Meja Admin
+      description: Admin hanya dapat melunasi denda setelah pinjaman diselesaikan melalui pengembalian atau konfirmasi kondisi rusak/hilang. Setiap pinjaman memiliki satu catatan denda final.
+      operationId: staffPelunasanDenda
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sukses:
+                    type: boolean
+                    example: true
+                  pesan:
+                    type: string
+                    example: "Denda berhasil dilunasi. Hak sirkulasi warga telah dipulihkan."
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+
+components:
+  # ============================================================================
+  # SCHEMAS
+  # ============================================================================
+  schemas:
+    PaginationMetadata:
+      type: object
+      required: [page, limit, total, total_pages]
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+    LoginRequest:
+      type: object
+      required: [nomor_induk, password]
+      properties:
+        nomor_induk:
+          type: string
+          example: "0061234567"
+        password:
+          type: string
+          format: password
+          example: "Bilik2026!"
+
+    KeluarSesiRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib jika terdapat akses sesi aktif dengan kode akses.
+        alamat_endpoint:
+          type: string
+          maxLength: 2048
+          description: Endpoint langganan notifikasi perangkat yang akan dilepas.
+
+    KonteksSesiRequest:
+      type: object
+      additionalProperties: false
+      required: [konteks_peran_aktif]
+      properties:
+        konteks_peran_aktif:
+          type: string
+          enum: [warga, admin, admin_master]
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib untuk keluar dari sesi Stock Opname atau Pekan Literasi aktif.
+
+    PreferensiNotifikasi:
+      type: object
+      required:
+        - email_pengajuan_antrean
+        - email_peminjaman_pengembalian
+        - email_denda_pelanggaran
+        - email_pengumuman
+        - email_koleksi_baru
+        - email_aktivitas_literasi
+      properties:
+        email_pengajuan_antrean:
+          type: boolean
+        email_peminjaman_pengembalian:
+          type: boolean
+        email_denda_pelanggaran:
+          type: boolean
+        email_pengumuman:
+          type: boolean
+        email_koleksi_baru:
+          type: boolean
+        email_aktivitas_literasi:
+          type: boolean
+
+    NotifikasiPerangkatRequest:
+      type: object
+      required: [alamat_endpoint, kunci_p256dh, kunci_auth]
+      properties:
+        alamat_endpoint:
+          type: string
+          format: uri
+        kunci_p256dh:
+          type: string
+        kunci_auth:
+          type: string
+
+    NotifikasiPerangkatDeleteRequest:
+      type: object
+      required: [alamat_endpoint]
+      properties:
+        alamat_endpoint:
+          type: string
+          format: uri
+
+    DendaAdminResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nama_peminjam:
+                type: string
+              nomor_induk:
+                type: string
+              keterangan_warga:
+                type: string
+              judul_buku:
+                type: string
+              kode_barcode:
+                type: string
+              jumlah_hari_terlambat:
+                type: integer
+              nominal:
+                type: integer
+              status:
+                type: string
+                enum: [belum_lunas, lunas, dibebaskan]
+              dilunasi_pada:
+                type: [string, 'null']
+                format: date-time
+              created_at:
+                type: string
+                format: date-time
+        denda_berjalan:
+          type: array
+          items:
+            type: object
+            properties:
+              pinjaman_id:
+                type: string
+              nama_peminjam:
+                type: string
+              nomor_induk:
+                type: string
+              keterangan_warga:
+                type: string
+              judul_buku:
+                type: string
+              kode_barcode:
+                type: string
+              tanggal_jatuh_tempo:
+                type: string
+                format: date-time
+              jumlah_hari_terlambat:
+                type: integer
+              nominal:
+                type: integer
+
+    PelanggaranProfilResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            jumlah_pengajuan_tidak_diambil_30_hari:
+              type: integer
+            batas_pengajuan_tidak_diambil:
+              type: integer
+            pengajuan_tidak_diambil:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  tercatat_pada:
+                    type: string
+                    format: date-time
+                  kode_reservasi:
+                    type: string
+                  judul_buku:
+                    type: string
+            total_denda_belum_lunas:
+              type: integer
+            denda_berjalan:
+              type: array
+              items:
+                type: object
+                properties:
+                  pinjaman_id:
+                    type: string
+                  judul_buku:
+                    type: string
+                  tanggal_jatuh_tempo:
+                    type: string
+                    format: date-time
+                  jumlah_hari_terlambat:
+                    type: integer
+                  nominal:
+                    type: integer
+            denda:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  nominal:
+                    type: integer
+                  jumlah_hari_terlambat:
+                    type: integer
+                  status:
+                    type: string
+                    enum: [belum_lunas, lunas, dibebaskan]
+                  created_at:
+                    type: string
+                    format: date-time
+                  judul_buku:
+                    type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        sukses:
+          type: boolean
+          example: true
+        pengguna:
+          $ref: '#/components/schemas/PenggunaDetail'
+
+    PenggunaDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        kode_pinjaman:
+          type: string
+          example: "PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0"
+        nomor_induk:
+          type: string
+        nama:
+          type: string
+        email:
+          type: string
+          nullable: true
+        peran:
+          type: string
+          enum: [admin, admin_master, warga]
+        jabatan:
+          type: string
+          enum: [siswa, guru, staf]
+        kelas:
+          type: string
+          description: Kelas siswa, atau "-" untuk guru dan staf.
+        jurusan:
+          type: string
+          description: Jurusan siswa, atau "-" untuk guru dan staf.
+        is_blocked:
+          type: boolean
+        blocked_until:
+          type: string
+          format: date-time
+          nullable: true
+        denda_aktif:
+          type: integer
+          example: 0
+        foto_url:
+          type: string
+          nullable: true
+
+    Kategori:
+      type: object
+      properties:
+        id:
+          type: string
+        kode_pinjaman:
+          type: string
+          example: "PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0"
+        nama:
+          type: string
+        slug:
+          type: string
+        deskripsi:
+          type: string
+          nullable: true
+        jumlah_judul:
+          type: integer
+          example: 22
+
+    BukuRingkas:
+      type: object
+      properties:
+        id:
+          type: string
+        judul:
+          type: string
+        penulis:
+          type: string
+        isbn:
+          type: string
+        nomor_panggil:
+          type: string
+        kategori_nama:
+          type: string
+        cover_url:
+          type: string
+          nullable: true
+        total_eksemplar:
+          type: integer
+        eksemplar_tersedia:
+          type: integer
+        eksemplar_direservasi:
+          type: integer
+        jumlah_antrean:
+          type: integer
+        maks_antrean:
+          type: integer
+
+    BukuDetail:
+      allOf:
+        - $ref: '#/components/schemas/BukuRingkas'
+        - type: object
+          properties:
+            penerbit:
+              type: string
+            tahun:
+              type: integer
+            sinopsis:
+              type: string
+            eksemplar_dipinjam:
+              type: integer
+
+    KatalogResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/BukuRingkas'
+        kategori:
+          type: array
+          items:
+            $ref: '#/components/schemas/Kategori'
+        pagination:
+          type: object
+          properties:
+            total:
+              type: integer
+            next_cursor:
+              type: [string, 'null']
+            has_more:
+              type: boolean
+
+    KelayakanResponse:
+      type: object
+      properties:
+        is_eligible:
+          type: boolean
+          example: true
+        aksi_yang_tersedia:
+          type: string
+          enum: [pengajuan, antre, tidak_tersedia]
+        alasan_penolakan:
+          type: string
+          nullable: true
+          example: "Anda masih memiliki pinjaman aktif (maksimal 1 buku per warga)."
+        stok_tersedia:
+          type: integer
+        antrean_saat_ini:
+          type: integer
+        maks_antrean:
+          type: integer
+
+    ReservasiDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        jenis:
+          type: string
+          enum: [pengajuan, antre]
+        status:
+          type: string
+          enum: [menunggu, siap_diambil, selesai, batal, kedaluwarsa, ditolak]
+        kode_reservasi:
+          type: string
+          example: "RSV-20261216-A1B2C3D4E5F6A7B8C9D0E1F2"
+        kode_antrean:
+          type: string
+          nullable: true
+          example: "ANT-20261216-E5F6A7B8C9D0E1F2A3B4C5D6"
+        buku:
+          $ref: '#/components/schemas/BukuRingkas'
+        nomor_induk_eksemplar:
+          type: string
+          nullable: true
+        posisi_antrean:
+          type: integer
+          nullable: true
+        total_antrean:
+          type: integer
+          nullable: true
+        waktu_tenggat:
+          type: string
+          format: date-time
+          nullable: true
+        durasi_hari:
+          type: integer
+          minimum: 1
+          maximum: 14
+          default: 7
+        sisa_waktu_teks:
+          type: string
+          nullable: true
+          example: "16 jam tersisa"
+
+    PinjamanSayaResponse:
+      type: object
+      properties:
+        pinjaman:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              kode_pinjaman:
+                type: string
+                example: "PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0"
+              status:
+                type: string
+              jalur:
+                type: string
+              tanggal_pinjam:
+                type: string
+                format: date-time
+              tanggal_jatuh_tempo:
+                type: string
+                format: date-time
+              tanggal_kembali:
+                type: string
+                format: date-time
+                nullable: true
+              buku_id:
+                type: string
+              judul:
+                type: string
+              kode_barcode:
+                type: string
+              bisa_diperpanjang:
+                type: boolean
+              alasan_tidak_bisa_perpanjang:
+                type: string
+                nullable: true
+              denda_nominal:
+                type: integer
+        reservasi:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              kode_reservasi:
+                type: string
+                example: "RSV-20261216-A1B2C3D4E5F6A7B8C9D0E1F2"
+              kode_antrean:
+                type: string
+                nullable: true
+                example: "ANT-20261216-E5F6A7B8C9D0E1F2A3B4C5D6"
+              jenis:
+                type: string
+                enum: [pengajuan, antre]
+              status:
+                type: string
+              posisi_antrean:
+                type: integer
+                nullable: true
+              total_antrean:
+                type: integer
+                nullable: true
+              waktu_tenggat:
+                type: string
+                format: date-time
+                nullable: true
+              buku_id:
+                type: string
+              judul:
+                type: string
+              kode_barcode:
+                type: string
+                nullable: true
+        denda:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nominal:
+                type: integer
+              jumlah_hari_terlambat:
+                type: integer
+              status:
+                type: string
+              judul_buku:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+        perpanjangan:
+          type: array
+          items:
+            type: object
+        pagination:
+          type: object
+          properties:
+            riwayat:
+              $ref: '#/components/schemas/PaginationMetadata'
+
+    AjuanPerpanjanganRequest:
+      type: object
+      required: [pinjaman_id, alasan]
+      properties:
+        pinjaman_id:
+          type: string
+        alasan:
+          type: string
+          description: Alasan wajib mengapa membutuhkan perpanjangan pinjaman
+          example: "Buku masih dibutuhkan sebagai referensi penulisan laporan UKK TEFA."
+        durasi_hari_diminta:
+          type: integer
+          default: 7
+
+    AjuanPerpanjanganDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        pinjaman_id:
+          type: string
+        alasan:
+          type: string
+        durasi_hari_diminta:
+          type: integer
+        status:
+          type: string
+          enum: [menunggu, disetujui, ditolak]
+
+    DendaDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        buku_judul:
+          type: string
+        hari_terlambat:
+          type: integer
+        tarif_per_hari:
+          type: integer
+        total_nominal:
+          type: integer
+        status:
+          type: string
+          enum: [belum_lunas, lunas, dibebaskan]
+        created_at:
+          type: string
+          format: date-time
+
+    Pengumuman:
+      type: object
+      properties:
+        id:
+          type: string
+        judul:
+          type: string
+        ringkasan:
+          type: string
+          nullable: true
+        isi:
+          type: string
+        tag:
+          type: string
+        warna_tag:
+          type: string
+        gambar_url:
+          type: string
+          nullable: true
+        tanggal_publikasi:
+          type: string
+          format: date
+
+    Notifikasi:
+      type: object
+      properties:
+        id:
+          type: string
+        judul:
+          type: string
+        pesan:
+          type: string
+        tipe:
+          type: string
+          enum: [info, peringatan, darurat]
+        tautan:
+          type: string
+          nullable: true
+        is_read:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    StaffScanWargaResult:
+      type: object
+      properties:
+        warga:
+          $ref: '#/components/schemas/PenggunaDetail'
+        boleh_pinjam:
+          type: boolean
+        alasan_tidak_boleh:
+          type: string
+          nullable: true
+        pinjaman_berjalan:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+            buku_judul:
+              type: string
+            tanggal_jatuh_tempo:
+              type: string
+              format: date
+            hari_terlambat:
+              type: integer
+        pengajuan_siap_diambil:
+          $ref: '#/components/schemas/ReservasiDetail'
+
+    StaffScanEksemplarResult:
+      type: object
+      properties:
+        eksemplar_id:
+          type: string
+        nomor_induk_eksemplar:
+          type: string
+        status:
+          type: string
+          enum: [tersedia, direservasi, dipinjam, rusak, hilang]
+        buku:
+          $ref: '#/components/schemas/BukuDetail'
+        is_stok_penuh_atau_habis:
+          type: boolean
+          description: Bernilai true jika stok umum habis atau seluruh eksemplar direservasi
+        direservasi_oleh_pengguna_id:
+          type: string
+          nullable: true
+
+    StaffKonfirmasiPinjamRequest:
+      type: object
+      required: [pengguna_id, eksemplar_id, jalur]
+      properties:
+        pengguna_id:
+          type: string
+        eksemplar_id:
+          type: string
+        jalur:
+          type: string
+          enum: [reservasi_online, langsung_offline]
+        durasi_hari:
+          type: integer
+          minimum: 1
+          maximum: 30
+          description: Durasi pinjam yang disetujui admin; jika tidak dikirim, gunakan durasi permintaan reservasi atau kebijakan standar.
+
+    StaffTransaksiPinjamResult:
+      type: object
+      properties:
+        id:
+          type: string
+        kode_pinjaman:
+          type: string
+          example: "PNJ-20261216-C9D0E1F2A3B4C5D6E7F8A9B0"
+        buku_judul:
+          type: string
+        nomor_induk_eksemplar:
+          type: string
+        tanggal_pinjam:
+          type: string
+          format: date
+        tanggal_jatuh_tempo:
+          type: string
+          format: date
+        durasi_hari:
+          type: integer
+        petugas_nama:
+          type: string
+
+    StaffKembaliResult:
+      type: object
+      properties:
+        id:
+          type: string
+        buku_judul:
+          type: string
+        tanggal_kembali:
+          type: string
+          format: date
+        hari_terlambat:
+          type: integer
+        denda_nominal:
+          type: integer
+        denda_id:
+          type: string
+          nullable: true
+        antrean_dipromosikan:
+          type: boolean
+          description: Bernilai true jika antrean FIFO berubah menjadi pengajuan peminjaman
+
+    # ============================================================================
+    # RFC 9457 PROBLEM DETAILS FOR HTTP APIS (Standard Error Response)
+    # ============================================================================
+    OpnameStatus:
+      type: string
+      enum: [berlangsung, menunggu_konfirmasi, dikonfirmasi, dibatalkan]
+
+    OpnameKondisi:
+      type: string
+      enum: [tersedia, rusak]
+
+    OpnameBuatSesiRequest:
+      type: object
+      required: [judul, kode_akses]
+      properties:
+        judul:
+          type: string
+          minLength: 3
+          maxLength: 120
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+
+    OpnameKodeAksesRequest:
+      type: object
+      required: [kode_akses]
+      properties:
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+        aksi:
+          type: string
+          enum: [buka, keluar]
+          default: buka
+
+    OpnamePindaiRequest:
+      type: object
+      required: [kode_barcode, kondisi]
+      properties:
+        kode_barcode:
+          type: string
+          minLength: 1
+        kondisi:
+          $ref: '#/components/schemas/OpnameKondisi'
+
+    OpnameSelesaiRequest:
+      type: object
+      properties:
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash.
+
+    OpnameKonfirmasiRequest:
+      type: object
+      properties:
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash.
+        pesan_commit:
+          type: string
+          maxLength: 300
+
+    OpnameBatalRequest:
+      type: object
+      properties:
+        kode_akses:
+          type: string
+          minLength: 4
+          maxLength: 32
+          description: Wajib untuk sesi baru yang memiliki hash kode akses; diabaikan untuk sesi historis tanpa hash.
+        alasan_batal:
+          type: string
+          maxLength: 300
+
+    OpnamePrasyarat:
+      type: object
+      required: [dapat_dimulai, jumlah_peminjaman_aktif]
+      properties:
+        dapat_dimulai:
+          type: boolean
+        jumlah_peminjaman_aktif:
+          type: integer
+          minimum: 0
+
+    OpnameRingkasan:
+      type: object
+      required:
+        - total_eksemplar
+        - total_terverifikasi
+        - total_belum_terverifikasi
+        - total_tersedia
+        - total_rusak
+        - total_hilang
+        - jumlah_perubahan_status
+      properties:
+        total_eksemplar:
+          type: integer
+        total_terverifikasi:
+          type: integer
+        total_belum_terverifikasi:
+          type: integer
+        total_tersedia:
+          type: integer
+        total_rusak:
+          type: integer
+        total_hilang:
+          type: integer
+        jumlah_perubahan_status:
+          type: integer
+
+    OpnameSesiRingkasan:
+      type: object
+      required:
+        - id
+        - kode_sesi
+        - judul
+        - status
+        - raw_status
+        - petugas_id
+        - petugas_nama
+        - dikonfirmasi_oleh_nama
+        - dibatalkan_oleh_nama
+        - alasan_batal
+        - pesan_commit
+        - punya_kode_akses
+        - dibuat_pada
+        - dimulai_pada
+        - diselesaikan_pada
+        - dikonfirmasi_pada
+        - dibatalkan_pada
+        - ringkasan
+      properties:
+        id:
+          type: string
+        kode_sesi:
+          type: string
+        judul:
+          type: string
+        status:
+          $ref: '#/components/schemas/OpnameStatus'
+        raw_status:
+          type: string
+        petugas_id:
+          type: string
+        petugas_nama:
+          type: string
+        dikonfirmasi_oleh_nama:
+          type: [string, 'null']
+        dibatalkan_oleh_nama:
+          type: [string, 'null']
+        alasan_batal:
+          type: [string, 'null']
+        pesan_commit:
+          type: [string, 'null']
+        punya_kode_akses:
+          type: boolean
+        dibuat_pada:
+          type: string
+          format: date-time
+        dimulai_pada:
+          type: string
+          format: date-time
+        diselesaikan_pada:
+          type: [string, 'null']
+          format: date-time
+        dikonfirmasi_pada:
+          type: [string, 'null']
+          format: date-time
+        dibatalkan_pada:
+          type: [string, 'null']
+          format: date-time
+        ringkasan:
+          $ref: '#/components/schemas/OpnameRingkasan'
+
+    OpnameDetailItem:
+      type: object
+      required:
+        - id
+        - eksemplar_id
+        - kode_barcode
+        - buku_id
+        - judul_buku
+        - penulis_buku
+        - cover_url
+        - lokasi_rak
+        - status_sistem_awal
+        - status_fisik_temuan
+        - sudah_dipindai
+        - dipindai_oleh_id
+        - dipindai_oleh_nama
+        - dipindai_pada
+      properties:
+        id:
+          type: string
+        eksemplar_id:
+          type: string
+        kode_barcode:
+          type: string
+        buku_id:
+          type: string
+        judul_buku:
+          type: string
+        penulis_buku:
+          type: string
+        cover_url:
+          type: string
+        lokasi_rak:
+          type: string
+        status_sistem_awal:
+          type: string
+        status_fisik_temuan:
+          oneOf:
+            - $ref: '#/components/schemas/OpnameKondisi'
+            - type: string
+              const: hilang
+            - type: 'null'
+        sudah_dipindai:
+          type: boolean
+        dipindai_oleh_id:
+          type: [string, 'null']
+        dipindai_oleh_nama:
+          type: [string, 'null']
+        dipindai_pada:
+          type: [string, 'null']
+          format: date-time
+
+    OpnameSesiDetail:
+      allOf:
+        - $ref: '#/components/schemas/OpnameSesiRingkasan'
+        - type: object
+          required: [detail]
+          properties:
+            detail:
+              type: array
+              items:
+                $ref: '#/components/schemas/OpnameDetailItem'
+
+    OpnameSesiDibuat:
+      type: object
+      required:
+        - id
+        - kode_sesi
+        - judul
+        - jumlah_pengajuan_dibatalkan
+        - jumlah_antrean_dibatalkan
+      properties:
+        id:
+          type: string
+        kode_sesi:
+          type: string
+        judul:
+          type: string
+        jumlah_pengajuan_dibatalkan:
+          type: integer
+        jumlah_antrean_dibatalkan:
+          type: integer
+
+    OpnameHasilPindai:
+      type: object
+      required:
+        - id
+        - kode_barcode
+        - judul_buku
+        - penulis_buku
+        - cover_url
+        - kondisi
+        - admin_nama
+        - dipindai_pada
+        - total_terverifikasi
+      properties:
+        id:
+          type: string
+        kode_barcode:
+          type: string
+        judul_buku:
+          type: string
+        penulis_buku:
+          type: string
+        cover_url:
+          type: string
+        kondisi:
+          $ref: '#/components/schemas/OpnameKondisi'
+        admin_nama:
+          type: string
+        dipindai_pada:
+          type: string
+          format: date-time
+        total_terverifikasi:
+          type: integer
+
+    OpnameStatusSesi:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/OpnameStatus'
+
+    OpnameKonfirmasiResult:
+      allOf:
+        - $ref: '#/components/schemas/OpnameStatusSesi'
+        - type: object
+          required: [jumlah_perubahan]
+          properties:
+            jumlah_perubahan:
+              type: integer
+
+    ProblemDetails:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: "https://bilik.smktibazma.sch.id/problems/aturan-sirkulasi"
+        title:
+          type: string
+          example: "Permintaan Ditolak Aturan Sirkulasi"
+        status:
+          type: integer
+          example: 409
+        code:
+          type: string
+          description: Kode error unik dan stabil untuk ditangani oleh klien
+          enum:
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - VALIDATION_ERROR
+            - PINJAMAN_AKTIF
+            - RESERVASI_AKTIF
+            - DENDA_AKTIF
+            - DIBLOKIR_SEMENTARA
+            - DIBLOKIR_PERMANEN
+            - ANTREAN_PENUH
+            - STOK_HABIS
+            - EKSEMPLAR_DIBOOKING_ORANG_LAIN
+            - DURASI_TIDAK_VALID
+            - DATA_TIDAK_VALID
+            - KESALAHAN_INTERNAL
+            - TRANSAKSI_BERSAMAAN
+            - PINJAMAN_AKTIF_MENGHALANGI_OPNAME
+            - SESI_OPNAME_MASIH_BERLANGSUNG
+            - SESI_OPNAME_BERLANGSUNG
+            - SESI_OPNAME_TIDAK_DITEMUKAN
+            - SESI_OPNAME_TIDAK_BERLANGSUNG
+            - SESI_OPNAME_TIDAK_MENUNGGU_KONFIRMASI
+            - SESI_OPNAME_SUDAH_DIKONFIRMASI
+            - SESI_OPNAME_SUDAH_DIBATALKAN
+            - STATUS_SESI_OPNAME_TIDAK_VALID
+            - FORMAT_BARCODE_TIDAK_VALID
+            - EKSEMPLAR_TIDAK_ADA_DI_SNAPSHOT
+            - EKSEMPLAR_SUDAH_DIVERIFIKASI
+            - EKSEMPLAR_BERUBAH_SEJAK_SNAPSHOT
+            - KODE_AKSES_DIPERLUKAN
+            - KODE_AKSES_TIDAK_VALID
+          example: "PINJAMAN_AKTIF"
+        detail:
+          type: string
+          example: "Anda masih memiliki 1 pinjaman buku aktif yang belum dikembalikan."
+        instance:
+          type: string
+          example: "/api/v1/reservasi/pengajuan"
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+  # ============================================================================
+  # STANDARD RESPONSES
+  # ============================================================================
+  responses:
+    ProblemUnauthorized:
+      description: Sesi tidak sah atau kredensial salah
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ProblemForbidden:
+      description: Akses ditolak (memerlukan peran Admin)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ProblemNotFound:
+      description: Entitas data tidak ditemukan
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ProblemValidation:
+      description: Input gagal divalidasi skema batas sistem
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ProblemConflict:
+      description: Penolakan aturan bisnis sirkulasi (kuota penuh, ada denda, dll)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ProblemInternalError:
+      description: Kesalahan server internal
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
