@@ -107,13 +107,42 @@ function MejaSirkulasiContent() {
   const [kondisiKembali, setKondisiKembali] = React.useState<"baik" | "rusak" | "hilang">("baik");
   const [isSubmittingReturn, setIsSubmittingReturn] = React.useState(false);
 
-  const loadSirkulasiData = React.useCallback(async (q = "") => {
-    const res = await fetch(`/api/v1/admin/sirkulasi${q ? `?q=${encodeURIComponent(q)}` : ""}`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
-      const data = await res.json();
-      const loadedWarga: WargaSirkulasi[] = data.warga || [];
+  const loadSirkulasiData = React.useCallback(async (
+    q = "",
+    muatTautan = false,
+    signal?: AbortSignal
+  ) => {
+    const terapkanTautan = muatTautan && Boolean(wargaParam) && !deepLinkAppliedRef.current;
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (terapkanTautan && wargaParam) params.set("warga_id", wargaParam);
+    if (terapkanTautan && reservasiParam) params.set("reservasi_id", reservasiParam);
+    const query = params.toString();
+
+    try {
+      const res = await fetch(
+        `/api/v1/admin/sirkulasi${query ? `?${query}` : ""}`,
+        { cache: "no-store", signal }
+      );
+      const data: {
+        warga?: WargaSirkulasi[];
+        pinjaman_aktif?: PinjamanAktifRow[];
+        kebijakan?: { durasi_pinjam_hari?: number };
+      } | null = await res.json().catch(() => null);
+
+      if (signal?.aborted) return;
+      if (!res.ok || !data) {
+        if (terapkanTautan) {
+          deepLinkAppliedRef.current = true;
+          setNotification({
+            type: "error",
+            message: "Data pengajuan tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.",
+          });
+        }
+        return;
+      }
+
+      const loadedWarga = data.warga || [];
       const durasiStandar =
         typeof data.kebijakan?.durasi_pinjam_hari === "number"
           ? data.kebijakan.durasi_pinjam_hari
@@ -127,66 +156,99 @@ function MejaSirkulasiContent() {
           : null
       );
 
-      if (wargaParam && !deepLinkAppliedRef.current) {
-        const matched = loadedWarga.find((w) => w.id === wargaParam);
-        if (matched) {
-          deepLinkAppliedRef.current = true;
-          setSelectedWarga(matched);
-          setDurasiHari(matched.reservasi_aktif?.durasi_hari ?? durasiStandar);
-          setActiveTab("peminjaman");
-          if (
-            matched.reservasi_aktif &&
-            (!reservasiParam || matched.reservasi_aktif.id === reservasiParam) &&
-            matched.reservasi_aktif.kode_barcode
-          ) {
-            setBarcodeInput(matched.reservasi_aktif.kode_barcode);
-          }
-        }
+      if (!terapkanTautan || !wargaParam) return;
+      deepLinkAppliedRef.current = true;
+      const matched = loadedWarga.find((warga) => warga.id === wargaParam);
+      if (!matched) {
+        setNotification({
+          type: "warning",
+          message: "Pengajuan peminjaman tidak ditemukan atau sudah tidak aktif.",
+        });
+        return;
       }
+
+      setNotification(null);
+      setSelectedWarga(matched);
+      setActiveTab("peminjaman");
+      setScannedCopy(null);
+
+      const reservasiAktif = matched.reservasi_aktif;
+      const reservasiTarget = reservasiParam || reservasiAktif?.id;
+      if (!reservasiAktif || !reservasiTarget || reservasiAktif.id !== reservasiTarget) {
+        setNotification({
+          type: "warning",
+          message: "Pengajuan ini sudah tidak aktif. Periksa status warga sebelum melanjutkan.",
+        });
+        return;
+      }
+
+      setDurasiHari(reservasiAktif.durasi_hari);
+      const kodeBarcode = reservasiAktif.kode_barcode;
+      if (!kodeBarcode) {
+        setNotification({
+          type: "warning",
+          message: "Pengajuan tidak memiliki barcode eksemplar. Verifikasi eksemplar secara manual.",
+        });
+        return;
+      }
+      setBarcodeInput(kodeBarcode);
+
+      const verifikasi = await fetch(
+        `/api/v1/admin/sirkulasi?barcode=${encodeURIComponent(kodeBarcode)}`,
+        { cache: "no-store", signal }
+      );
+      const hasilVerifikasi: {
+        detail?: string;
+        eksemplar?: EksemplarScan;
+      } | null = await verifikasi.json().catch(() => null);
+      if (signal?.aborted) return;
+      if (!verifikasi.ok || !hasilVerifikasi?.eksemplar) {
+        setNotification({
+          type: "error",
+          message: hasilVerifikasi?.detail || "Eksemplar pengajuan tidak dapat diverifikasi.",
+        });
+        return;
+      }
+
+      const eksemplar = hasilVerifikasi.eksemplar;
+      if (
+        eksemplar.status !== "direservasi" ||
+        eksemplar.reservasi_aktif?.id !== reservasiTarget ||
+        eksemplar.reservasi_aktif.pengguna_id !== matched.id
+      ) {
+        setNotification({
+          type: "warning",
+          message: "Eksemplar tidak lagi cocok dengan pengajuan warga ini. Periksa barcode sebelum melanjutkan.",
+        });
+        return;
+      }
+
+      setScannedCopy(eksemplar);
+      setDurasiHari(eksemplar.reservasi_aktif.durasi_hari);
+      setNotification({
+        type: "success",
+        message: `Eksemplar ${eksemplar.kode_barcode} terverifikasi untuk ${matched.nama_lengkap}. Durasi permintaan: ${eksemplar.reservasi_aktif.durasi_hari} hari.`,
+      });
+    } catch (error) {
+      if (signal?.aborted) return;
+      console.error("Gagal memuat data meja sirkulasi:", error);
+      setNotification({
+        type: "error",
+        message: "Data meja sirkulasi tidak dapat dimuat. Periksa koneksi lalu coba lagi.",
+      });
     }
   }, [wargaParam, reservasiParam]);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/admin/sirkulasi", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        const loadedWarga: WargaSirkulasi[] = data.warga || [];
-        const durasiStandar =
-          typeof data.kebijakan?.durasi_pinjam_hari === "number"
-            ? data.kebijakan.durasi_pinjam_hari
-            : 7;
-        setDurasiStandarHari(durasiStandar);
-        setWargaList(loadedWarga);
-        setPinjamanAktif(data.pinjaman_aktif || []);
-        setSelectedWarga((terpilih) =>
-          terpilih
-            ? loadedWarga.find((warga) => warga.id === terpilih.id) ?? null
-            : null
-        );
-
-        if (wargaParam && !deepLinkAppliedRef.current) {
-          const matched = loadedWarga.find((w) => w.id === wargaParam);
-          if (matched) {
-            deepLinkAppliedRef.current = true;
-            setSelectedWarga(matched);
-            setDurasiHari(matched.reservasi_aktif?.durasi_hari ?? durasiStandar);
-            setActiveTab("peminjaman");
-            if (
-              matched.reservasi_aktif &&
-              (!reservasiParam || matched.reservasi_aktif.id === reservasiParam) &&
-              matched.reservasi_aktif.kode_barcode
-            ) {
-              setBarcodeInput(matched.reservasi_aktif.kode_barcode);
-            }
-          }
-        }
-      });
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void loadSirkulasiData("", true, controller.signal);
+    }, 0);
     return () => {
-      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [wargaParam, reservasiParam]);
+  }, [loadSirkulasiData]);
 
   useRealtimeSync({
     enabled: true,
@@ -515,6 +577,11 @@ function MejaSirkulasiContent() {
                     className="w-20 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-center"
                   />
                 </div>
+                {scannedCopy.reservasi_aktif && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Durasi yang diminta warga: {scannedCopy.reservasi_aktif.durasi_hari} hari.
+                  </p>
+                )}
 
                 <Button
                   type="button"

@@ -20,6 +20,7 @@ import { PaginationControls } from "@/components/admin/pagination-controls";
 interface TabPeminjamanSayaProps {
   initialLoans: UserLoanItem[];
   initialQueues: UserQueueItem[];
+  maksDurasiPerpanjanganHari: number;
   initialSubtab?: "aktif" | "riwayat" | "pengajuan";
   historyPage: number;
   historyTotal: number;
@@ -31,6 +32,7 @@ interface TabPeminjamanSayaProps {
 export function TabPeminjamanSaya({
   initialLoans,
   initialQueues,
+  maksDurasiPerpanjanganHari,
   initialSubtab,
   historyPage,
   historyTotal,
@@ -60,6 +62,7 @@ export function TabPeminjamanSaya({
     (l) => l.status === "aktif" || l.status === "terlambat" || l.status === "perpanjangan_diajukan"
   );
   const historyLoans = loans.filter((l) => l.status === "kembali");
+  const durasiPerpanjanganAwal = Math.min(7, maksDurasiPerpanjanganHari);
 
   const [openSections, setOpenSections] = React.useState<{
     aktif: boolean;
@@ -81,9 +84,9 @@ export function TabPeminjamanSaya({
   // Perpanjangan Modal State & Native Dialog Ref
   const [extendTarget, setExtendTarget] = React.useState<UserLoanItem | null>(null);
   const [extendReason, setExtendReason] = React.useState("");
+  const [extendDuration, setExtendDuration] = React.useState("7");
   const [isSubmittingExtend, setIsSubmittingExtend] = React.useState(false);
   const extendDialogRef = React.useRef<HTMLDialogElement | null>(null);
-  const lastExtendTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
   // Pembatalan Ajuan Peminjaman State & Native Dialog Ref
   const [cancelAjuanTarget, setCancelAjuanTarget] = React.useState<UserQueueItem | null>(null);
@@ -115,10 +118,10 @@ export function TabPeminjamanSaya({
   }, []);
 
   // Buka dialog perpanjangan
-  const openExtendDialog = (loan: UserLoanItem, e: React.MouseEvent<HTMLButtonElement>) => {
-    lastExtendTriggerRef.current = e.currentTarget;
+  const openExtendDialog = (loan: UserLoanItem) => {
     setExtendTarget(loan);
     setExtendReason("");
+    setExtendDuration(String(durasiPerpanjanganAwal));
     extendDialogRef.current?.showModal();
   };
 
@@ -126,22 +129,32 @@ export function TabPeminjamanSaya({
     extendDialogRef.current?.close();
     setExtendTarget(null);
     setExtendReason("");
-    lastExtendTriggerRef.current?.focus();
   };
 
   // Submit perpanjangan
   const handleConfirmExtend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!extendTarget || isSubmittingExtend) return;
+    const target = extendTarget;
+    const alasan = extendReason.trim();
+    if (!target || isSubmittingExtend) return;
+    const durasiDiminta = Number(extendDuration);
+    if (
+      !Number.isSafeInteger(durasiDiminta) ||
+      durasiDiminta < 1 ||
+      durasiDiminta > maksDurasiPerpanjanganHari
+    ) {
+      showToast(`Pilih durasi antara 1 sampai ${maksDurasiPerpanjanganHari} hari.`);
+      return;
+    }
     setIsSubmittingExtend(true);
 
     try {
-      const res = await fetch(`/api/v1/pinjaman/${extendTarget.id}/perpanjangan`, {
+      const res = await fetch(`/api/v1/pinjaman/${target.id}/perpanjangan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          durasi_hari_diminta: 7,
-          alasan: extendReason.trim(),
+          durasi_hari_diminta: durasiDiminta,
+          alasan,
         }),
       });
 
@@ -153,12 +166,12 @@ export function TabPeminjamanSaya({
 
       setLoans((prev) =>
         prev.map((l) =>
-          l.id === extendTarget.id
+          l.id === target.id
             ? {
                 ...l,
                 status: "perpanjangan_diajukan",
                 bisa_diperpanjang: false,
-                alasan_perpanjangan: extendReason,
+                alasan_perpanjangan: alasan,
               }
             : l
         )
@@ -171,7 +184,7 @@ export function TabPeminjamanSaya({
         showToast("Perpanjangan berhasil diajukan, tetapi daftar belum diperbarui.");
       }
       closeExtendDialog();
-      showToast("Permohonan perpanjangan 7 hari berhasil diajukan.");
+      showToast(`Permohonan perpanjangan ${durasiDiminta} hari berhasil diajukan.`);
     } catch (error) {
       console.error("Pengajuan perpanjangan gagal:", error);
       showToast("Gagal terhubung ke server saat mengajukan perpanjangan.");
@@ -391,10 +404,10 @@ export function TabPeminjamanSaya({
                             type="button"
                             size="sm"
                             variant="outline"
-                            onClick={(e) => openExtendDialog(loan, e)}
+                            onClick={() => openExtendDialog(loan)}
                             className="min-h-[38px] border-primary/40 text-xs font-semibold text-primary hover:bg-primary-soft"
                           >
-                            Ajukan Perpanjangan (+7 Hari)
+                            Ajukan Perpanjangan
                           </Button>
                         ) : null}
                       </div>
@@ -600,16 +613,11 @@ export function TabPeminjamanSaya({
       <dialog
         ref={extendDialogRef}
         onClick={(e) => {
-          if (!isSubmittingExtend) {
-            handleDialogBackdropClick(e, extendDialogRef.current, closeExtendDialog);
-          }
-        }}
-        onCancel={(event) => {
-          if (isSubmittingExtend) event.preventDefault();
+          handleDialogBackdropClick(e, extendDialogRef.current, closeExtendDialog);
         }}
         onClose={closeExtendDialog}
         aria-labelledby="extend-modal-title"
-        className="m-auto rounded-2xl bg-card text-card-foreground p-6 shadow-2xl border border-border backdrop:bg-black/50 backdrop:backdrop-blur-xs max-w-md w-[calc(100%-2rem)]"
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/50 backdrop:backdrop-blur-xs"
       >
         <div className="space-y-4">
           <div className="flex items-center gap-2 border-b border-border pb-3">
@@ -620,22 +628,46 @@ export function TabPeminjamanSaya({
           </div>
 
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Perpanjangan akan menambahkan durasi pinjam selama <strong>7 hari kalender</strong> terhitung dari tanggal jatuh tempo saat ini, dengan persetujuan Admin perpustakaan.
+            Durasi bawaan {durasiPerpanjanganAwal} hari. Admin perpustakaan menentukan durasi akhir dan dapat menyesuaikan permintaan Anda.
           </p>
 
           <form onSubmit={handleConfirmExtend} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="reason" className="text-xs font-semibold text-heading">
+              <label htmlFor="extend-duration" className="text-xs font-semibold text-heading">
+                Durasi perpanjangan (hari) <span className="text-destructive">*</span>
+              </label>
+              <input
+                id="extend-duration"
+                name="durasi_hari_diminta"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={maksDurasiPerpanjanganHari}
+                step={1}
+                required
+                autoFocus
+                value={extendDuration}
+                onChange={(event) => setExtendDuration(event.target.value)}
+                aria-describedby="extend-duration-hint"
+                className="min-h-11 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <p id="extend-duration-hint" className="text-xs text-muted-foreground">
+                Pilih 1 sampai {maksDurasiPerpanjanganHari} hari.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="extend-reason" className="text-xs font-semibold text-heading">
                 Alasan Perpanjangan <span className="text-destructive">*</span>
               </label>
               <textarea
-                id="reason"
+                id="extend-reason"
+                name="alasan"
                 required
                 rows={3}
                 value={extendReason}
                 onChange={(e) => setExtendReason(e.target.value)}
                 placeholder="Contoh: Masih menyelesaikan referensi modul laporan SIJA."
-                className="w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                className="w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
               />
             </div>
 
@@ -646,7 +678,7 @@ export function TabPeminjamanSaya({
                 size="sm"
                 onClick={closeExtendDialog}
                 disabled={isSubmittingExtend}
-                className="text-xs text-muted-foreground border-border min-h-[38px]"
+                className="min-h-11 border-border text-xs text-muted-foreground"
               >
                 Batal
               </Button>
@@ -655,7 +687,7 @@ export function TabPeminjamanSaya({
                 size="sm"
                 loading={isSubmittingExtend}
                 loadingText="Mengirim permohonan..."
-                className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold min-h-[38px]"
+                className="min-h-11 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
               >
                 Kirim Permohonan
               </Button>

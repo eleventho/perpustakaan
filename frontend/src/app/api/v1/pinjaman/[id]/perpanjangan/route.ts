@@ -1,3 +1,4 @@
+import { metric } from "@vercel/functions";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
@@ -16,6 +17,8 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const startedAt = performance.now();
+  let hasil = "gagal";
   try {
     const sesi = await ambilSesiAktif();
     if (!sesi) {
@@ -165,7 +168,7 @@ export async function POST(
             target_peran: "admin",
             judul: "Ajuan Perpanjangan Pinjaman",
             pesan: `${sesi.pengguna.nama_lengkap} mengajukan perpanjangan +${parsed.data.durasi_hari_diminta} hari untuk "${pinjaman.eksemplar.buku.judul}".`,
-            tautan: "/admin/perpanjangan",
+            tautan: `/admin/perpanjangan?ajuan=${encodeURIComponent(ajuan.id)}`,
           })),
         });
       }
@@ -194,9 +197,14 @@ export async function POST(
     emitRealtimeEvent({ topic: "perpanjangan", action: "created", pengguna_id: sesi.pengguna.id, entity_id: created.id });
     emitRealtimeEvent({ topic: "notifikasi", action: "created", target_peran: "admin" });
 
+    hasil = "berhasil";
     return NextResponse.json({ data: created }, { status: 201 });
   } catch (err) {
+    hasil = "gagal";
     console.error("Perpanjangan POST error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal mengajukan perpanjangan.");
+  } finally {
+    metric("pinjaman.perpanjangan.diajukan", 1, { hasil });
+    metric("pinjaman.perpanjangan.durasi_ms", performance.now() - startedAt, { hasil });
   }
 }

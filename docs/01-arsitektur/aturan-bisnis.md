@@ -74,7 +74,7 @@
 
 ## 5. Perpanjangan Pinjaman Mandiri
 
-1. **Kapan & Siapa:** Warga yang sedang memiliki pinjaman aktif dan **bebas denda** dapat mengajukan perpanjangan **kapan saja** melalui sistem dengan menyertakan **alasan wajib** dan jumlah hari yang diminta (misalnya karena jadwal kembali bertepatan dengan hari libur sekolah).
+1. **Kapan & Siapa:** Warga yang sedang memiliki pinjaman aktif dan **bebas denda** dapat mengajukan perpanjangan **kapan saja** melalui sistem dengan menyertakan **alasan wajib** dan jumlah hari yang diminta (misalnya karena jadwal kembali bertepatan dengan hari libur sekolah). Durasi bawaan adalah **7 hari** dan batas maksimum mengikuti kebijakan sistem (nilai awal kebijakan: **14 hari**).
 2. **Boleh Diajukan Walau Ada Antrean:** Warga tetap diperbolehkan mengajukan permohonan perpanjangan meski terdapat antrean pada buku tersebut, karena sifatnya pengajuan yang diputuskan manual oleh petugas.
 3. **Alur Persetujuan Petugas:**
    - Pengajuan mengirim notifikasi ke petugas (termasuk tautan langsung/deep-link dari email petugas menuju halaman konfirmasi).

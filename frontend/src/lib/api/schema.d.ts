@@ -55,8 +55,8 @@ export interface paths {
         put?: never;
         /**
          * Beralih Workspace
-         * @description Mengubah konteks peran aktif di server. Keluar dari Workspace Admin ke Warga saat cookie akses Stock Opname atau Pekan Literasi masih aktif wajib menyertakan kode sesi yang cocok.
-         *     Setelah perpindahan berhasil, cookie akses sesi yang aktif dicabut. Akses API Admin juga mensyaratkan konteks Admin aktif di server.
+         * @description Mengubah konteks peran aktif di server. Kode sesi hanya diperlukan jika penanda cakupan akses masih tersimpan pada sesi server; cookie bertanda tangan yang tertinggal saja tidak memicu verifikasi.
+         *     Setelah perpindahan ke Warga berhasil, cakupan dan cookie akses sesi dicabut. Akses API Admin juga mensyaratkan konteks Admin aktif di server.
          */
         post: operations["ubahKonteksPeranAktif"];
         delete?: never;
@@ -1286,6 +1286,10 @@ export interface components {
             pagination?: {
                 riwayat?: components["schemas"]["PaginationMetadata"];
             };
+            kebijakan?: {
+                /** @description Batas maksimum durasi perpanjangan warga sesuai kebijakan sistem. */
+                maks_durasi_perpanjangan_hari?: number;
+            };
         };
         AjuanPerpanjanganRequest: {
             pinjaman_id: string;
@@ -1294,7 +1298,10 @@ export interface components {
              * @example Buku masih dibutuhkan sebagai referensi penulisan laporan UKK TEFA.
              */
             alasan: string;
-            /** @default 7 */
+            /**
+             * @description Durasi permintaan perpanjangan dalam hari. Batas maksimum mengikuti kebijakan sistem (nilai awal 14 hari).
+             * @default 7
+             */
             durasi_hari_diminta: number;
         };
         AjuanPerpanjanganDetail: {
