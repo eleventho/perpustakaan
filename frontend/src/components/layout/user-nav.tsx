@@ -30,12 +30,26 @@ interface UserNavProps {
 }
 
 export function UserNav({ user }: UserNavProps) {
-  const { logout } = useAuth();
+  const { logout, switchContext } = useAuth();
+  const [isSwitchingToAdmin, setIsSwitchingToAdmin] = React.useState(false);
   const {
     enabled: asciiEnabled,
     isSaving: isSavingAscii,
     setEnabled: setAsciiEnabled,
   } = usePreferensiAscii();
+
+  const bukaModeAdmin = async () => {
+    if (isSwitchingToAdmin) return;
+
+    setIsSwitchingToAdmin(true);
+    try {
+      await switchContext(
+        user.peran === "admin_master" ? "admin_master" : "admin"
+      );
+    } finally {
+      setIsSwitchingToAdmin(false);
+    }
+  };
 
   return (
     <DropdownMenu>
@@ -72,14 +86,15 @@ export function UserNav({ user }: UserNavProps) {
 
         {/* Highlight Mode Admin (hanya tampil jika Admin / Admin Master) */}
         {(user.peran === "admin" || user.peran === "admin_master") && (
-          <DropdownMenuItem asChild className="mb-1">
-            <Link
-              href="/admin"
-              className="flex items-center gap-2.5 w-full rounded-lg bg-primary-soft/70 text-primary font-semibold hover:bg-primary-soft cursor-pointer"
-            >
-              <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
-              <span>Mode Admin</span>
-            </Link>
+          <DropdownMenuItem
+            onSelect={() => void bukaModeAdmin()}
+            disabled={isSwitchingToAdmin}
+            className="mb-1 flex w-full cursor-pointer items-center gap-2.5 rounded-lg bg-primary-soft/70 font-semibold text-primary hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+            <span>
+              {isSwitchingToAdmin ? "Membuka Mode Admin..." : "Mode Admin"}
+            </span>
           </DropdownMenuItem>
         )}
 

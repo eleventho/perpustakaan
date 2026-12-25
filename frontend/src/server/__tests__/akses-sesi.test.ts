@@ -19,7 +19,7 @@ import {
 } from "@/server/akses-sesi";
 
 const konteks = {
-  sesi: { token: "token-sesi-admin-rahasia" },
+  sesi: { token: "token-sesi-admin-rahasia", akses_sesi_aktif: null },
   pengguna: { id: "admin-1" },
 };
 
@@ -116,10 +116,40 @@ describe("akses sesi bertanda tangan", () => {
     ).toBe(false);
   });
 
-  it("reads the active-session scope from the server session, not from browser cookies", () => {
-    const requestWithoutCookies = new NextRequest(
-      "https://bilik.test/api/v1/auth/konteks"
+  it("ignores stale signed cookies when the server session has no active scope", () => {
+    const konteksAktif = {
+      ...konteks,
+      sesi: {
+        ...konteks.sesi,
+        akses_sesi_aktif: "opname:sesi-1",
+      },
+    };
+    const response = berikanCookieAksesSesi(
+      NextResponse.json({ ok: true }),
+      konteksAktif,
+      "opname",
+      "sesi-1"
     );
+    const cookieHeader = response.cookies
+      .getAll()
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
+    const request = new NextRequest(
+      "https://bilik.test/api/v1/admin/opname/sesi-1/pindai",
+      { headers: { cookie: cookieHeader } }
+    );
+    const konteksDiLuarSesi = {
+      ...konteks,
+      sesi: { ...konteks.sesi, akses_sesi_aktif: null },
+    };
+
+    expect(ambilAksesSesiAktif(konteksDiLuarSesi)).toBeNull();
+    expect(
+      punyaAksesSesi(request, konteksDiLuarSesi, "opname", "sesi-1")
+    ).toBe(false);
+  });
+
+  it("reads the active-session scope from the server session, not from browser cookies", () => {
     const konteksAktif = {
       ...konteks,
       sesi: {
@@ -129,7 +159,7 @@ describe("akses sesi bertanda tangan", () => {
     };
 
     expect(
-      ambilAksesSesiAktif(requestWithoutCookies, konteksAktif, "auth")
+      ambilAksesSesiAktif(konteksAktif)
     ).toEqual({
       jenis: "literasi",
       id: "pekan-literasi-2026",

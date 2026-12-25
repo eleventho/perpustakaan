@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   bandingkan: vi.fn(),
@@ -26,15 +25,9 @@ vi.mock("@/server/prisma", () => ({
 import { verifikasiAksesSesiUntukKeluar } from "@/server/akses-sesi-keluar";
 
 const konteks = {
-  sesi: { token: "sesi-admin" },
+  sesi: { token: "sesi-admin", akses_sesi_aktif: null },
   pengguna: { id: "admin-1" },
 };
-
-function buatPermintaan() {
-  return new NextRequest("https://bilik.test/api/v1/auth/konteks", {
-    method: "POST",
-  });
-}
 
 describe("verifikasi akses sesi sebelum keluar atau berpindah konteks", () => {
   beforeEach(() => {
@@ -45,7 +38,7 @@ describe("verifikasi akses sesi sebelum keluar atau berpindah konteks", () => {
     mocks.ambilAksesSesiAktif.mockReturnValue(null);
 
     await expect(
-      verifikasiAksesSesiUntukKeluar(buatPermintaan(), konteks)
+      verifikasiAksesSesiUntukKeluar(konteks)
     ).resolves.toEqual({ ok: true, cakupan: null });
     expect(mocks.opnameFindUnique).not.toHaveBeenCalled();
   });
@@ -62,11 +55,9 @@ describe("verifikasi akses sesi sebelum keluar atau berpindah konteks", () => {
     mocks.bandingkan.mockResolvedValue(false);
 
     const tanpaKode = await verifikasiAksesSesiUntukKeluar(
-      buatPermintaan(),
       konteks
     );
     const kodeSalah = await verifikasiAksesSesiUntukKeluar(
-      buatPermintaan(),
       konteks,
       "123456"
     );
@@ -94,7 +85,6 @@ describe("verifikasi akses sesi sebelum keluar atau berpindah konteks", () => {
 
     await expect(
       verifikasiAksesSesiUntukKeluar(
-        buatPermintaan(),
         konteks,
         "246810"
       )
@@ -119,7 +109,7 @@ describe("verifikasi akses sesi sebelum keluar atau berpindah konteks", () => {
     });
 
     await expect(
-      verifikasiAksesSesiUntukKeluar(buatPermintaan(), konteks)
+      verifikasiAksesSesiUntukKeluar(konteks)
     ).resolves.toMatchObject({
       ok: true,
       cakupan: { jenis: "opname", id: "opname-selesai" },
@@ -138,7 +128,7 @@ describe("verifikasi akses sesi sebelum keluar atau berpindah konteks", () => {
     });
 
     await expect(
-      verifikasiAksesSesiUntukKeluar(buatPermintaan(), konteks)
+      verifikasiAksesSesiUntukKeluar(konteks)
     ).resolves.toMatchObject({
       ok: false,
       error: { code: "KODE_AKSES_TIDAK_TERSEDIA", status: 409 },

@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return problemResponse(422, "VALIDATION_ERROR", "PIN Tidak Valid", "Masukkan PIN sesi.");
     }
     const { slug } = await context.params;
-    const aksesAktif = ambilAksesSesiAktif(request, auth, "admin");
+    const aksesAktif = ambilAksesSesiAktif(auth);
     if (
       parsed.data.aksi === "buka" &&
       aksesAktif &&
