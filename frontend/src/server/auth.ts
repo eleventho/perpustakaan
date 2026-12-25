@@ -30,7 +30,9 @@ export async function buatSesi(pengguna_id: string, konteks: KodePeran = "warga"
   return token;
 }
 
-export async function ambilSesiAktif() {
+export async function ambilSesiAktif(
+  opsi: { izinkanWajibGantiPassword?: boolean } = {}
+) {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
@@ -41,6 +43,13 @@ export async function ambilSesiAktif() {
   });
 
   if (!sesi || sesi.kedaluwarsa_pada < new Date() || sesi.pengguna.deleted_at) {
+    return null;
+  }
+
+  if (
+    sesi.pengguna.wajib_ganti_password &&
+    !opsi.izinkanWajibGantiPassword
+  ) {
     return null;
   }
 
@@ -60,6 +69,13 @@ export function punyaPeran(peranList: KodePeran[], target: KodePeran): boolean {
   return peranList.includes(target);
 }
 
+export function adalahAdminMaster(pengguna: {
+  is_admin_master: boolean;
+  peran: KodePeran[];
+}): boolean {
+  return pengguna.is_admin_master || pengguna.peran.includes("admin_master");
+}
+
 export type AdminGuardResult =
   | { error: { status: number; code: string; title: string; detail: string } }
   | {
@@ -73,7 +89,7 @@ export async function requireAdmin(): Promise<AdminGuardResult> {
     return { error: { status: 401, code: "UNAUTHORIZED", title: "Belum Masuk", detail: "Silakan masuk terlebih dahulu." } };
   }
   const u = sesi.pengguna;
-  if (!u.is_admin_master && !u.peran.includes("admin") && !u.peran.includes("admin_master")) {
+  if (!adalahAdminMaster(u) && !u.peran.includes("admin")) {
     return { error: { status: 403, code: "FORBIDDEN", title: "Akses Ditolak", detail: "Fitur ini hanya dapat diakses oleh Admin." } };
   }
   if (
@@ -99,7 +115,7 @@ export async function requireAdminMaster(): Promise<AdminGuardResult> {
   }
   const u = sesi.pengguna;
   if (
-    (!u.is_admin_master && !u.peran.includes("admin_master")) ||
+    !adalahAdminMaster(u) ||
     sesi.konteks_peran_aktif !== "admin_master"
   ) {
     return { error: { status: 403, code: "FORBIDDEN", title: "Akses Ditolak", detail: "Fitur ini hanya dapat diakses oleh Admin Master." } };

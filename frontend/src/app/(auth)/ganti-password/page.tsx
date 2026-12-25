@@ -19,10 +19,10 @@ export default function GantiPasswordPage() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   React.useEffect(() => {
-    if (!isLoading && !user) {
+    if (!isLoading && !user && !successMsg) {
       router.replace("/masuk?next=/ganti-password");
     }
-  }, [isLoading, user, router]);
+  }, [isLoading, user, successMsg, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,18 +51,42 @@ export default function GantiPasswordPage() {
         return;
       }
 
+      setSuccessMsg(
+        "Kata sandi berhasil diperbarui. Masuk kembali menggunakan kata sandi baru."
+      );
       await refreshSession();
-      setSuccessMsg("Kata sandi berhasil diperbarui.");
-      setTimeout(() => {
-        router.push("/");
-        router.refresh();
-      }, 800);
     } catch {
       setErrorMsg("Terjadi kesalahan saat menghubungi server.");
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (successMsg && !user) {
+    return (
+      <main className="min-h-screen flex flex-col justify-center items-center bg-muted/30 px-4 py-12 font-sans">
+        <section
+          role="status"
+          className="w-full max-w-md rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm space-y-5"
+        >
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" />
+            <div className="space-y-1">
+              <h1 className="text-lg font-bold text-heading">Kata Sandi Diperbarui</h1>
+              <p className="text-sm text-muted-foreground">{successMsg}</p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            className="w-full min-h-11"
+            onClick={() => router.replace("/masuk")}
+          >
+            Masuk kembali
+          </Button>
+        </section>
+      </main>
+    );
+  }
 
   if (isLoading || !user) {
     return (

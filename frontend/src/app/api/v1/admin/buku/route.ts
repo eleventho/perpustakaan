@@ -5,6 +5,8 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { invalidateCatalogCache } from "@/server/catalog";
+import { metric } from "@vercel/functions";
+import { buatSlugBukuUnik } from "@/lib/slug-buku";
 
 const createBookSchema = z.object({
   judul: z.string().trim().min(1),
@@ -113,6 +115,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const startedAt = performance.now();
+  let outcome = "error";
+
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
@@ -128,7 +133,15 @@ export async function POST(request: NextRequest) {
     const { jumlah_eksemplar_awal, ...bookData } = parsed.data;
 
     const created = await prisma.$transaction(async (tx) => {
-      const book = await tx.buku.create({ data: bookData });
+      const slug = await buatSlugBukuUnik(bookData.judul, async (candidate) =>
+        Boolean(
+          await tx.buku.findUnique({
+            where: { slug: candidate },
+            select: { id: true },
+          })
+        )
+      );
+      const book = await tx.buku.create({ data: { ...bookData, slug } });
       const baseCode = Date.now().toString().slice(-4);
       for (let i = 1; i <= jumlah_eksemplar_awal; i++) {
         await tx.eksemplar.create({
@@ -154,9 +167,15 @@ export async function POST(request: NextRequest) {
     });
 
     invalidateCatalogCache();
+    outcome = "success";
     return NextResponse.json({ data: created }, { status: 201 });
   } catch (err) {
     console.error("Admin buku POST error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menambahkan buku (pastikan ISBN unik).");
+  } finally {
+    metric("katalog.buku.created", 1, { outcome });
+    metric("katalog.buku.create.duration_ms", performance.now() - startedAt, {
+      outcome,
+    });
   }
 }

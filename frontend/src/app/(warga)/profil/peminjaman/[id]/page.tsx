@@ -22,6 +22,7 @@ interface DetailLoan {
   kind: "pinjaman";
   id: string;
   buku_id: string;
+  slug: string;
   judul: string;
   penulis: string;
   kategori_nama: string;
@@ -39,6 +40,7 @@ interface DetailReservation {
   kind: "reservasi";
   id: string;
   buku_id: string;
+  slug: string;
   judul: string;
   penulis: string;
   kategori_nama: string;
@@ -89,6 +91,7 @@ export default function DetailPeminjamanPage() {
             kind: "pinjaman",
             id: String(foundLoan.id),
             buku_id: String(foundLoan.buku_id),
+            slug: String(foundLoan.slug),
             judul: String(foundLoan.judul),
             penulis: String(foundLoan.penulis),
             kategori_nama: String(foundLoan.kategori_nama || ""),
@@ -113,6 +116,7 @@ export default function DetailPeminjamanPage() {
             kind: "reservasi",
             id: String(foundRes.id),
             buku_id: String(foundRes.buku_id),
+            slug: String(foundRes.slug),
             judul: String(foundRes.judul),
             penulis: String(foundRes.penulis),
             kategori_nama: String(foundRes.kategori_nama || ""),
@@ -306,7 +310,7 @@ export default function DetailPeminjamanPage() {
 
               <div className="pt-2 border-t border-border flex flex-wrap gap-2.5">
                 <Button asChild variant="outline" className="min-h-[44px] gap-2">
-                  <Link href={`/buku/${item.buku_id}`}>
+                  <Link href={`/buku/${item.slug}`}>
                     <BookOpen className="h-4 w-4" />
                     <span>Lihat Halaman Buku</span>
                   </Link>

@@ -16,9 +16,17 @@ vi.mock("@/server/prisma", () => ({
   },
 }));
 
-import { requireAdmin, requireAdminMaster } from "@/server/auth";
+import {
+  ambilSesiAktif,
+  requireAdmin,
+  requireAdminMaster,
+} from "@/server/auth";
 
-function buatSesi(konteks_peran_aktif: string, peran: string[] = ["admin"]) {
+function buatSesi(
+  konteks_peran_aktif: string,
+  peran: string[] = ["admin"],
+  wajib_ganti_password = false
+) {
   return {
     token: "token-sesi",
     konteks_peran_aktif,
@@ -26,6 +34,7 @@ function buatSesi(konteks_peran_aktif: string, peran: string[] = ["admin"]) {
     pengguna: {
       id: "admin-1",
       deleted_at: null,
+      wajib_ganti_password,
       is_admin_master: peran.includes("admin_master"),
       peran,
     },
@@ -67,6 +76,19 @@ describe("otorisasi workspace server", () => {
     );
     await expect(requireAdminMaster()).resolves.toMatchObject({
       pengguna: { id: "admin-1" },
+    });
+  });
+
+  it("blocks required-password-change sessions unless an auth exception is explicit", async () => {
+    mocks.findUnique.mockResolvedValue(
+      buatSesi("warga", ["warga"], true)
+    );
+
+    await expect(ambilSesiAktif()).resolves.toBeNull();
+    await expect(
+      ambilSesiAktif({ izinkanWajibGantiPassword: true })
+    ).resolves.toMatchObject({
+      pengguna: { wajib_ganti_password: true },
     });
   });
 });

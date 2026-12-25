@@ -419,7 +419,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buku/{id}": {
+    "/buku/{slug}": {
         parameters: {
             query?: never;
             header?: never;
@@ -428,9 +428,9 @@ export interface paths {
         };
         /**
          * Detail Informasi Buku
-         * @description Mengambil data lengkap satu judul buku termasuk ringkasan eksemplar dan sinopsis.
+         * @description Mengambil data lengkap berdasarkan slug buku. UUID lama tetap diterima untuk kompatibilitas.
          */
-        get: operations["getBukuById"];
+        get: operations["getBukuBySlug"];
         put?: never;
         post?: never;
         delete?: never;
@@ -760,6 +760,7 @@ export interface paths {
          * Ajukan Perpanjangan Pinjaman
          * @description Mengajukan perpanjangan durasi pinjaman untuk buku yang sedang aktif dipinjam.
          *     Wajib menyertakan alasan. Admin akan memproses dan dapat menyesuaikan durasi hari sebelum konfirmasi.
+         *     Satu pinjaman hanya dapat diperpanjang satu kali setelah pengajuan disetujui.
          */
         post: operations["createAjuanPerpanjangan"];
         delete?: never;
@@ -1177,6 +1178,7 @@ export interface components {
         };
         BukuRingkas: {
             id?: string;
+            slug?: string;
             judul?: string;
             penulis?: string;
             isbn?: string;
@@ -1250,6 +1252,7 @@ export interface components {
                 /** Format: date-time */
                 tanggal_kembali?: string | null;
                 buku_id?: string;
+                slug?: string;
                 judul?: string;
                 kode_barcode?: string;
                 bisa_diperpanjang?: boolean;
@@ -1270,6 +1273,7 @@ export interface components {
                 /** Format: date-time */
                 waktu_tenggat?: string | null;
                 buku_id?: string;
+                slug?: string;
                 judul?: string;
                 kode_barcode?: string | null;
             }[];
@@ -2655,12 +2659,12 @@ export interface operations {
             };
         };
     };
-    getBukuById: {
+    getBukuBySlug: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                slug: string;
             };
             cookie?: never;
         };
@@ -3199,6 +3203,15 @@ export interface operations {
             };
             400: components["responses"]["ProblemConflict"];
             401: components["responses"]["ProblemUnauthorized"];
+            /** @description Pinjaman tidak memenuhi aturan perpanjangan atau sudah pernah diperpanjang. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     getDendaSaya: {
