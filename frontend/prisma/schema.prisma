@@ -1,0 +1,629 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum KodePeran {
+  warga
+  admin
+  admin_master
+}
+
+enum JabatanWarga {
+  siswa
+  guru
+  staf
+}
+
+enum StatusBlokir {
+  normal
+  blokir_sementara
+  blokir_permanen
+}
+
+enum StatusEksemplar {
+  tersedia
+  direservasi
+  dipinjam
+  rusak
+  hilang
+}
+
+enum JenisReservasi {
+  pengajuan
+  antre
+}
+
+enum StatusReservasi {
+  menunggu
+  siap_diambil
+  selesai
+  batal
+  ditolak
+  kedaluwarsa
+}
+
+enum StatusPinjaman {
+  aktif
+  terlambat
+  selesai
+}
+
+enum StatusAjuanPerpanjangan {
+  menunggu
+  disetujui
+  ditolak
+}
+
+enum StatusDenda {
+  belum_lunas
+  lunas
+  dibebaskan
+}
+
+enum StatusOpname {
+  draf
+  berjalan
+  selesai_commit
+  berlangsung
+  menunggu_konfirmasi
+  dikonfirmasi
+  dibatalkan
+}
+
+enum StatusTemuanOpname {
+  cocok
+  tersedia
+  rusak
+  hilang
+  salah_lokasi
+}
+
+enum MetodeKunjungan {
+  kartu
+  manual
+}
+
+enum StatusLaporanUlasan {
+  menunggu
+  selesai
+  ditolak
+}
+
+enum StatusSesiLiterasi {
+  aktif
+  selesai
+}
+
+enum StatusKehadiranLiterasi {
+  tidak_hadir
+  hadir
+}
+
+enum MetodeInputLiterasi {
+  kiosk
+  mandiri
+}
+
+enum AksiRiwayatLiterasi {
+  input
+  ubah
+  hapus
+}
+
+enum AlasanLaporanUlasan {
+  kata_kasar
+  konten_tidak_pantas
+  spoiler
+  tidak_relevan
+  spam
+  privasi
+  lainnya
+}
+
+model Pengguna {
+  id                           String       @id @default(uuid())
+  nomor_induk                  String       @unique
+  nama_lengkap                 String
+  email                        String?      @unique
+  nomor_telepon                String?
+  email_terverifikasi_pada     DateTime?
+  foto_url                     String?
+  animasi_ascii_beranda        Boolean      @default(false)
+  jabatan                      JabatanWarga
+  kelas                        String
+  jurusan                      String
+  password_hash                String
+  wajib_ganti_password         Boolean      @default(false)
+  peran                        KodePeran[]  @default([warga])
+  is_admin_master              Boolean      @default(false)
+  status_blokir                StatusBlokir @default(normal)
+  blokir_hingga                DateTime?
+  no_show_count                Int          @default(0)
+  no_show_blokir_terakhir_pada DateTime?
+  jumlah_blokir_sementara      Int          @default(0)
+  blokir_ulasan_hingga         DateTime?
+  deleted_at                   DateTime?
+  created_at                   DateTime     @default(now())
+
+  sesi                  Sesi[]
+  reservasi             Reservasi[]
+  pinjaman              Pinjaman[]             @relation("PinjamanWarga")
+  pinjaman_diproses     Pinjaman[]             @relation("PinjamanPetugas")
+  perpanjangan          AjuanPerpanjangan[]
+  denda                 Denda[]
+  favorit               Favorit[]
+  ulasan                Ulasan[]
+  notifikasi            Notifikasi[]
+  notifikasi_perangkat  NotifikasiPerangkat[]
+  preferensi_notifikasi PreferensiNotifikasi?
+  pelanggaran_pengajuan PelanggaranPengajuan[]
+  opname_sesi           OpnameSesi[]
+  opname_dikonfirmasi   OpnameSesi[]           @relation("OpnameDikonfirmasi")
+  opname_dibatalkan     OpnameSesi[]           @relation("OpnameDibatalkan")
+  opname_detail_dipindai OpnameDetail[]        @relation("OpnameDetailDipindai")
+  log_audit             LogAudit[]
+  catatan_admin         CatatanAdmin[]
+  kunjungan_tamu        KunjunganTamu[]        @relation("KunjunganPengunjung")
+  kunjungan_dicatat     KunjunganTamu[]        @relation("KunjunganAdmin")
+  laporan_ulasan        LaporanUlasan[]        @relation("PelaporUlasan")
+  sesi_literasi_dibuat  SesiLiterasi[]         @relation("SesiLiterasiPembuat")
+  peserta_literasi      PesertaLiterasi[]      @relation("PesertaLiterasiWarga")
+  input_literasi        PesertaLiterasi[]      @relation("PesertaLiterasiPenginput")
+  riwayat_literasi      RiwayatLiterasi[]      @relation("RiwayatLiterasiPengubah")
+
+  @@map("pengguna")
+}
+
+model Sesi {
+  id                  String    @id @default(uuid())
+  token               String    @unique
+  pengguna_id         String
+  konteks_peran_aktif KodePeran @default(warga)
+  akses_sesi_aktif    String?
+  kedaluwarsa_pada    DateTime
+  created_at          DateTime  @default(now())
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+
+  @@map("sesi")
+}
+
+model Kategori {
+  id   String @id @default(uuid())
+  nama String
+  slug String @unique
+  buku Buku[]
+
+  @@map("kategori")
+}
+
+model Buku {
+  id            String   @id @default(uuid())
+  judul         String
+  penulis       String
+  penerbit      String
+  tahun_terbit  Int
+  isbn          String   @unique
+  nomor_panggil String?
+  sinopsis      String
+  cover_url     String
+  kategori_id   String
+  created_at    DateTime @default(now())
+
+  kategori  Kategori    @relation(fields: [kategori_id], references: [id])
+  eksemplar Eksemplar[]
+  reservasi Reservasi[]
+  favorit   Favorit[]
+  ulasan    Ulasan[]
+  bacaan_literasi PesertaLiterasi[]
+
+  @@map("buku")
+}
+
+model Eksemplar {
+  id           String          @id @default(uuid())
+  buku_id      String
+  kode_barcode String          @unique
+  lokasi_rak   String          @default("Rak A1")
+  status       StatusEksemplar @default(tersedia)
+  deleted_at   DateTime?
+  created_at   DateTime        @default(now())
+
+  buku          Buku           @relation(fields: [buku_id], references: [id])
+  reservasi     Reservasi[]
+  pinjaman      Pinjaman[]
+  opname_detail OpnameDetail[]
+
+  @@index([buku_id, deleted_at, status, kode_barcode])
+  @@index([buku_id, deleted_at, kode_barcode])
+  @@map("eksemplar")
+}
+
+model Reservasi {
+  id             String          @id @default(uuid())
+  kode_reservasi String          @unique
+  kode_antrean   String?         @unique
+  pengguna_id    String
+  buku_id        String
+  eksemplar_id   String?
+  jenis          JenisReservasi
+  status         StatusReservasi
+  durasi_hari    Int             @default(7)
+  waktu_tenggat  DateTime?
+  alasan_batal   String?
+  created_at     DateTime        @default(now())
+
+  pengguna              Pengguna              @relation(fields: [pengguna_id], references: [id])
+  buku                  Buku                  @relation(fields: [buku_id], references: [id])
+  eksemplar             Eksemplar?            @relation(fields: [eksemplar_id], references: [id])
+  pinjaman              Pinjaman[]
+  pelanggaran_pengajuan PelanggaranPengajuan?
+
+  @@index([pengguna_id, status])
+  @@index([buku_id, jenis, status, created_at(sort: Asc)])
+  @@map("reservasi")
+}
+
+model Pinjaman {
+  id                  String         @id @default(uuid())
+  kode_pinjaman       String?        @unique
+  pengguna_id         String
+  eksemplar_id        String
+  reservasi_id        String?
+  jalur               String         @default("reservasi_online")
+  tanggal_pinjam      DateTime       @default(now())
+  tanggal_jatuh_tempo DateTime
+  tanggal_kembali     DateTime?
+  status              StatusPinjaman @default(aktif)
+  petugas_id          String?
+
+  pengguna     Pengguna            @relation("PinjamanWarga", fields: [pengguna_id], references: [id])
+  petugas      Pengguna?           @relation("PinjamanPetugas", fields: [petugas_id], references: [id])
+  eksemplar    Eksemplar           @relation(fields: [eksemplar_id], references: [id])
+  reservasi    Reservasi?          @relation(fields: [reservasi_id], references: [id])
+  perpanjangan AjuanPerpanjangan[]
+  denda        Denda?
+
+  @@index([tanggal_pinjam(sort: Desc), id(sort: Desc)])
+  @@index([status, tanggal_pinjam(sort: Desc), id(sort: Desc)])
+  @@index([pengguna_id, status])
+  @@map("pinjaman")
+}
+
+model AjuanPerpanjangan {
+  id                    String                  @id @default(uuid())
+  pinjaman_id           String
+  pengguna_id           String
+  durasi_hari_diminta   Int
+  durasi_hari_disetujui Int?
+  alasan                String
+  status                StatusAjuanPerpanjangan @default(menunggu)
+  catatan_admin         String?
+  diproses_oleh         String?
+  diproses_pada         DateTime?
+  created_at            DateTime                @default(now())
+
+  pinjaman Pinjaman @relation(fields: [pinjaman_id], references: [id])
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id])
+
+  @@index([pinjaman_id, status, created_at(sort: Desc)])
+  @@index([status, created_at(sort: Desc)])
+  @@map("ajuan_perpanjangan")
+}
+
+model Denda {
+  id                    String      @id @default(uuid())
+  pengguna_id           String
+  pinjaman_id           String      @unique
+  jumlah_hari_terlambat Int
+  nominal               Int
+  status                StatusDenda @default(belum_lunas)
+  dilunasi_pada         DateTime?
+  created_at            DateTime    @default(now())
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id])
+  pinjaman Pinjaman @relation(fields: [pinjaman_id], references: [id])
+
+  @@index([pengguna_id, status])
+  @@map("denda")
+}
+
+model Favorit {
+  id          String   @id @default(uuid())
+  pengguna_id String
+  buku_id     String
+  created_at  DateTime @default(now())
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+  buku     Buku     @relation(fields: [buku_id], references: [id], onDelete: Cascade)
+
+  @@unique([pengguna_id, buku_id])
+  @@map("favorit")
+}
+
+model Ulasan {
+  id            String   @id @default(uuid())
+  pengguna_id   String
+  buku_id       String
+  rating        Int
+  komentar      String
+  disembunyikan Boolean  @default(false)
+  created_at    DateTime @default(now())
+
+  pengguna Pengguna        @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+  buku     Buku            @relation(fields: [buku_id], references: [id], onDelete: Cascade)
+  laporan  LaporanUlasan[]
+
+  @@unique([pengguna_id, buku_id])
+  @@index([buku_id, created_at(sort: Desc)])
+  @@map("ulasan")
+}
+
+model LaporanUlasan {
+  id            String              @id @default(uuid())
+  ulasan_id     String
+  pelapor_id    String
+  alasan        AlasanLaporanUlasan
+  deskripsi     String?
+  status        StatusLaporanUlasan @default(menunggu)
+  catatan_admin String?
+  diproses_oleh String?
+  created_at    DateTime            @default(now())
+  updated_at    DateTime            @updatedAt
+
+  ulasan  Ulasan   @relation(fields: [ulasan_id], references: [id], onDelete: Cascade)
+  pelapor Pengguna @relation("PelaporUlasan", fields: [pelapor_id], references: [id], onDelete: Cascade)
+
+  @@unique([ulasan_id, pelapor_id])
+  @@index([status, created_at(sort: Desc)])
+  @@map("laporan_ulasan")
+}
+
+model Notifikasi {
+  id           String    @id @default(uuid())
+  pengguna_id  String
+  target_peran KodePeran @default(warga)
+  judul        String
+  pesan        String
+  tautan       String?
+  sudah_dibaca Boolean   @default(false)
+  created_at   DateTime  @default(now())
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+
+  @@map("notifikasi")
+}
+
+model NotifikasiPerangkat {
+  id              String   @id @default(uuid())
+  pengguna_id     String
+  alamat_endpoint String   @unique @db.Text
+  kunci_p256dh    String   @db.Text
+  kunci_auth      String   @db.Text
+  dibuat_pada     DateTime @default(now())
+  diperbarui_pada DateTime @updatedAt
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+
+  @@index([pengguna_id])
+  @@map("notifikasi_perangkat")
+}
+
+model PreferensiNotifikasi {
+  pengguna_id                   String   @id
+  email_pengajuan_antrean       Boolean  @default(true)
+  email_peminjaman_pengembalian Boolean  @default(true)
+  email_denda_pelanggaran       Boolean  @default(true)
+  email_pengumuman              Boolean  @default(false)
+  email_koleksi_baru            Boolean  @default(false)
+  email_aktivitas_literasi      Boolean  @default(false)
+  diperbarui_pada               DateTime @updatedAt
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+
+  @@map("preferensi_notifikasi")
+}
+
+model PelanggaranPengajuan {
+  id            String   @id @default(uuid())
+  pengguna_id   String
+  reservasi_id  String   @unique
+  tercatat_pada DateTime @default(now())
+
+  pengguna  Pengguna  @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+  reservasi Reservasi @relation(fields: [reservasi_id], references: [id], onDelete: Cascade)
+
+  @@index([pengguna_id, tercatat_pada(sort: Desc)])
+  @@map("pelanggaran_pengajuan")
+}
+
+model OpnameSesi {
+  id                   String       @id @default(uuid())
+  kode_sesi            String       @unique
+  judul                String
+  cakupan              String       @default("semua")
+  kode_akses_hash      String?
+  status               StatusOpname @default(berlangsung)
+  petugas_id           String
+  pesan_commit         String?
+  dibuat_pada          DateTime     @default(now())
+  dimulai_pada         DateTime     @default(now())
+  diselesaikan_pada    DateTime?
+  disahkan_pada        DateTime?
+  dikonfirmasi_oleh_id String?
+  dikonfirmasi_pada    DateTime?
+  dibatalkan_oleh_id   String?
+  dibatalkan_pada      DateTime?
+  alasan_batal         String?
+
+  petugas           Pengguna       @relation(fields: [petugas_id], references: [id])
+  dikonfirmasi_oleh Pengguna?      @relation("OpnameDikonfirmasi", fields: [dikonfirmasi_oleh_id], references: [id])
+  dibatalkan_oleh   Pengguna?      @relation("OpnameDibatalkan", fields: [dibatalkan_oleh_id], references: [id])
+  detail            OpnameDetail[]
+
+  @@index([status, dibuat_pada(sort: Desc)])
+  @@map("opname_sesi")
+}
+
+model OpnameDetail {
+  id                    String              @id @default(uuid())
+  sesi_id               String
+  eksemplar_id          String
+  kode_barcode_snapshot String              @default("")
+  buku_id_snapshot      String              @default("")
+  judul_buku_snapshot   String              @default("")
+  penulis_buku_snapshot String              @default("")
+  cover_url_snapshot    String              @default("")
+  lokasi_rak_snapshot   String              @default("Rak A1")
+  status_sistem_awal    StatusEksemplar
+  status_fisik_temuan   StatusTemuanOpname?
+  sudah_dipindai        Boolean             @default(false)
+  dipindai_pada         DateTime?
+  dipindai_oleh_id      String?
+
+  sesi          OpnameSesi @relation(fields: [sesi_id], references: [id], onDelete: Cascade)
+  eksemplar     Eksemplar  @relation(fields: [eksemplar_id], references: [id])
+  dipindai_oleh Pengguna?  @relation("OpnameDetailDipindai", fields: [dipindai_oleh_id], references: [id])
+
+  @@unique([sesi_id, eksemplar_id])
+  @@index([sesi_id, sudah_dipindai])
+  @@index([sesi_id, kode_barcode_snapshot])
+  @@map("opname_detail")
+}
+
+model KebijakanSistem {
+  id                            String @id @default("default")
+  durasi_pinjam_hari            Int    @default(7)
+  denda_per_hari                Int    @default(500)
+  batas_pengambilan_jam         Int    @default(24)
+  kuota_aktif_maks              Int    @default(1)
+  jeda_perpanjangan_jam         Int    @default(24)
+  batas_percobaan_perpanjangan  Int    @default(2)
+  batas_ulasan_hari             Int    @default(10)
+  batas_laporan_ulasan_hari     Int    @default(3)
+  maks_durasi_perpanjangan_hari Int    @default(14)
+  jendela_pelanggaran_hari      Int    @default(30)
+  batas_pengajuan_tidak_diambil Int    @default(3)
+  durasi_blokir_sementara_hari  Int    @default(7)
+  blokir_permanen_setelah       Int    @default(3)
+
+  @@map("kebijakan_sistem")
+}
+
+model LogAudit {
+  id            String   @id @default(uuid())
+  kode_commit   String   @unique
+  pengguna_id   String?
+  konteks_peran String
+  aksi          String
+  pesan_commit  String
+  tabel         String
+  entitas_id    String
+  data_lama     Json?
+  data_baru     Json?
+  created_at    DateTime @default(now())
+
+  pengguna Pengguna? @relation(fields: [pengguna_id], references: [id])
+
+  @@map("log_audit")
+}
+
+model CatatanAdmin {
+  id          String   @id @default(uuid())
+  pengguna_id String
+  judul       String
+  isi         String   @default("")
+  updated_at  DateTime @updatedAt
+  created_at  DateTime @default(now())
+
+  pengguna Pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
+
+  @@index([pengguna_id])
+  @@map("catatan_admin")
+}
+
+model KunjunganTamu {
+  id              String          @id @default(uuid())
+  pengguna_id     String
+  admin_id        String
+  metode          MetodeKunjungan
+  waktu_kunjungan DateTime        @default(now())
+  created_at      DateTime        @default(now())
+
+  pengguna Pengguna @relation("KunjunganPengunjung", fields: [pengguna_id], references: [id])
+  admin    Pengguna @relation("KunjunganAdmin", fields: [admin_id], references: [id])
+
+  @@index([waktu_kunjungan])
+  @@index([pengguna_id, waktu_kunjungan])
+  @@map("kunjungan_tamu")
+}
+
+model SesiLiterasi {
+  id              String             @id @default(uuid())
+  slug            String             @unique
+  judul           String
+  pin_hash        String
+  status          StatusSesiLiterasi @default(aktif)
+  dibuat_oleh_id  String
+  created_at      DateTime           @default(now())
+  selesai_pada    DateTime?
+  deleted_at      DateTime?
+
+  pembuat  Pengguna           @relation("SesiLiterasiPembuat", fields: [dibuat_oleh_id], references: [id])
+  peserta  PesertaLiterasi[]
+
+  @@index([status, created_at(sort: Desc)])
+  @@index([deleted_at, created_at(sort: Desc)])
+  @@map("sesi_literasi")
+}
+
+model PesertaLiterasi {
+  id               String                  @id @default(uuid())
+  sesi_id          String
+  pengguna_id      String
+  status           StatusKehadiranLiterasi @default(tidak_hadir)
+  buku_id          String?
+  judul_buku       String?
+  penulis_buku     String?
+  halaman_dari     Int?
+  halaman_sampai   Int?
+  metode           MetodeInputLiterasi?
+  diinput_oleh_id  String?
+  waktu_input      DateTime?
+  created_at       DateTime                @default(now())
+  updated_at       DateTime                @updatedAt
+
+  sesi         SesiLiterasi      @relation(fields: [sesi_id], references: [id], onDelete: Cascade)
+  pengguna     Pengguna          @relation("PesertaLiterasiWarga", fields: [pengguna_id], references: [id])
+  buku         Buku?             @relation(fields: [buku_id], references: [id], onDelete: SetNull)
+  penginput    Pengguna?         @relation("PesertaLiterasiPenginput", fields: [diinput_oleh_id], references: [id], onDelete: SetNull)
+  riwayat      RiwayatLiterasi[]
+
+  @@unique([sesi_id, pengguna_id])
+  @@index([sesi_id, status, pengguna_id])
+  @@index([pengguna_id, waktu_input(sort: Desc)])
+  @@map("peserta_literasi")
+}
+
+model RiwayatLiterasi {
+  id              String               @id @default(uuid())
+  peserta_id      String
+  diubah_oleh_id  String
+  aksi            AksiRiwayatLiterasi
+  metode          MetodeInputLiterasi?
+  data_sebelum    Json?                @db.JsonB
+  data_sesudah    Json?                @db.JsonB
+  created_at      DateTime             @default(now())
+
+  peserta   PesertaLiterasi @relation(fields: [peserta_id], references: [id], onDelete: Cascade)
+  pengubah  Pengguna        @relation("RiwayatLiterasiPengubah", fields: [diubah_oleh_id], references: [id])
+
+  @@index([peserta_id, created_at(sort: Desc)])
+  @@map("riwayat_literasi")
+}

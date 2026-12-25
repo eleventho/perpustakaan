@@ -1,0 +1,122 @@
+# Standar & Kontrak API BILIK
+
+Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK.
+
+## 1. Sumber Kontrak & Standar Format
+
+- **Spesifikasi OpenAPI:** Lihat [`openapi.yaml`](openapi.yaml).
+- **Bahasa Payload & Enum:** Wajib menggunakan **100% Bahasa Indonesia (`snake_case`)** sesuai [Standar Penamaan & Bahasa](../01-arsitektur/penamaan-dan-bahasa.md) (contoh: `status: "direservasi"`, `kode_reservasi`, `pesan_commit`).
+- **Klasifikasi Warga:** Payload pengguna memisahkan `jabatan`, `kelas`, dan `jurusan`. Jabatan `siswa` wajib mengisi kelas dan jurusan; jabatan `guru` atau `staf` menggunakan `-` untuk keduanya.
+- **Format Error Standar (RFC 7807 / RFC 9457):**
+  Seluruh respons error (`4xx` / `5xx`) wajib mengembalikan `application/problem+json`:
+  ```json
+  {
+    "type": "https://bilik.smktibazma.sch.id/problems/eksemplar-direservasi",
+    "title": "Eksemplar Tidak Dapat Dipinjam",
+    "status": 409,
+    "code": "EKSEMPLAR_DIRESERVASI_ORANG_LAIN",
+    "detail": "Eksemplar buku tidak dapat dipinjam. Buku ini sedang dialokasikan untuk pengajuan peminjaman warga lain. Silakan pilih eksemplar buku lain yang tersedia.",
+    "instance": "/api/v1/staf/sirkulasi/konfirmasi-pinjam"
+  }
+  ```
+
+## 2. Aturan Keamanan & Otorisasi
+
+1. Seluruh endpoint warga dan staf wajib memverifikasi **sesi terautentikasi** dari cookie `httpOnly` (bukan header `x-user-id` bebas di produksi).
+2. Backend wajib memeriksa izin (*permission*) berdasarkan peran aktif (`warga`, `admin`, `admin_master`) sesuai matriks di [Spesifikasi Teknis Backend](../01-arsitektur/spesifikasi-backend.md) dan [Workflow Peran Backend](../01-arsitektur/workflow-peran-backend.md).
+3. Mutasi sensitif oleh staf harus dicatat ke `log_audit`. Endpoint Stock Opname memakai field khusus sesuai aksi: `pesan_commit` saat konfirmasi (opsional, dengan pesan audit bawaan), `alasan_batal` saat pembatalan, dan tidak meminta catatan saat sesi diselesaikan.
+4. Konteks workspace dan cakupan sesi aktif disimpan di basis data pada sesi server. Endpoint Admin menolak konteks Warga. Perubahan ke Warga dan logout wajib memvalidasi ulang kode akses jika akses Stock Opname atau Pekan Literasi masih aktif; status ini tidak hanya bergantung pada cookie browser, sehingga menghapus cookie tidak melewati verifikasi. Kode salah tidak mengubah konteks dan tidak menghapus login.
+
+### Autentikasi & workspace
+
+| Metode | Endpoint | Fungsi |
+|---|---|---|
+| `POST` | `/api/v1/auth/konteks` | Mengubah `konteks_peran_aktif`; memvalidasi kode sesi aktif sebelum beralih ke Warga dan mencabut cookie akses setelah berhasil |
+| `POST` | `/api/v1/auth/keluar` | Menutup sesi login; memvalidasi kode akses aktif sebelum menghapus sesi |
+
+## 3. Cache dan Pagination
+
+- Respons `/api/v1/*` secara default memakai `Cache-Control: private, no-store`. Respons personal, sesi, admin, dan transaksi tidak boleh tersimpan di CDN.
+- Pengecualian publik hanya endpoint kategori katalog (`GET /api/v1/katalog/kategori`), dengan `max-age=60`, `s-maxage=300`, dan `stale-while-revalidate=300`.
+- Cache server internal katalog menggunakan TTL 60 detik untuk halaman pertama tanpa filter; kategori menggunakan TTL 300 detik. Cache dibatalkan setelah perubahan buku, eksemplar, antrean yang memengaruhi ketersediaan, atau rating ulasan.
+- Sitemap memakai revalidasi 3600 detik. Ini bukan kebijakan cache untuk respons API.
+- Daftar yang tumbuh menggunakan parameter `page` dan `limit` (limit dibatasi server) dengan objek `pagination`; riwayat pinjaman memakai `riwayat_page` dan `riwayat_limit`; katalog memakai `cursor` dan `limit`. UI harus menggunakan metadata pagination dari API, bukan mengambil seluruh tabel lalu memotongnya di browser.
+
+## 4. Pekan Literasi
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/literasi` | Admin | Daftar sesi dengan pencarian dan rentang tanggal |
+| `POST` | `/api/v1/admin/literasi` | Admin | Membuat sesi, menginisialisasi peserta, dan mengirim notifikasi |
+| `DELETE` | `/api/v1/admin/literasi` | Admin | Mengarsipkan sesi yang sudah selesai (`ids`) |
+| `GET` | `/api/v1/admin/literasi/{slug}` | Admin | Detail sesi, peserta, dan ringkasan kehadiran; sesi aktif memerlukan akses PIN yang terverifikasi |
+| `PATCH` | `/api/v1/admin/literasi/{slug}` | Admin | Menyelesaikan sesi dengan PIN |
+| `POST` | `/api/v1/admin/literasi/{slug}/pin` | Admin | Memverifikasi PIN dan menerbitkan atau mencabut cookie akses sesi |
+| `GET` | `/api/v1/admin/literasi/{slug}/peserta?nomor_induk={nomor_induk}` | Admin | Memerlukan cookie akses sesi aktif untuk mencocokkan kartu peserta |
+| `PATCH` | `/api/v1/admin/literasi/{slug}/peserta` | Admin | Memerlukan cookie akses sesi aktif untuk mengubah catatan bacaan kiosk |
+| `GET` | `/api/v1/admin/literasi/{slug}/peserta/{pesertaId}` | Admin | Membaca jejak audit peserta; sesi aktif memerlukan cookie akses |
+| `GET` | `/api/v1/admin/literasi/buku?q={kata_kunci}` | Admin | Mencari judul, penulis, atau barcode katalog |
+| `GET` | `/api/v1/profil/literasi?page={halaman}&limit={jumlah}` | Warga | Melihat sesi dan bacaan milik akun sendiri secara berpaginasi |
+| `PATCH` | `/api/v1/profil/literasi/{pesertaId}` | Guru atau staf | Mengisi atau mengubah bacaan mandiri selama sesi aktif |
+
+Semua mutasi bacaan memvalidasi rentang halaman di backend dan mencatat perubahan pada riwayat sesi. Input mandiri hanya tersedia untuk guru dan staf. Rincian parameter, payload, dan respons ada di [`openapi.yaml`](openapi.yaml).
+
+PIN sesi aktif diverifikasi di backend. Setelah cocok, server menerbitkan cookie `HttpOnly` yang ditandatangani terhadap sesi login dan slug Pekan Literasi. Detail sesi aktif, pemindaian kartu, mutasi bacaan, serta audit peserta memeriksa cookie tersebut. Keluar dari sesi, beralih ke Warga, dan logout memvalidasi PIN aktif di backend lalu mencabut cookie. Detail sesi selesai dapat dibaca tanpa PIN.
+
+## 5. Denda
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/denda` | Admin | Mengambil riwayat denda dan nominal denda berjalan dari pinjaman yang belum dikembalikan |
+| `GET` | `/api/v1/profil/pelanggaran` | Warga | Mengambil pelanggaran, riwayat denda, dan nominal denda berjalan milik akun |
+
+Nominal denda berjalan dihitung langsung dari waktu jatuh tempo dan tarif aktif.
+Scheduler tetap merekonsiliasi catatan denda serta mengirim notifikasi, sedangkan
+nilai final tercatat saat pengembalian buku.
+
+## 6. Preferensi Animasi ASCII
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `PATCH` | `/api/v1/profil/animasi-ascii` | Warga yang sudah masuk | Menyimpan pilihan animasi pada akun. Nilai awal akun dan kondisi sebelum masuk adalah mati. |
+
+## 7. Stock Opname
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/opname/prasyarat` | Admin | Mengembalikan kelayakan sesi dan jumlah pinjaman aktif |
+| `GET` | `/api/v1/admin/opname` | Admin | Daftar sesi dan prasyarat terbaru |
+| `POST` | `/api/v1/admin/opname` | Admin | Membuat snapshot sesi; bila tidak ada pinjaman aktif, membatalkan pengajuan dan antrean aktif serta mengirim notifikasi |
+| `GET` | `/api/v1/admin/opname/{id}` | Admin | Detail snapshot; sesi berlangsung memerlukan cookie akses terverifikasi |
+| `POST` | `/api/v1/admin/opname/{id}/akses` | Admin | Memvalidasi kode, lalu menerbitkan cookie saat `aksi=buka` atau mencabutnya saat `aksi=keluar` |
+| `POST` | `/api/v1/admin/opname/{id}/pindai` | Admin | Memerlukan cookie akses; memvalidasi barcode dan menyimpan kondisi eksemplar |
+| `POST` | `/api/v1/admin/opname/{id}/selesai` | Admin | Memvalidasi kode di backend, mengakhiri pemindaian, lalu mencabut cookie |
+| `POST` | `/api/v1/admin/opname/{id}/konfirmasi` | Admin | Memvalidasi kode di backend, menerapkan hasil ke inventaris, dan mencatat audit |
+| `POST` | `/api/v1/admin/opname/{id}/batal` | Admin | Memvalidasi kode di backend dan membatalkan sesi tanpa mengubah inventaris |
+
+Respons pemindaian menyertakan sampul, judul, penulis, barcode, kondisi, dan
+jumlah verifikasi tersimpan di sesi. Pemindaian duplikat atau barcode di luar
+snapshot ditolak. Selama sesi berlangsung atau menunggu konfirmasi, backend
+menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean.
+Manifest PWA menyediakan metadata aplikasi; scanner tetap membutuhkan
+koneksi server karena backend memvalidasi setiap barcode.
+
+Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cakupan akses aktif dicatat di basis data pada sesi login; cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat ditinggalkan tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat dibaca admin yang sudah login; bila sesi tanpa hash masih berstatus aktif, perpindahan konteks atau logout ditolak sampai sesi ditutup dari Workspace Admin. Semua sesi baru wajib memakai kode yang diverifikasi backend.
+
+## 8. Notifikasi Perangkat
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/notifikasi/perangkat` | Pengguna yang sudah masuk | Mengambil kunci publik VAPID dan status kesiapan kanal |
+| `POST` | `/api/v1/notifikasi/perangkat` | Pengguna yang sudah masuk | Menautkan langganan push perangkat ke akun |
+| `DELETE` | `/api/v1/notifikasi/perangkat` | Pengguna yang sudah masuk | Melepas langganan push pada perangkat saat ini |
+
+Push hanya didaftarkan dari PWA yang terpasang setelah pengguna menekan tombol
+persetujuan. Server memvalidasi domain endpoint push, menyimpan endpoint dan
+kunci enkripsi dengan akun, lalu mengirim notifikasi OS untuk setiap notifikasi
+in-app baru. Isi push dibuat umum untuk melindungi rincian transaksi di layar
+kunci. Konfigurasi `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, dan `VAPID_SUBJECT`
+harus tersedia pada environment server. Buat satu pasangan kunci per
+environment dengan `npx web-push generate-vapid-keys`, simpan kunci privat
+sebagai secret, lalu terapkan migrasi `notifikasi_perangkat` sebelum deploy.
+Tanpa konfigurasi VAPID, notifikasi in-app tetap aktif.
