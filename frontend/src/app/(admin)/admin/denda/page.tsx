@@ -50,6 +50,8 @@ const formatTanggal = (tanggal: string) =>
     timeZone: "Asia/Jakarta",
   }).format(new Date(tanggal));
 
+type FilterStatusDenda = "semua" | "belum_lunas" | "lunas" | "dibebaskan";
+
 export default function DendaAdminPage() {
   const { toast } = useToast();
   const [items, setItems] = React.useState<DendaRow[]>([]);
@@ -57,6 +59,8 @@ export default function DendaAdminPage() {
   const [dendaPage, setDendaPage] = React.useState(1);
   const [dendaTotalPages, setDendaTotalPages] = React.useState(1);
   const [dendaTotal, setDendaTotal] = React.useState(0);
+  const [filterStatus, setFilterStatus] =
+    React.useState<FilterStatusDenda>("semua");
   const [berjalanPage, setBerjalanPage] = React.useState(1);
   const [berjalanTotalPages, setBerjalanTotalPages] = React.useState(1);
   const [berjalanTotal, setBerjalanTotal] = React.useState(0);
@@ -72,7 +76,8 @@ export default function DendaAdminPage() {
 
   const loadData = React.useCallback(async (
     requestedDendaPage: number,
-    requestedBerjalanPage: number
+    requestedBerjalanPage: number,
+    requestedStatus: FilterStatusDenda
   ) => {
     setIsLoading(true);
     setLoadError(null);
@@ -82,6 +87,7 @@ export default function DendaAdminPage() {
         denda_limit: "25",
         berjalan_page: String(requestedBerjalanPage),
         berjalan_limit: "25",
+        denda_status: requestedStatus,
       });
       const res = await fetch(`/api/v1/admin/denda?${params}`, { cache: "no-store" });
       const data = await res.json().catch(() => null);
@@ -119,15 +125,15 @@ export default function DendaAdminPage() {
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadData(dendaPage, berjalanPage);
+      void loadData(dendaPage, berjalanPage, filterStatus);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [dendaPage, loadData, berjalanPage]);
+  }, [dendaPage, filterStatus, loadData, berjalanPage]);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
     return () => window.clearTimeout(timer);
-  }, [dendaPage]);
+  }, [dendaPage, filterStatus]);
 
   const handleSettle = async (id: string, status: "lunas" | "dibebaskan") => {
     if (pendingAction) return;
@@ -143,7 +149,7 @@ export default function DendaAdminPage() {
         toast({ message: data?.detail || "Gagal memperbarui status denda.", variant: "error" });
         return;
       }
-      await loadData(dendaPage, berjalanPage);
+      await loadData(dendaPage, berjalanPage, filterStatus);
       toast({ message: status === "lunas" ? "Denda berhasil dilunasi." : "Denda berhasil dibebaskan.", variant: "success" });
     } catch (error) {
       console.error("Pembaruan denda gagal:", error);
@@ -178,7 +184,7 @@ export default function DendaAdminPage() {
       });
       if (!res.ok) failed += 1;
     }
-    await loadData(dendaPage, berjalanPage);
+    await loadData(dendaPage, berjalanPage, filterStatus);
     setSelectedIds(new Set());
     toast({
       message: failed ? `${failed} denda gagal diproses.` : `Denda terpilih berhasil ${status === "lunas" ? "dilunasi" : "dibebaskan"}.`,
@@ -230,7 +236,7 @@ export default function DendaAdminPage() {
             type="button"
             variant="outline"
             disabled={isLoading}
-            onClick={() => void loadData(dendaPage, berjalanPage)}
+            onClick={() => void loadData(dendaPage, berjalanPage, filterStatus)}
             className="min-h-11 gap-2"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -302,7 +308,41 @@ export default function DendaAdminPage() {
         </section>
       )}
 
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <h2 className="text-base font-semibold text-heading">Riwayat denda</h2>
+          <div className="w-full sm:w-56">
+            <label
+              htmlFor="filter-status-denda"
+              className="mb-1.5 block text-xs font-semibold text-heading"
+            >
+              Status denda
+            </label>
+            <select
+              id="filter-status-denda"
+              value={filterStatus}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (
+                  value === "semua" ||
+                  value === "belum_lunas" ||
+                  value === "lunas" ||
+                  value === "dibebaskan"
+                ) {
+                  setFilterStatus(value);
+                }
+                setDendaPage(1);
+                setSelectedIds(new Set());
+              }}
+              className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="semua">Semua status</option>
+              <option value="belum_lunas">Belum lunas</option>
+              <option value="lunas">Lunas</option>
+              <option value="dibebaskan">Dibebaskan</option>
+            </select>
+          </div>
+        </div>
         <BulkActionToolbar count={selectedIds.size} noun="denda" onExport={exportSelected} onClear={() => setSelectedIds(new Set())}>
           <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkSettle("lunas")} className="h-8">Tandai Lunaskan</Button>
           <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkSettle("dibebaskan")} className="h-8">Bebaskan</Button>

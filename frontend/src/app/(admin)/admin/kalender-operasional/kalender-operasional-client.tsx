@@ -81,8 +81,6 @@ interface KunjunganOperasional {
   sesi_kunjungan: "pagi" | "siang";
   waktu_kunjungan: string;
   admin_nama: string;
-  dibatalkan_pada: string | null;
-  dibatalkan_oleh_nama: string | null;
 }
 
 interface DetailOperasional {
@@ -173,9 +171,9 @@ export default function KalenderOperasionalClient({
   const [agendaUntukDihapus, setAgendaUntukDihapus] =
     React.useState<AgendaOperasional | null>(null);
   const [agendaDihapusSibuk, setAgendaDihapusSibuk] = React.useState(false);
-  const [kunjunganUntukDibatalkan, setKunjunganUntukDibatalkan] =
+  const [kunjunganUntukDihapus, setKunjunganUntukDihapus] =
     React.useState<KunjunganOperasional | null>(null);
-  const [pembatalanSibuk, setPembatalanSibuk] = React.useState(false);
+  const [penghapusanSibuk, setPenghapusanSibuk] = React.useState(false);
 
   React.useEffect(() => {
     if (!tanggal || !bulan) return;
@@ -339,33 +337,32 @@ export default function KalenderOperasionalClient({
     }
   };
 
-  const batalkanKunjungan = async () => {
-    if (!kunjunganUntukDibatalkan || pembatalanSibuk) return;
-    setPembatalanSibuk(true);
+  const hapusKunjungan = async () => {
+    if (!kunjunganUntukDihapus || penghapusanSibuk) return;
+    setPenghapusanSibuk(true);
     try {
-      const res = await fetch(
-        `/api/v1/admin/kalender-operasional/kunjungan/${kunjunganUntukDibatalkan.id}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "batalkan" }),
-        }
-      );
+      const res = await fetch("/api/v1/admin/kalender-operasional/kunjungan", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kunjungan_ids: [kunjunganUntukDihapus.id],
+        }),
+      });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(json?.detail || "Gagal membatalkan kunjungan.");
+        throw new Error(json?.detail || "Gagal menghapus kunjungan.");
       }
-      toast({ message: "Catatan kunjungan berhasil dibatalkan.", variant: "success" });
-      setKunjunganUntukDibatalkan(null);
+      toast({ message: "Catatan kunjungan berhasil dihapus.", variant: "success" });
+      setKunjunganUntukDihapus(null);
       setPenyegaran((nomor) => nomor + 1);
     } catch (error) {
-      console.error("Pembatalan kunjungan operasional gagal:", error);
+      console.error("Penghapusan kunjungan operasional gagal:", error);
       toast({
-        message: error instanceof Error ? error.message : "Gagal membatalkan kunjungan.",
+        message: error instanceof Error ? error.message : "Gagal menghapus kunjungan.",
         variant: "error",
       });
     } finally {
-      setPembatalanSibuk(false);
+      setPenghapusanSibuk(false);
     }
   };
 
@@ -742,12 +739,10 @@ export default function KalenderOperasionalClient({
                         {detail.kunjungan.map((kunjungan) => (
                           <li
                             key={kunjungan.id}
-                            className={`flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between ${kunjungan.dibatalkan_pada ? "bg-muted/40" : "bg-card"}`}
+                            className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
                           >
                             <div className="min-w-0">
-                              <p
-                                className={`break-words text-sm font-semibold text-heading ${kunjungan.dibatalkan_pada ? "line-through" : ""}`}
-                              >
+                              <p className="break-words text-sm font-semibold text-heading">
                                 {kunjungan.nama_lengkap}
                               </p>
                               <p className="text-xs text-muted-foreground">
@@ -757,24 +752,18 @@ export default function KalenderOperasionalClient({
                               </p>
                               <p className="text-xs text-muted-foreground">
                                 {kunjungan.metode} · dicatat {kunjungan.admin_nama}
-                                {kunjungan.dibatalkan_pada &&
-                                  ` · dibatalkan ${kunjungan.dibatalkan_oleh_nama ?? "Admin"}`}
                               </p>
                             </div>
-                            {kunjungan.dibatalkan_pada ? (
-                              <Badge variant="outline">Dibatalkan</Badge>
-                            ) : (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                className="min-h-11 shrink-0"
-                                onClick={() =>
-                                  setKunjunganUntukDibatalkan(kunjungan)
-                                }
-                              >
-                                Batalkan catatan
-                              </Button>
-                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="min-h-11 shrink-0"
+                              onClick={() =>
+                                setKunjunganUntukDihapus(kunjungan)
+                              }
+                            >
+                              Hapus catatan
+                            </Button>
                           </li>
                         ))}
                       </ul>
@@ -909,15 +898,15 @@ export default function KalenderOperasionalClient({
       </Dialog>
 
       <Dialog
-        open={Boolean(kunjunganUntukDibatalkan)}
-        onOpenChange={(open) => !open && setKunjunganUntukDibatalkan(null)}
+        open={Boolean(kunjunganUntukDihapus)}
+        onOpenChange={(open) => !open && setKunjunganUntukDihapus(null)}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Batalkan catatan kunjungan?</DialogTitle>
+            <DialogTitle>Yakin hapus catatan kunjungan?</DialogTitle>
             <DialogDescription>
-              Catatan {kunjunganUntukDibatalkan?.nama_lengkap} tetap tersimpan
-              sebagai riwayat pembatalan.
+              Catatan kunjungan {kunjunganUntukDihapus?.nama_lengkap} akan
+              dihapus permanen. Aktivitas tetap tercatat di Audit Log.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -925,19 +914,19 @@ export default function KalenderOperasionalClient({
               type="button"
               variant="outline"
               className="min-h-11"
-              onClick={() => setKunjunganUntukDibatalkan(null)}
-              disabled={pembatalanSibuk}
+              onClick={() => setKunjunganUntukDihapus(null)}
+              disabled={penghapusanSibuk}
             >
-              Kembali
+              Batal
             </Button>
             <Button
               type="button"
               variant="destructive"
               className="min-h-11"
-              onClick={batalkanKunjungan}
-              disabled={pembatalanSibuk}
+              onClick={hapusKunjungan}
+              disabled={penghapusanSibuk}
             >
-              {pembatalanSibuk ? "Membatalkan..." : "Batalkan catatan"}
+              {penghapusanSibuk ? "Menghapus..." : "Ya, hapus"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -128,4 +128,39 @@ describe("GET /api/v1/admin/buku-tamu ringkasan harian", () => {
 
     expect(body.summary.warga_ikut_literasi_hari_ini).toBe(0);
   });
+
+  it("filters the visit history by session and excludes cancelled records", async () => {
+    const response = await GET(
+      new NextRequest(
+        "https://bilik.test/api/v1/admin/buku-tamu?sesi_kunjungan=pagi"
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.cariKunjungan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          dibatalkan_pada: null,
+          sesi_kunjungan: "pagi",
+        },
+      })
+    );
+    expect(mocks.hitungKunjungan).toHaveBeenNthCalledWith(1, {
+      where: {
+        dibatalkan_pada: null,
+        sesi_kunjungan: "pagi",
+      },
+    });
+  });
+
+  it("rejects an unknown session filter", async () => {
+    const response = await GET(
+      new NextRequest(
+        "https://bilik.test/api/v1/admin/buku-tamu?sesi_kunjungan=malam"
+      )
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.cariKunjungan).not.toHaveBeenCalled();
+  });
 });

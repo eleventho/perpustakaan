@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { metric } from "@vercel/functions";
+import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
@@ -32,6 +33,18 @@ export async function GET(request: NextRequest) {
     const dendaLimit = bacaBatas("denda_limit");
     const berjalanPage = bacaHalaman("berjalan_page");
     const berjalanLimit = bacaBatas("berjalan_limit");
+    const statusParsed = z
+      .enum(["semua", "belum_lunas", "lunas", "dibebaskan"])
+      .safeParse(params.get("denda_status") || "semua");
+    if (!statusParsed.success) {
+      hasil = "gagal";
+      return problemResponse(
+        400,
+        "INVALID_FINE_STATUS",
+        "Status Denda Tidak Valid",
+        "Gunakan status semua, belum_lunas, lunas, atau dibebaskan."
+      );
+    }
     const kondisiTerlambat: Prisma.PinjamanWhereInput = {
       status: { in: ["aktif", "terlambat"] },
       tanggal_kembali: null,
@@ -39,6 +52,10 @@ export async function GET(request: NextRequest) {
     };
     const kondisiDendaRiwayat: Prisma.DendaWhereInput = {
       pinjaman: { isNot: kondisiTerlambat },
+    };
+    const kondisiDendaTerfilter: Prisma.DendaWhereInput = {
+      ...kondisiDendaRiwayat,
+      ...(statusParsed.data === "semua" ? {} : { status: statusParsed.data }),
     };
     const kondisiDendaBerjalan: Prisma.PinjamanWhereInput = {
       ...kondisiTerlambat,
@@ -58,7 +75,7 @@ export async function GET(request: NextRequest) {
       kebijakan,
     ] = await Promise.all([
       prisma.denda.findMany({
-        where: kondisiDendaRiwayat,
+        where: kondisiDendaTerfilter,
         select: {
           id: true,
           jumlah_hari_terlambat: true,
@@ -90,7 +107,7 @@ export async function GET(request: NextRequest) {
         skip: (dendaPage - 1) * dendaLimit,
         take: dendaLimit,
       }),
-      prisma.denda.count({ where: kondisiDendaRiwayat }),
+      prisma.denda.count({ where: kondisiDendaTerfilter }),
       prisma.pinjaman.findMany({
         where: kondisiDendaBerjalan,
         select: {

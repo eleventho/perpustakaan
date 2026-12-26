@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { metric } from "@vercel/functions";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
@@ -95,6 +96,18 @@ export async function GET(request: NextRequest) {
     const page = Math.max(Number(sp.get("page") || "1"), 1);
     const limit = Math.min(Math.max(Number(sp.get("limit") || "25"), 1), 100);
     const q = (sp.get("q") || "").trim().slice(0, 100);
+    const sesiParam = sp.get("sesi_kunjungan");
+    if (sesiParam && sesiParam !== "pagi" && sesiParam !== "siang") {
+      outcome = "validasi_gagal";
+      return problemResponse(
+        400,
+        "INVALID_VISIT_SESSION",
+        "Sesi Kunjungan Tidak Valid",
+        "Gunakan sesi pagi atau siang."
+      );
+    }
+    const sesiFilter: "pagi" | "siang" | null =
+      sesiParam === "pagi" || sesiParam === "siang" ? sesiParam : null;
     const jabatanCari = ["siswa", "guru", "staf"].find(
       (nilai) => nilai === q.toLowerCase()
     );
@@ -134,7 +147,9 @@ export async function GET(request: NextRequest) {
     const { mulai: awalHariWib, sebelum: sebelumHariWib } =
       rentangTanggalWib(hariIni);
 
-    const where = {
+    const where: Prisma.KunjunganTamuWhereInput = {
+      dibatalkan_pada: null,
+      ...(sesiFilter ? { sesi_kunjungan: sesiFilter } : {}),
       ...(rentangTanggal ? { tanggal_operasional: rentangTanggal } : {}),
       ...(q
         ? {
@@ -170,8 +185,6 @@ export async function GET(request: NextRequest) {
               waktu_kunjungan: true,
               tanggal_operasional: true,
               sesi_kunjungan: true,
-              dibatalkan_pada: true,
-              pembatalan_admin: { select: { nama_lengkap: true } },
               pengguna: {
                 select: {
                   id: true,
@@ -233,8 +246,6 @@ export async function GET(request: NextRequest) {
       metode: r.metode,
       waktu_kunjungan: r.waktu_kunjungan.toISOString(),
       sesi_kunjungan: r.sesi_kunjungan,
-      dibatalkan_pada: r.dibatalkan_pada?.toISOString() ?? null,
-      dibatalkan_oleh_nama: r.pembatalan_admin?.nama_lengkap ?? null,
       pengguna_id: r.pengguna.id,
       nama_lengkap: r.pengguna.nama_lengkap,
       nomor_induk: r.pengguna.nomor_induk,

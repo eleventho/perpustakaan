@@ -77,14 +77,13 @@ export async function GET(request: NextRequest) {
             })
           : Promise.resolve([]),
         prisma.kunjunganTamu.findMany({
-          where: { tanggal_operasional: tanggalDb },
+          where: { tanggal_operasional: tanggalDb, dibatalkan_pada: null },
           select: {
             id: true,
             pengguna_id: true,
             metode: true,
             sesi_kunjungan: true,
             waktu_kunjungan: true,
-            dibatalkan_pada: true,
             pengguna: {
               select: {
                 id: true,
@@ -96,7 +95,6 @@ export async function GET(request: NextRequest) {
               },
             },
             admin: { select: { nama_lengkap: true } },
-            pembatalan_admin: { select: { nama_lengkap: true } },
           },
           orderBy: [{ waktu_kunjungan: "asc" }, { id: "asc" }],
         }),
@@ -125,7 +123,6 @@ export async function GET(request: NextRequest) {
         { pagi: boolean; siang: boolean }
       >();
       for (const kunjunganItem of kunjungan) {
-        if (kunjunganItem.dibatalkan_pada) continue;
         const sesi = hadirPerWarga.get(kunjunganItem.pengguna_id) ?? {
           pagi: false,
           siang: false,
@@ -169,7 +166,7 @@ export async function GET(request: NextRequest) {
           jumlah_warga: warga.length,
           jumlah_hadir: warga.filter((anggota) => anggota.hadir).length,
           jumlah_tidak_hadir: warga.filter((anggota) => !anggota.hadir).length,
-          jumlah_kunjungan: kunjungan.filter((item) => !item.dibatalkan_pada).length,
+          jumlah_kunjungan: kunjungan.length,
         },
         warga,
         kunjungan: kunjungan.map((item) => ({
@@ -182,9 +179,6 @@ export async function GET(request: NextRequest) {
           sesi_kunjungan: item.sesi_kunjungan,
           waktu_kunjungan: item.waktu_kunjungan.toISOString(),
           admin_nama: item.admin.nama_lengkap,
-          dibatalkan_pada: item.dibatalkan_pada?.toISOString() ?? null,
-          dibatalkan_oleh_nama:
-            item.pembatalan_admin?.nama_lengkap ?? null,
         })),
         agenda: agenda.map((item) => ({
           id: item.id,

@@ -223,34 +223,49 @@ paths:
         '404':
           $ref: '#/components/responses/ProblemNotFound'
 
-  /admin/kalender-operasional/kunjungan/{id}:
-    patch:
-      summary: Membatalkan catatan kunjungan
+  /admin/kalender-operasional/kunjungan:
+    delete:
+      summary: Menghapus catatan kunjungan
       description: |
-        Pembatalan mempertahankan baris kunjungan dan mencatat Admin pelaku.
-        Jika kunjungan sah terakhir pada tanggal lampau dibatalkan, penanda tanpa kunjungan dibuat dalam transaksi yang sama.
-      operationId: batalkan_kunjungan_buku_tamu
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        Menghapus 1 sampai 100 catatan kunjungan secara permanen dalam satu transaksi.
+        Data sebelum penghapusan disimpan di Audit Log. Jika kunjungan terakhir
+        pada tanggal lampau dihapus, penanda tanpa kunjungan diperbarui dalam transaksi yang sama.
+      operationId: hapus_kunjungan_buku_tamu
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AksiPembatalanKunjungan'
+              type: object
+              required: [kunjungan_ids]
+              properties:
+                kunjungan_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
       responses:
         '200':
-          description: Kunjungan dibatalkan atau pembatalan sebelumnya dikonfirmasi
+          description: Catatan kunjungan dihapus dan audit tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, kunjungan_dihapus]
+                properties:
+                  ok:
+                    type: boolean
+                  kunjungan_dihapus:
+                    type: integer
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
-        '404':
-          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
         '422':
           $ref: '#/components/responses/ProblemValidation'
         '500':
@@ -288,6 +303,12 @@ paths:
           schema:
             type: string
             format: date
+        - name: sesi_kunjungan
+          in: query
+          description: Filter riwayat berdasarkan sesi; catatan yang dihapus atau dibatalkan tidak ditampilkan
+          schema:
+            type: string
+            enum: [pagi, siang]
         - name: search_anggota
           in: query
           description: Cari warga untuk pencatatan manual
@@ -617,8 +638,16 @@ paths:
   /admin/denda:
     get:
       summary: Ambil Riwayat dan Denda Berjalan
-      description: Mengambil catatan denda yang tersimpan dan menghitung nominal berjalan untuk pinjaman yang belum dikembalikan.
+      description: Mengambil catatan denda yang tersimpan dengan filter status dan menghitung nominal berjalan untuk pinjaman yang belum dikembalikan. Filter hanya berlaku pada riwayat denda.
       operationId: daftar_denda_admin
+      parameters:
+        - name: denda_status
+          in: query
+          description: Filter status catatan denda tersimpan
+          schema:
+            type: string
+            enum: [semua, belum_lunas, lunas, dibebaskan]
+            default: semua
       responses:
         '200':
           description: Riwayat dan denda berjalan berhasil diambil
@@ -2712,8 +2741,6 @@ components:
         - sesi_kunjungan
         - waktu_kunjungan
         - admin_nama
-        - dibatalkan_pada
-        - dibatalkan_oleh_nama
       properties:
         id:
           type: string
@@ -2736,11 +2763,6 @@ components:
           format: date-time
         admin_nama:
           type: string
-        dibatalkan_pada:
-          type: [string, "null"]
-          format: date-time
-        dibatalkan_oleh_nama:
-          type: [string, "null"]
     KalenderTanggalResponse:
       type: object
       required:
@@ -2868,14 +2890,6 @@ components:
           type: string
           format: uuid
           description: Token UUID yang browser tulis ke record NDEF khusus BILIK. Token dapat dibaca dan disalin, jadi bukan bukti autentikasi.
-    AksiPembatalanKunjungan:
-      type: object
-      additionalProperties: false
-      required: [action]
-      properties:
-        action:
-          type: string
-          const: batalkan
     LoginRequest:
       type: object
       required: [nomor_induk, password]
