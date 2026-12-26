@@ -693,9 +693,9 @@ function MejaSirkulasiContent() {
                 {pengajuanDapatDitolak && (
                   <Button
                     type="button"
-                    variant="destructive"
+                    variant="outline"
                     onClick={() => setDialogTolakTerbuka(true)}
-                    className="min-h-11 w-full gap-1.5 text-xs font-semibold"
+                    className="min-h-11 w-full gap-1.5 border-destructive bg-background text-xs font-semibold text-destructive hover:border-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
                     <XCircle aria-hidden="true" className="h-4 w-4" />
                     Tolak pengajuan
