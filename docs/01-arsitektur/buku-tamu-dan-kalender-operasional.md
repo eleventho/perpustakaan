@@ -89,10 +89,11 @@ Tamu, kecuali kunjungan fisiknya juga dicatat.
 6. Jika anggota tidak ditemukan, sistem menolak pencatatan dan tidak mengubah
    kehadiran.
 
-Implementasi mencocokkan hasil pembaca dengan `nomor_induk`. UID RFID yang
-berbeda dari nomor induk memerlukan pemetaan tersendiri setelah format
-perangkat dipastikan. Warga hanya dapat dicatat satu kali pada setiap sesi
-tanggal yang sama. Tap pertama yang sah dipertahankan.
+Implementasi mencocokkan hasil pembaca dengan `nomor_induk`, `uid_rfid`, atau
+token NDEF lama. Web NFC memakai serial number kartu jika browser
+menyediakannya. UID yang tidak terdaftar ditolak tanpa meminta Admin
+memasangkan kartu dari Buku Tamu. Warga hanya dapat dicatat satu kali pada
+setiap sesi tanggal yang sama. Tap pertama yang sah dipertahankan.
 
 ### 4.2 Pencatatan manual
 

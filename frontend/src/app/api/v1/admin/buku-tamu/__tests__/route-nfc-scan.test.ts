@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   requireAdmin: vi.fn(),
   findMember: vi.fn(),
   queryRaw: vi.fn(),
+  findBookBarcode: vi.fn(),
   findVisit: vi.fn(),
   createVisit: vi.fn(),
   transaction: vi.fn(),
@@ -73,6 +74,7 @@ describe("POST /api/v1/admin/buku-tamu dengan token NFC", () => {
       status_blokir: "tidak_diblokir",
     });
     mocks.queryRaw.mockResolvedValue([]);
+    mocks.findBookBarcode.mockResolvedValue(null);
     mocks.findVisit.mockResolvedValue(null);
     mocks.createVisit.mockResolvedValue({
       id: "kunjungan-1",
@@ -85,6 +87,7 @@ describe("POST /api/v1/admin/buku-tamu dengan token NFC", () => {
         callback: (tx: {
           pengguna: { findFirst: typeof mocks.findMember };
           $queryRaw: typeof mocks.queryRaw;
+          eksemplar: { findFirst: typeof mocks.findBookBarcode };
           kunjunganTamu: {
             findFirst: typeof mocks.findVisit;
             create: typeof mocks.createVisit;
@@ -94,6 +97,7 @@ describe("POST /api/v1/admin/buku-tamu dengan token NFC", () => {
         callback({
           pengguna: { findFirst: mocks.findMember },
           $queryRaw: mocks.queryRaw,
+          eksemplar: { findFirst: mocks.findBookBarcode },
           kunjunganTamu: {
             findFirst: mocks.findVisit,
             create: mocks.createVisit,
@@ -106,7 +110,7 @@ describe("POST /api/v1/admin/buku-tamu dengan token NFC", () => {
     vi.useRealTimers();
   });
 
-  it("mencari warga dengan token NDEF dan mencatat kunjungan baru", async () => {
+  it("tetap menerima token NDEF pada kartu lama", async () => {
     const response = await POST(
       new NextRequest("https://bilik.test/api/v1/admin/buku-tamu", {
         method: "POST",
@@ -134,5 +138,52 @@ describe("POST /api/v1/admin/buku-tamu dengan token NFC", () => {
       pengguna_id: "warga-1",
       nama_lengkap: "Warga Uji",
     });
+  });
+
+  it("mencari UID NFC yang dinormalisasi dan mencatat kunjungan baru", async () => {
+    const response = await POST(
+      new NextRequest("https://bilik.test/api/v1/admin/buku-tamu", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          metode: "kartu",
+          identifier: "04 A1 B2 C3",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(mocks.findMember).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { nomor_induk: { equals: "04 A1 B2 C3", mode: "insensitive" } },
+            { uid_rfid: "04A1B2C3" },
+            { token_nfc: "04 A1 B2 C3" },
+          ],
+          deleted_at: null,
+          peran: { has: "warga" },
+        },
+      })
+    );
+  });
+
+  it("menampilkan status tidak terdaftar untuk UID yang tidak dikenal", async () => {
+    mocks.findMember.mockResolvedValueOnce(null);
+
+    const response = await POST(
+      new NextRequest("https://bilik.test/api/v1/admin/buku-tamu", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          metode: "kartu",
+          identifier: "04A1B2C4",
+        }),
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(body.detail).toBe("UID kartu NFC tidak terdaftar pada data warga.");
   });
 });

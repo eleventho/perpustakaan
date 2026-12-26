@@ -8,6 +8,7 @@ import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { createRequestProfiler } from "@/server/perf";
 import { keteranganWarga } from "@/lib/pengguna";
+import { normalisasi_uid_rfid } from "@/lib/uid-rfid";
 import {
   sesiWibDariWaktu,
   tanggalDatabase,
@@ -71,6 +72,7 @@ export async function GET(request: NextRequest) {
             kelas: true,
             jurusan: true,
             status_blokir: true,
+            uid_rfid: true,
             token_nfc: true,
           },
           orderBy: { nama_lengkap: "asc" },
@@ -80,9 +82,9 @@ export async function GET(request: NextRequest) {
       outcome = "berhasil";
       return perf.json(
         {
-          anggota: anggota.map(({ token_nfc, ...member }) => ({
+          anggota: anggota.map(({ token_nfc, uid_rfid, ...member }) => ({
             ...member,
-            kartu_nfc_tertaut: Boolean(token_nfc),
+            kartu_nfc_tertaut: Boolean(uid_rfid || token_nfc),
           })),
         },
         200,
@@ -307,6 +309,10 @@ export async function POST(request: NextRequest) {
         parsed.error.issues[0]?.message || "Input Buku Tamu tidak valid."
       );
     }
+    const uid_rfid =
+      parsed.data.metode === "kartu"
+        ? normalisasi_uid_rfid(parsed.data.identifier)
+        : null;
 
     const waktuKunjungan = new Date();
     const tanggalOperasional = tanggalWibDariWaktu(waktuKunjungan);
@@ -336,6 +342,7 @@ export async function POST(request: NextRequest) {
                           mode: "insensitive",
                         },
                       },
+                      ...(uid_rfid ? [{ uid_rfid }] : []),
                       { token_nfc: parsed.data.identifier },
                     ],
                     deleted_at: null,
@@ -466,7 +473,9 @@ export async function POST(request: NextRequest) {
         404,
         "MEMBER_NOT_FOUND",
         "Anggota Tidak Dikenali",
-        "Kartu atau identitas anggota tidak terdaftar dalam sistem BILIK."
+        uid_rfid
+          ? "UID kartu NFC tidak terdaftar pada data warga."
+          : "Kartu atau identitas anggota tidak terdaftar dalam sistem BILIK."
       );
     }
 

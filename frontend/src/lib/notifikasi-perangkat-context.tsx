@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { izinPerangkatAwalPerluDitampilkan } from "@/lib/pwa";
 
 export type StatusNotifikasiPerangkat =
   | "memeriksa"
@@ -39,8 +40,56 @@ interface KeadaanNotifikasiPerangkat {
   pesan: string;
 }
 
+type ModeDialogNotifikasi = "notifikasi" | "izin_awal";
+type StatusIzinAwal =
+  | "siap"
+  | "meminta"
+  | "aktif"
+  | "ditolak"
+  | "tidak_didukung"
+  | "gagal";
+
 const NotifikasiPerangkatContext =
   React.createContext<NotifikasiPerangkatContextValue | null>(null);
+
+const KUNCI_PROMPT_IZIN_AWAL = "bilik:izin-perangkat:v1";
+const ACARA_PROMPT_IZIN_AWAL = "bilik:izin-perangkat:berubah";
+let gagalBacaPreferensiIzinSudahDicatat = false;
+
+function berlanggananTanpaPerubahan(): () => void {
+  return () => {};
+}
+
+function berlanggananPromptIzinAwal(
+  pemberitahu: () => void
+): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  const modeMandiri = window.matchMedia("(display-mode: standalone)");
+  window.addEventListener("storage", pemberitahu);
+  window.addEventListener(ACARA_PROMPT_IZIN_AWAL, pemberitahu);
+  modeMandiri.addEventListener("change", pemberitahu);
+
+  return () => {
+    window.removeEventListener("storage", pemberitahu);
+    window.removeEventListener(ACARA_PROMPT_IZIN_AWAL, pemberitahu);
+    modeMandiri.removeEventListener("change", pemberitahu);
+  };
+}
+
+function dukunganKameraTersedia(): boolean {
+  if (typeof window === "undefined" || !window.isSecureContext) return false;
+  const mediaDevices = navigator.mediaDevices;
+  return Boolean(mediaDevices && "getUserMedia" in mediaDevices);
+}
+
+function dukunganNfcTersedia(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.isSecureContext &&
+    typeof window.NDEFReader === "function"
+  );
+}
 
 function aplikasiTerpasang(): boolean {
   if (typeof window === "undefined") return false;
@@ -53,6 +102,48 @@ function aplikasiTerpasang(): boolean {
   );
 }
 
+function ambilPilihanPromptIzinAwal(penggunaId: string): string | null {
+  try {
+    return window.localStorage.getItem(
+      `${KUNCI_PROMPT_IZIN_AWAL}:${penggunaId}`
+    );
+  } catch (error) {
+    if (!gagalBacaPreferensiIzinSudahDicatat) {
+      console.error("Preferensi izin perangkat gagal dibaca.", error);
+      gagalBacaPreferensiIzinSudahDicatat = true;
+    }
+    return null;
+  }
+}
+
+function simpanPilihanPromptIzinAwal(
+  penggunaId: string,
+  pilihan: string
+): void {
+  try {
+    window.localStorage.setItem(
+      `${KUNCI_PROMPT_IZIN_AWAL}:${penggunaId}`,
+      pilihan
+    );
+  } catch (error) {
+    console.error("Preferensi izin perangkat gagal disimpan.", error);
+  } finally {
+    window.dispatchEvent(new Event(ACARA_PROMPT_IZIN_AWAL));
+  }
+}
+
+function namaKesalahan(error: unknown): string {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    typeof error.name === "string"
+  ) {
+    return error.name;
+  }
+  return "";
+}
+
 function ubahKunciVapid(kunci: string): ArrayBuffer {
   const base64 = kunci.replace(/-/g, "+").replace(/_/g, "/");
   const biner = window.atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
@@ -62,14 +153,6 @@ function ubahKunciVapid(kunci: string): ArrayBuffer {
     byte[indeks] = biner.charCodeAt(indeks);
   }
   return buffer;
-}
-
-function ambilPilihanPrompt(penggunaId: string): string | null {
-  try {
-    return window.localStorage.getItem(`bilik:notifikasi-perangkat:${penggunaId}`);
-  } catch {
-    return null;
-  }
 }
 
 function simpanPilihanPrompt(penggunaId: string, pilihan: string): void {
@@ -123,7 +206,57 @@ export function NotifikasiPerangkatProvider({
   });
   const [sedangMemproses, setSedangMemproses] = React.useState(false);
   const [penggunaDialog, setPenggunaDialog] = React.useState<string | null>(null);
-  const dialogTerbuka = Boolean(penggunaId && penggunaDialog === penggunaId);
+  const promptIzinAwalPerluDitampilkan = React.useSyncExternalStore(
+    berlanggananPromptIzinAwal,
+    () => {
+      if (typeof window === "undefined" || !penggunaId) return false;
+      const terpasang = aplikasiTerpasang();
+      return izinPerangkatAwalPerluDitampilkan(
+        true,
+        terpasang,
+        terpasang && Boolean(ambilPilihanPromptIzinAwal(penggunaId))
+      );
+    },
+    () => false
+  );
+  const modeDialog: ModeDialogNotifikasi = promptIzinAwalPerluDitampilkan
+    ? "izin_awal"
+    : "notifikasi";
+  const dukunganKamera = React.useSyncExternalStore(
+    berlanggananTanpaPerubahan,
+    dukunganKameraTersedia,
+    () => false
+  );
+  const dukunganNfc = React.useSyncExternalStore(
+    berlanggananTanpaPerubahan,
+    dukunganNfcTersedia,
+    () => false
+  );
+  const [statusKameraPermintaan, setStatusKameraPermintaan] =
+    React.useState<StatusIzinAwal>("siap");
+  const [pesanKameraPermintaan, setPesanKameraPermintaan] = React.useState(
+    "Izin kamera belum diminta."
+  );
+  const [sedangMemintaKamera, setSedangMemintaKamera] = React.useState(false);
+  const [statusNfcPermintaan, setStatusNfcPermintaan] =
+    React.useState<StatusIzinAwal>("siap");
+  const [pesanNfcPermintaan, setPesanNfcPermintaan] = React.useState(
+    "Izin NFC belum diminta."
+  );
+  const [sedangMemintaNfc, setSedangMemintaNfc] = React.useState(false);
+  const statusKamera = dukunganKamera
+    ? statusKameraPermintaan
+    : "tidak_didukung";
+  const pesanKamera = dukunganKamera
+    ? pesanKameraPermintaan
+    : "Kamera memerlukan HTTPS dan browser yang mendukung akses kamera.";
+  const statusNfc = dukunganNfc ? statusNfcPermintaan : "tidak_didukung";
+  const pesanNfc = dukunganNfc
+    ? pesanNfcPermintaan
+    : "Web NFC memerlukan HTTPS dan browser yang mendukungnya. NFC tidak tersedia di Safari pada iPhone.";
+  const dialogTerbuka =
+    promptIzinAwalPerluDitampilkan ||
+    Boolean(penggunaId && penggunaDialog === penggunaId);
   const statusLangganan =
     keadaan.penggunaId === penggunaId ? keadaan.status : "memeriksa";
   const pesanLangganan =
@@ -221,12 +354,6 @@ export function NotifikasiPerangkatProvider({
         }
 
         ubahStatus("siap", "Notifikasi perangkat belum diaktifkan.");
-        if (
-          window.Notification.permission === "default" &&
-          !ambilPilihanPrompt(penggunaId)
-        ) {
-          setPenggunaDialog(penggunaId);
-        }
       } catch (error) {
         if (dibatalkan) return;
         console.error("Persiapan notifikasi perangkat gagal.", error);
@@ -242,10 +369,12 @@ export function NotifikasiPerangkatProvider({
 
   const tutupDialog = React.useCallback(() => {
     setPenggunaDialog(null);
-    if (penggunaId && status !== "aktif") {
+    if (penggunaId && modeDialog === "izin_awal") {
+      simpanPilihanPromptIzinAwal(penggunaId, "ditunda");
+    } else if (penggunaId && status !== "aktif") {
       simpanPilihanPrompt(penggunaId, "ditunda");
     }
-  }, [penggunaId, status]);
+  }, [penggunaId, modeDialog, status]);
 
   const aktifkan = React.useCallback(async () => {
     if (!penggunaId) return;
@@ -290,14 +419,88 @@ export function NotifikasiPerangkatProvider({
       await kirimLanggananPerangkat(langganan);
       ubahStatus("aktif", "Notifikasi aktif pada perangkat ini.");
       simpanPilihanPrompt(penggunaId, "aktif");
-      setPenggunaDialog(null);
+      if (modeDialog !== "izin_awal") setPenggunaDialog(null);
     } catch (error) {
       console.error("Aktivasi notifikasi perangkat gagal.", error);
       ubahStatus("gagal", "Notifikasi gagal diaktifkan. Coba lagi.");
     } finally {
       setSedangMemproses(false);
     }
-  }, [penggunaId, ubahStatus]);
+  }, [penggunaId, modeDialog, ubahStatus]);
+
+  const aktifkanKamera = React.useCallback(async () => {
+    if (sedangMemintaKamera || !dukunganKamera) return;
+
+    setSedangMemintaKamera(true);
+    setStatusKameraPermintaan("meminta");
+    setPesanKameraPermintaan("Menunggu persetujuan akses kamera...");
+    let aliran: MediaStream | null = null;
+
+    try {
+      aliran = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false,
+      });
+      setStatusKameraPermintaan("aktif");
+      setPesanKameraPermintaan("Izin kamera sudah diberikan.");
+    } catch (error) {
+      const namaError = namaKesalahan(error);
+      if (
+        namaError === "NotAllowedError" ||
+        namaError === "PermissionDeniedError"
+      ) {
+        setStatusKameraPermintaan("ditolak");
+        setPesanKameraPermintaan(
+          "Izin kamera ditolak. Ubah izin BILIK di pengaturan browser atau perangkat."
+        );
+      } else if (namaError === "NotFoundError") {
+        setStatusKameraPermintaan("tidak_didukung");
+        setPesanKameraPermintaan("Kamera tidak ditemukan pada perangkat ini.");
+      } else {
+        console.error("Permintaan izin kamera gagal.", error);
+        setStatusKameraPermintaan("gagal");
+        setPesanKameraPermintaan("Kamera gagal diakses. Coba minta izin lagi.");
+      }
+    } finally {
+      aliran?.getTracks().forEach((jalur) => jalur.stop());
+      setSedangMemintaKamera(false);
+    }
+  }, [dukunganKamera, sedangMemintaKamera]);
+
+  const aktifkanNfc = React.useCallback(async () => {
+    if (sedangMemintaNfc || !dukunganNfc) return;
+    const NDEFReader = window.NDEFReader;
+    if (!NDEFReader) return;
+
+    const pengendali = new AbortController();
+    setSedangMemintaNfc(true);
+    setStatusNfcPermintaan("meminta");
+    setPesanNfcPermintaan("Menunggu persetujuan akses NFC...");
+
+    try {
+      await new NDEFReader().scan({ signal: pengendali.signal });
+      setStatusNfcPermintaan("aktif");
+      setPesanNfcPermintaan("Izin NFC sudah diberikan. Pemindaian dihentikan.");
+    } catch (error) {
+      const namaError = namaKesalahan(error);
+      if (namaError === "NotAllowedError") {
+        setStatusNfcPermintaan("ditolak");
+        setPesanNfcPermintaan(
+          "Izin NFC ditolak. Ubah izin BILIK di pengaturan browser atau perangkat."
+        );
+      } else if (namaError === "NotSupportedError") {
+        setStatusNfcPermintaan("tidak_didukung");
+        setPesanNfcPermintaan("Perangkat ini tidak menyediakan NFC yang kompatibel.");
+      } else {
+        console.error("Permintaan izin NFC gagal.", error);
+        setStatusNfcPermintaan("gagal");
+        setPesanNfcPermintaan("NFC gagal diakses. Coba minta izin lagi.");
+      }
+    } finally {
+      pengendali.abort();
+      setSedangMemintaNfc(false);
+    }
+  }, [dukunganNfc, sedangMemintaNfc]);
 
   const matikan = React.useCallback(async () => {
     if (!penggunaId) return;
@@ -328,7 +531,9 @@ export function NotifikasiPerangkatProvider({
   }, [penggunaId, ubahStatus]);
 
   const bukaDialog = React.useCallback(() => {
-    if (penggunaId) setPenggunaDialog(penggunaId);
+    if (penggunaId) {
+      setPenggunaDialog(penggunaId);
+    }
   }, [penggunaId]);
 
   const value = React.useMemo(
@@ -360,55 +565,163 @@ export function NotifikasiPerangkatProvider({
       <Dialog
         open={dialogTerbuka}
         onOpenChange={(terbuka) => {
-          if (terbuka && penggunaId) setPenggunaDialog(penggunaId);
-          else tutupDialog();
+          if (terbuka && penggunaId) {
+            setPenggunaDialog(penggunaId);
+          } else {
+            tutupDialog();
+          }
         }}
       >
-        <DialogContent>
-          <div className="space-y-2">
-            <DialogTitle>Notifikasi BILIK</DialogTitle>
-            <DialogDescription>
-              {status === "belum_dipasang"
-                ? "Pasang BILIK ke layar utama, lalu buka dari ikon aplikasi untuk menerima pembaruan saat aplikasi tidak terbuka."
-                : status === "izin_diblokir"
-                  ? pesan
-                  : status === "tidak_didukung"
-                    ? pesan
-                    : status === "belum_dikonfigurasi"
+        <DialogContent
+          className={modeDialog === "izin_awal" ? "sm:max-w-xl" : undefined}
+          showCloseButton={modeDialog !== "izin_awal"}
+        >
+          {modeDialog === "izin_awal" ? (
+            <>
+              <div className="space-y-2">
+                <DialogTitle>Izin perangkat BILIK</DialogTitle>
+                <DialogDescription>
+                  Aktifkan fitur yang ingin digunakan. Browser meminta izin
+                  setelah kamu menekan tombol pada tiap fitur.
+                </DialogDescription>
+              </div>
+              <div className="space-y-3">
+                <section className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-sm font-semibold text-heading">
+                      Notifikasi
+                    </h3>
+                    <p aria-live="polite" className="text-xs text-muted-foreground">
+                      {pesan}
+                    </p>
+                  </div>
+                  {(status === "siap" || status === "gagal") && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void aktifkan()}
+                      loading={sedangMemproses}
+                      loadingText="Meminta izin..."
+                      className="min-h-11 shrink-0"
+                    >
+                      Izinkan
+                    </Button>
+                  )}
+                </section>
+                <section className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-sm font-semibold text-heading">
+                      Kamera
+                    </h3>
+                    <p aria-live="polite" className="text-xs text-muted-foreground">
+                      {pesanKamera}
+                    </p>
+                  </div>
+                  {(statusKamera === "siap" || statusKamera === "gagal") && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void aktifkanKamera()}
+                      loading={sedangMemintaKamera}
+                      loadingText="Meminta izin..."
+                      className="min-h-11 shrink-0"
+                    >
+                      {statusKamera === "gagal" ? "Coba lagi" : "Izinkan"}
+                    </Button>
+                  )}
+                </section>
+                <section className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-sm font-semibold text-heading">NFC</h3>
+                    <p aria-live="polite" className="text-xs text-muted-foreground">
+                      {pesanNfc}
+                    </p>
+                  </div>
+                  {(statusNfc === "siap" || statusNfc === "gagal") && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void aktifkanNfc()}
+                      loading={sedangMemintaNfc}
+                      loadingText="Meminta izin..."
+                      className="min-h-11 shrink-0"
+                    >
+                      {statusNfc === "gagal" ? "Coba lagi" : "Izinkan"}
+                    </Button>
+                  )}
+                </section>
+              </div>
+              <DialogFooter className="gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={tutupDialog}
+                  className="min-h-11"
+                >
+                  Nanti
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (penggunaId) {
+                      simpanPilihanPromptIzinAwal(penggunaId, "selesai");
+                    }
+                    setPenggunaDialog(null);
+                  }}
+                  className="min-h-11"
+                >
+                  Lanjut ke BILIK
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <DialogTitle>Notifikasi BILIK</DialogTitle>
+                <DialogDescription>
+                  {status === "belum_dipasang"
+                    ? "Pasang BILIK ke layar utama, lalu buka dari ikon aplikasi untuk menerima pembaruan saat aplikasi tidak terbuka."
+                    : status === "izin_diblokir"
                       ? pesan
-                      : "Terima pembaruan penting saat BILIK berjalan di latar belakang atau tertutup."}
-            </DialogDescription>
-          </div>
-          <p aria-live="polite" className="text-xs text-muted-foreground">
-            {pesan}
-          </p>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={tutupDialog}
-              disabled={sedangMemproses}
-              className="min-h-11"
-            >
-              Nanti
-            </Button>
-            <Button
-              type="button"
-              onClick={() => void aktifkan()}
-              loading={sedangMemproses}
-              loadingText="Mengaktifkan..."
-              className="min-h-11"
-              disabled={
-                status === "belum_dipasang" ||
-                status === "tidak_didukung" ||
-                status === "izin_diblokir" ||
-                status === "belum_dikonfigurasi" ||
-                status === "belum_masuk"
-              }
-            >
-              Izinkan notifikasi
-            </Button>
-          </DialogFooter>
+                      : status === "tidak_didukung"
+                        ? pesan
+                        : status === "belum_dikonfigurasi"
+                          ? pesan
+                          : "Terima pembaruan penting saat BILIK berjalan di latar belakang atau tertutup."}
+                </DialogDescription>
+              </div>
+              <p aria-live="polite" className="text-xs text-muted-foreground">
+                {pesan}
+              </p>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={tutupDialog}
+                  disabled={sedangMemproses}
+                  className="min-h-11"
+                >
+                  Nanti
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => void aktifkan()}
+                  loading={sedangMemproses}
+                  loadingText="Mengaktifkan..."
+                  className="min-h-11"
+                  disabled={
+                    status === "belum_dipasang" ||
+                    status === "tidak_didukung" ||
+                    status === "izin_diblokir" ||
+                    status === "belum_dikonfigurasi" ||
+                    status === "belum_masuk"
+                  }
+                >
+                  Izinkan notifikasi
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </NotifikasiPerangkatContext.Provider>
