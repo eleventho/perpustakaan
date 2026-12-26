@@ -178,7 +178,7 @@ export default function LiterasiAdminPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-heading sm:text-3xl">
             <BookOpen className="h-7 w-7 text-primary" aria-hidden="true" />
