@@ -492,7 +492,7 @@ function MejaSirkulasiContent() {
         >
           <TabsTrigger
             value="peminjaman"
-            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-[-2px] after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
+            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
           >
             <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
             <span className="sm:hidden">Pinjam</span>
@@ -500,7 +500,7 @@ function MejaSirkulasiContent() {
           </TabsTrigger>
           <TabsTrigger
             value="pengembalian"
-            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-[-2px] after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
+            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
           >
             <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
             <span className="sm:hidden">Kembali</span>
@@ -508,7 +508,7 @@ function MejaSirkulasiContent() {
           </TabsTrigger>
           <TabsTrigger
             value="aktif"
-            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-[-2px] after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
+            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
           >
             <Clock aria-hidden="true" className="h-3.5 w-3.5" />
             <span className="sm:hidden">Aktif</span>
