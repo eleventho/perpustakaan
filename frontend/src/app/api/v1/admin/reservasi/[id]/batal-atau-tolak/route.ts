@@ -12,6 +12,7 @@ import {
   terbitkanKedaluwarsaBatch,
   type HasilKedaluwarsa,
 } from "@/server/pengingat-pengajuan";
+import { metric } from "@vercel/functions";
 
 const batalSchema = z.object({
   status: z.enum(["batal", "ditolak"]).default("ditolak"),
@@ -23,9 +24,12 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const startedAt = performance.now();
+  let outcome = "error";
   try {
     const auth = await requireAdmin();
     if ("error" in auth) {
+      outcome = "unauthorized";
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
@@ -33,6 +37,7 @@ export async function POST(
     const body = await request.json();
     const parsed = batalSchema.safeParse(body);
     if (!parsed.success) {
+      outcome = "invalid_input";
       return problemResponse(
         422,
         "VALIDATION_ERROR",
@@ -85,9 +90,15 @@ export async function POST(
         data: {
           pengguna_id: reservasi.pengguna_id,
           target_peran: "warga",
-          judul: status === "ditolak" ? "Pengajuan Ditolak" : "Pengajuan Dibatalkan",
-          pesan: `Pengajuan "${reservasi.buku.judul}" (${reservasi.kode_reservasi}) ${status}. Alasan: ${alasan}.`,
-          tautan: "/profil?tab=antrean",
+          judul:
+            reservasi.jenis === "antre"
+              ? status === "ditolak" ? "Antrean Ditolak" : "Antrean Dibatalkan"
+              : status === "ditolak" ? "Pengajuan Ditolak" : "Pengajuan Dibatalkan",
+          pesan: `${reservasi.jenis === "antre" ? "Antrean" : "Pengajuan"} "${reservasi.buku.judul}" (${reservasi.kode_reservasi}) ${status}. Alasan: ${alasan}.`,
+          tautan:
+            reservasi.jenis === "antre"
+              ? "/profil?tab=antrean"
+              : "/profil?tab=peminjaman&subtab=pengajuan",
         },
       });
 
@@ -105,6 +116,7 @@ export async function POST(
     terbitkanKedaluwarsaBatch(kedaluwarsaDiproses);
 
     if ("error" in hasil && hasil.error) {
+      outcome = hasil.error.status === 404 ? "not_found" : "rejected";
       return problemResponse(hasil.error.status, hasil.error.code, hasil.error.title, hasil.error.detail);
     }
 
@@ -119,12 +131,18 @@ export async function POST(
     }
     invalidateCatalogCache();
 
+    outcome = "success";
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (isTransactionConflict(err)) {
+      outcome = "conflict";
       return problemResponse(409, "CONCURRENT_REQUEST", "Reservasi Berubah", "Status reservasi berubah. Muat ulang halaman dan coba kembali.");
     }
+    outcome = "error";
     console.error("Batal/tolak reservasi error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memproses pembatalan reservasi.");
+  } finally {
+    metric("admin.reservasi.rejection", 1, { outcome });
+    metric("admin.reservasi.rejection.duration_ms", performance.now() - startedAt, { outcome });
   }
 }

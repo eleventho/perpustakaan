@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { DialogDetailBaris } from "@/components/admin/dialog-detail-baris";
+import { DialogPenolakanReservasi } from "@/components/admin/dialog-penolakan-reservasi";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
 import {
   ScanLine,
@@ -15,6 +17,8 @@ import {
   ShieldCheck,
   ShieldAlert,
   Clock,
+  Eye,
+  XCircle,
 } from "lucide-react";
 
 interface WargaSirkulasi {
@@ -67,6 +71,7 @@ interface EksemplarScan {
 
 interface PinjamanAktifRow {
   id: string;
+  kode_pinjaman: string;
   status: string;
   nama_peminjam: string;
   nomor_induk: string;
@@ -87,6 +92,8 @@ function MejaSirkulasiContent() {
 
   const [wargaList, setWargaList] = React.useState<WargaSirkulasi[]>([]);
   const [pinjamanAktif, setPinjamanAktif] = React.useState<PinjamanAktifRow[]>([]);
+  const [detailPinjaman, setDetailPinjaman] = React.useState<PinjamanAktifRow | null>(null);
+  const [dialogTolakTerbuka, setDialogTolakTerbuka] = React.useState(false);
   const [notification, setNotification] = React.useState<{
     type: "success" | "error" | "warning";
     message: string;
@@ -316,6 +323,58 @@ function MejaSirkulasiContent() {
     }
   };
 
+  const handleRejectApplication = async (alasan: string) => {
+    const reservasi = selectedWarga?.reservasi_aktif;
+    if (
+      !selectedWarga ||
+      !reservasi ||
+      reservasi.status !== "siap_diambil" ||
+      !scannedCopy ||
+      scannedCopy.status !== "direservasi" ||
+      scannedCopy.reservasi_aktif?.id !== reservasi.id ||
+      scannedCopy.reservasi_aktif.pengguna_id !== selectedWarga.id
+    ) {
+      setNotification({
+        type: "warning",
+        message: "Pengajuan dan eksemplar tidak lagi cocok. Pilih warga dan scan ulang barcode.",
+      });
+      return false;
+    }
+
+    try {
+      const res = await fetch(`/api/v1/admin/reservasi/${reservasi.id}/batal-atau-tolak`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "ditolak", alasan }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setNotification({
+          type: "error",
+          message: data?.detail || "Pengajuan tidak dapat ditolak. Periksa status terbaru lalu coba lagi.",
+        });
+        return false;
+      }
+
+      setNotification({
+        type: "success",
+        message: `Pengajuan ${reservasi.kode_reservasi} untuk ${selectedWarga.nama_lengkap} berhasil ditolak.`,
+      });
+      setBarcodeInput("");
+      setScannedCopy(null);
+      setSelectedWarga(null);
+      await loadSirkulasiData(wargaQuery);
+      return true;
+    } catch (error) {
+      console.error("Penolakan pengajuan dari meja sirkulasi gagal:", error);
+      setNotification({
+        type: "error",
+        message: "Gagal terhubung ke server saat menolak pengajuan.",
+      });
+      return false;
+    }
+  };
+
   const handleScanReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!returnBarcode.trim()) return;
@@ -374,6 +433,27 @@ function MejaSirkulasiContent() {
     }
   };
 
+  const pengajuanDapatDitolak = Boolean(
+    selectedWarga?.reservasi_aktif?.status === "siap_diambil" &&
+    scannedCopy?.status === "direservasi" &&
+    scannedCopy.reservasi_aktif?.id === selectedWarga.reservasi_aktif.id &&
+    scannedCopy.reservasi_aktif.pengguna_id === selectedWarga.id
+  );
+
+  const detailPinjamanFields = detailPinjaman
+    ? [
+        { label: "Kode peminjaman", value: detailPinjaman.kode_pinjaman },
+        { label: "Status", value: detailPinjaman.status },
+        { label: "Warga", value: detailPinjaman.nama_peminjam },
+        { label: "Nomor induk", value: detailPinjaman.nomor_induk },
+        { label: "Keterangan warga", value: detailPinjaman.keterangan_warga },
+        { label: "Judul buku", value: detailPinjaman.judul_buku },
+        { label: "Barcode eksemplar", value: detailPinjaman.kode_barcode },
+        { label: "Tanggal pinjam", value: new Date(detailPinjaman.tanggal_pinjam).toLocaleString("id-ID") },
+        { label: "Jatuh tempo", value: new Date(detailPinjaman.tanggal_jatuh_tempo).toLocaleString("id-ID") },
+      ]
+    : [];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
@@ -406,18 +486,36 @@ function MejaSirkulasiContent() {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="peminjaman" className="text-xs font-semibold gap-1.5">
-            <BookOpen className="h-3.5 w-3.5" />
-            <span>Peminjaman</span>
+        <TabsList
+          aria-label="Menu Meja Sirkulasi"
+          className="h-auto w-full flex-none justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-transparent p-0"
+        >
+          <TabsTrigger
+            value="peminjaman"
+            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-[-2px] after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
+          >
+            <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
+            <span className="sm:hidden">Pinjam</span>
+            <span className="hidden sm:inline">Peminjaman</span>
           </TabsTrigger>
-          <TabsTrigger value="pengembalian" className="text-xs font-semibold gap-1.5">
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Pengembalian &amp; Denda</span>
+          <TabsTrigger
+            value="pengembalian"
+            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-[-2px] after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
+          >
+            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+            <span className="sm:hidden">Kembali</span>
+            <span className="hidden sm:inline">Pengembalian &amp; Denda</span>
           </TabsTrigger>
-          <TabsTrigger value="aktif" className="text-xs font-semibold gap-1.5">
-            <Clock className="h-3.5 w-3.5" />
-            <span>Sirkulasi Aktif ({pinjamanAktif.length})</span>
+          <TabsTrigger
+            value="aktif"
+            className="relative min-h-11 flex-none gap-1.5 rounded-none bg-transparent px-3 py-2 text-xs font-semibold after:absolute after:inset-x-2 after:bottom-[-2px] after:border-b-2 after:border-transparent after:content-[''] data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:border-primary"
+          >
+            <Clock aria-hidden="true" className="h-3.5 w-3.5" />
+            <span className="sm:hidden">Aktif</span>
+            <span className="hidden sm:inline">Sirkulasi Aktif</span>
+            <Badge variant="secondary" className="ml-1 min-w-5 px-1 text-[10px]">
+              {pinjamanAktif.length}
+            </Badge>
           </TabsTrigger>
         </TabsList>
 
@@ -592,6 +690,17 @@ function MejaSirkulasiContent() {
                   <CheckCircle2 className="h-4 w-4" />
                   <span>{isSubmittingLoan ? "Memproses..." : "Konfirmasi Peminjaman"}</span>
                 </Button>
+                {pengajuanDapatDitolak && (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() => setDialogTolakTerbuka(true)}
+                    className="min-h-11 w-full gap-1.5 text-xs font-semibold"
+                  >
+                    <XCircle aria-hidden="true" className="h-4 w-4" />
+                    Tolak pengajuan
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="rounded-lg border border-dashed border-border p-10 text-center text-xs text-muted-foreground">
@@ -663,8 +772,14 @@ function MejaSirkulasiContent() {
 
         {/* TAB 3: SIRKULASI AKTIF */}
         <TabsContent value="aktif" className="rounded-xl border border-border bg-card p-4">
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs border-collapse">
+          <div
+            role="region"
+            aria-label="Tabel sirkulasi aktif"
+            tabIndex={0}
+            className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <table className="w-full border-collapse text-left text-xs">
+              <caption className="sr-only">Pinjaman yang masih aktif atau terlambat</caption>
               <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
                 <tr>
                   <th className="py-3 px-4">Barcode</th>
@@ -672,12 +787,13 @@ function MejaSirkulasiContent() {
                   <th className="py-3 px-4">Judul Buku</th>
                   <th className="py-3 px-4">Jatuh Tempo</th>
                   <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {pinjamanAktif.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                    <td colSpan={6} className="py-8 text-center text-muted-foreground">
                       Tidak ada pinjaman aktif.
                     </td>
                   </tr>
@@ -698,6 +814,17 @@ function MejaSirkulasiContent() {
                           {p.status}
                         </Badge>
                       </td>
+                      <td className="py-2 px-4 text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setDetailPinjaman(p)}
+                          className="min-h-11"
+                        >
+                          <Eye aria-hidden="true" className="mr-1.5 h-4 w-4" />
+                          Lihat detail
+                        </Button>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -706,6 +833,25 @@ function MejaSirkulasiContent() {
           </div>
         </TabsContent>
       </Tabs>
+      <DialogDetailBaris
+        open={Boolean(detailPinjaman)}
+        onOpenChange={(open) => {
+          if (!open) setDetailPinjaman(null);
+        }}
+        title="Detail pinjaman aktif"
+        description={detailPinjaman?.judul_buku}
+        fields={detailPinjamanFields}
+      />
+      <DialogPenolakanReservasi
+        open={dialogTolakTerbuka}
+        onOpenChange={setDialogTolakTerbuka}
+        jenis="pengajuan"
+        jumlah={1}
+        namaWarga={selectedWarga?.nama_lengkap}
+        judulBuku={selectedWarga?.reservasi_aktif?.buku_judul}
+        kode={selectedWarga?.reservasi_aktif?.kode_reservasi}
+        onConfirm={handleRejectApplication}
+      />
     </div>
   );
 }

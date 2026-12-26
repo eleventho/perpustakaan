@@ -7,13 +7,17 @@ import {
   hitungHariTerlambat24Jam,
 } from "@/server/denda-keterlambatan";
 import { keteranganWarga } from "@/lib/pengguna";
+import { metric } from "@vercel/functions";
 
 export async function GET(request: NextRequest) {
   const perf = createRequestProfiler("GET", "/api/v1/admin/peminjaman");
+  const startedAt = performance.now();
+  let outcome = "error";
   try {
     const auth = await requireAdmin();
     perf.markAuthDone();
     if ("error" in auth) {
+      outcome = "unauthorized";
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
@@ -67,6 +71,7 @@ export async function GET(request: NextRequest) {
             where,
             select: {
               id: true,
+              kode_pinjaman: true,
               status: true,
               jalur: true,
               tanggal_pinjam: true,
@@ -133,6 +138,7 @@ export async function GET(request: NextRequest) {
     const payload = {
       pinjaman: pinjaman.map((p) => ({
         id: p.id,
+        kode_pinjaman: p.kode_pinjaman,
         status:
           p.status !== "selesai" &&
           hitungHariTerlambat24Jam(p.tanggal_jatuh_tempo, sekarang) > 0
@@ -179,9 +185,14 @@ export async function GET(request: NextRequest) {
       },
     };
 
+    outcome = "success";
     return perf.json(payload, 200, payload.pinjaman.length + payload.ajuan_perpanjangan.length);
   } catch (err) {
+    outcome = "error";
     console.error("Admin peminjaman GET error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat data peminjaman.");
+  } finally {
+    metric("admin.peminjaman.list", 1, { outcome });
+    metric("admin.peminjaman.list.duration_ms", performance.now() - startedAt, { outcome });
   }
 }

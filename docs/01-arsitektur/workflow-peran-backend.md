@@ -176,14 +176,15 @@ Mendukung dua jalur resmi:
    - Ubah `eksemplar.status = 'dipinjam'`, buat baris `pinjaman` (`aktif`), dan catat `log_audit` aksi `KONFIRMASI_PINJAM_LANGSUNG`.
 
 #### B. Pembatalan / Penolakan Pengajuan oleh Admin (`POST /api/v1/admin/reservasi/{id}/batal-atau-tolak`)
-- Payload wajib: `aksi` (`batal` atau `ditolak`), `alasan_kode` (`rusak` / `lainnya`), `pesan_commit` (wajib).
-- Dalam 1 transaksi DB:
-  - Ubah `reservasi.status` ke `batal` atau `ditolak`, simpan alasan.
-  - Kunci `eksemplar` terkait (`FOR UPDATE`):
-    - Jika `alasan_kode == 'rusak'`: Ubah `eksemplar.status = 'rusak'`. **Jangan memicu promosi antrean** pada eksemplar ini. (Opsional: sistem mencari apakah ada eksemplar lain yang `tersedia` untuk mempromosikan antrean `#1`).
-    - Jika `alasan_kode == 'lainnya'` atau `ditolak`: Jalankan **Sub-rutin Promosi Antrean FIFO**; jika tidak ada antrean, kembalikan `eksemplar.status = 'tersedia'`.
-  - Tulis `log_audit` lengkap dengan `pesan_commit`.
-  - Kirim notifikasi *In-App* + Email ke Warga.
+- Payload menerima `status` (`batal` atau `ditolak`, bawaan `ditolak`), `alasan` (wajib, minimal 3 karakter), dan `eksemplar_rusak` (opsional, bawaan `false`).
+- Backend hanya memproses reservasi berstatus `menunggu` atau `siap_diambil` dalam transaksi serializable. Status dan `alasan_batal` diperbarui bersama catatan audit.
+- Jika reservasi `siap_diambil` memiliki eksemplar:
+  - `eksemplar_rusak = true` mengubah status eksemplar menjadi `rusak` tanpa mempromosikan antrean ke unit tersebut.
+  - Selain itu, sistem menjalankan promosi FIFO. Jika tidak ada kandidat, eksemplar kembali `tersedia`.
+- Penolakan antrean yang masih `menunggu` tidak mengubah inventaris karena belum memiliki eksemplar alokasi.
+- Warga menerima notifikasi *in-app*. Push dikirim jika warga memiliki langganan perangkat yang masih berlaku. Tautan notifikasi mengarah ke bagian Antrean atau Pengajuan Peminjaman sesuai jenis reservasi.
+- `GET /api/v1/admin/reservasi?kategori=antrean` menampilkan entri antrean beserta status akhirnya dan pengajuan yang berasal dari promosi. Filter `status=semua`, `aktif`, atau `dipromosikan` membedakan antrean aktif dari hasil promosi; baris promosi dikenali melalui `jenis=pengajuan` dan `kode_antrean` yang terisi.
+- `GET /api/v1/admin/reservasi?kategori=pengajuan&status=siap_diambil` memasok daftar Pengajuan Peminjaman yang terpisah dari antrean. Halaman Peminjaman Buku menampilkan pengajuan dan pinjaman pada bagian berbeda, menyediakan alasan untuk penolakan satuan maupun massal, dan memiliki aksi detail pada setiap baris.
 
 #### C. Pengembalian Fisik & Penerbitan Denda (`POST /api/v1/admin/sirkulasi/pengembalian`)
 1. Admin memindai `kode_barcode` eksemplar dan memilih `kondisi_kembali` (`baik`, `rusak`, atau `hilang`).
