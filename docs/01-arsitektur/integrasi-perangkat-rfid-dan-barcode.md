@@ -33,16 +33,14 @@ Alur yang ditargetkan saat warga meminjam buku di Meja Sirkulasi:
 
 ---
 
-## 3. Penyesuaian Sistem yang Diperlukan (Gap Analysis)
+## 3. Penyesuaian Sistem dan Status Implementasi
 
-Secara inti transaksi (`Serializable`), validasi stok/reservasi, pengembalian + perhitungan denda WIB, dan pencatatan Buku Tamu, sistem saat ini sudah siap. Agar skenario otomatis penuh di atas berjalan mulus, masih ada beberapa tindak lanjut:
+Secara inti transaksi (`Serializable`), validasi stok/reservasi, pengembalian + perhitungan denda WIB, dan pencatatan Buku Tamu, sistem saat ini sudah siap. Bagian A dan D menjelaskan kemampuan yang sudah diterapkan; bagian B dan C mencatat tindak lanjut yang masih terbuka.
 
-### A. Pemetaan UID RFID untuk Reader Eksternal
-- **Masalah saat ini:** Reader USB HID standar dapat mengirim UID chip yang berbeda dari `nomor_induk` (NIS/NIP).
-- **Solusi:**
-  - Tambahkan kolom opsional `uid_rfid String? @unique` pada model `Pengguna` di `frontend/prisma/schema.prisma`.
-  - Sediakan input penautan kartu (`uid_rfid`) pada manajemen Data Warga (`/admin/pengguna`) untuk pairing sekali saat kartu baru dibagikan.
-  - Integrasi UID reader pada Buku Tamu dan Sirkulasi masih memerlukan pemetaan tersebut. Web NFC browser tidak dapat membaca UID chip mentah.
+### A. Pemetaan UID RFID (sudah diterapkan)
+- Model `Pengguna` menyimpan UID pada kolom opsional `uid_rfid` yang unik. Nilai disimpan sebagai heksadesimal huruf besar tanpa spasi atau pemisah.
+- Data UID dimasukkan ke basis data untuk warga yang sesuai. Halaman Buku Tamu hanya menampilkan apakah kartu warga terdaftar dan tidak menulis UID ke kartu atau memasangkan kartu dari perangkat.
+- Reader eksternal dan Web NFC mencocokkan UID dengan `uid_rfid`. Web NFC memakai `NDEFReadingEvent.serialNumber` jika browser menyediakan nilai tersebut; dukungan dan ketersediaannya terbatas.
 
 ### B. Penambahan Kolom `durasi_hari` pada Model `Reservasi`
 - **Kebutuhan:** Durasi yang dipilih warga harus tetap tercatat, termasuk saat warga masuk antrean dan reservasinya dipromosikan FIFO.
@@ -55,11 +53,13 @@ Secara inti transaksi (`Serializable`), validasi stok/reservasi, pengembalian + 
 ### C. Global *Keyboard Wedge Listener* (Tanpa Klik Kolom Input)
 - **Status Buku Tamu:** Halaman `/admin/buku-tamu` menangkap input cepat dari pembaca USB HID secara global, sehingga Admin tidak perlu memilih kolom pemindaian. Sistem mengakhiri pembacaan saat menerima `Enter`, lalu mengirim nilai kartu ke endpoint Buku Tamu.
 - Listener Buku Tamu aktif saat halaman terlihat dan browser fokus. Listener mengabaikan input ketika Admin sedang mengetik pada kolom formulir atau membuka dialog/menu.
-- `POST /api/v1/admin/buku-tamu` mencocokkan `nomor_induk` dari reader eksternal atau token NDEF NFC yang telah dipasangkan. Reader yang hanya mengirim UID berbeda dari NIS/NIP tetap memerlukan pemetaan `uid_rfid`.
+- `POST /api/v1/admin/buku-tamu` mencocokkan `nomor_induk`, `uid_rfid`, atau token NDEF lama. UID yang tidak terdaftar ditolak dengan status bahwa kartu tidak terdaftar.
 - **Tindak lanjut Meja Sirkulasi:** Halaman `/admin/sirkulasi` masih memerlukan listener global yang membedakan barcode buku (misalnya awalan `BK-`) dari UID RFID atau NIS/NIP, lalu mengarahkan nilainya ke tindakan yang sesuai.
 
-### D. NFC Ponsel untuk Buku Tamu
-- Admin memilih warga, menekan **Tautkan kartu NFC**, lalu menempelkan kartu yang dapat ditulis. Browser menyimpan record NDEF bertipe MIME khusus BILIK dengan token UUID acak; NIS/NIP dan UID chip tidak disimpan pada kartu.
-- Setelah penautan, tombol **Aktifkan NFC** memulai pemindaian melalui Web NFC dan browser meminta izin sebagai respons atas tindakan pengguna. Kunjungan tetap divalidasi dan dicatat oleh backend; getaran singkat hanya dijalankan setelah kunjungan baru berhasil disimpan dan hanya pada browser yang mendukung Vibration API.
-- Token NDEF adalah pengenal kartu yang dapat dibaca atau disalin, bukan bukti autentikasi. Kartu NFC tidak dapat dipakai untuk melewati otorisasi Admin.
-- Web NFC memerlukan konteks aman HTTPS, browser/perangkat yang mendukung Web NFC, NFC yang aktif, dan tag NDEF yang kompatibel. Safari iOS tidak mendukung Web NFC. Reader eksternal tetap menjadi alternatif untuk kartu yang mengirim nomor induk; reader yang hanya mengirim UID memerlukan pemetaan terpisah.
+### D. NFC Ponsel untuk Buku Tamu (sudah diterapkan)
+- Admin menekan **Aktifkan NFC** untuk memulai pemindaian. Pada browser yang mendukungnya, sistem memakai UID dari `NDEFReadingEvent.serialNumber` untuk mencari warga yang sudah memiliki `uid_rfid`. Tidak ada proses penautan atau penulisan UID ke kartu di Buku Tamu.
+- Jika UID tidak terdaftar, sistem menampilkan bahwa kartu tidak terdaftar. Jika browser tidak memberikan UID, sistem meminta penggunaan reader eksternal, bukan penautan kartu.
+- Token NDEF UUID yang sudah tersimpan tetap dapat dibaca untuk kompatibilitas kartu lama. Token tersebut bukan pengganti UID untuk kartu baru.
+- Browser meminta izin NFC setelah Admin menekan tombol pemindaian. Kunjungan tetap divalidasi dan dicatat oleh backend; getaran singkat hanya dijalankan setelah kunjungan baru berhasil disimpan dan hanya pada browser yang mendukung Vibration API.
+- Pada penggunaan pertama PWA terpasang, panel izin perangkat dapat meminta izin NFC lebih awal melalui tombol tersendiri. Panel menghentikan scan sesaat setelah browser menyelesaikan permintaan izin; pemindaian kunjungan tetap dimulai dari tombol **Aktifkan NFC**.
+- Web NFC memerlukan HTTPS, browser/perangkat yang mendukung Web NFC, dan NFC aktif. Nilai serial number dapat kosong atau tidak tersedia; Safari iOS tidak mendukung Web NFC. Reader eksternal tetap menjadi alternatif.
