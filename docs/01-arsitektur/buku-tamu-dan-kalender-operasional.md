@@ -34,8 +34,8 @@ perpustakaan atau seluruh layanannya ditutup.
    dan Admin pencatat.
 5. Semua Admin berbagi data agenda dan kalender yang sama. Admin dapat melihat
    dan mengubah agenda. Perubahan mencatat Admin pelaku.
-6. Tanggal lampau ditampilkan sebagai riwayat. Aksi pembatalan atau koreksi
-   harus tetap menyimpan jejak pelaku dan perubahan.
+6. Tanggal lampau ditampilkan sebagai riwayat. Penghapusan catatan harus
+   menyimpan jejak pelaku dan salinan data lama di Audit Log.
 7. Tampilan Admin dibuat ringkas. Hindari petunjuk panjang yang tidak
    diperlukan untuk menjalankan tugas.
 8. Kalender operasional tidak mengubah aturan atau ketersediaan layanan
@@ -64,11 +64,19 @@ Bagian ini menunjukkan catatan kunjungan fisik per tanggal. Daftar hadir harian
 dibentuk dari catatan kunjungan dan daftar warga yang berlaku pada tanggal
 tersebut:
 
-- Warga dengan setidaknya satu kunjungan yang tidak dibatalkan tampil sebagai
+- Warga dengan setidaknya satu catatan kunjungan yang masih ada tampil sebagai
   **Hadir**.
-- Warga tanpa kunjungan yang tidak dibatalkan tampil sebagai **Tidak hadir**.
+- Warga tanpa catatan kunjungan tampil sebagai **Tidak hadir**.
+- Catatan kunjungan yang dihapus tidak muncul pada riwayat maupun perhitungan
+  kehadiran; penghapusan tetap dapat ditelusuri melalui Audit Log.
 - Beberapa tap dari warga yang sama tetap menghasilkan satu status hadir untuk
   warga tersebut. Riwayat kunjungan tetap dapat menampilkan setiap catatan tap.
+- Status hadir berlaku untuk satu hari jika warga berkunjung pada sesi pagi atau
+  siang. Filter sesi hanya membatasi catatan kunjungan yang ditampilkan, bukan
+  mengubah status hadir harian.
+- Roster tetap menampilkan semua warga yang keanggotaannya berlaku pada tanggal
+  tersebut. Penghapusan catatan tidak menghapus baris warga; kehadiran dihitung
+  ulang dari catatan yang masih tersimpan.
 - Jumlah warga hadir menghitung anggota unik. Jumlah kunjungan menghitung
   catatan kunjungan. Keduanya adalah angka yang berbeda.
 
@@ -112,8 +120,9 @@ mencatat kunjungannya secara manual.
 Backend menentukan sesi menurut waktu server di `Asia/Jakarta`: `pagi` sebelum
 pukul 12.00 dan `siang` mulai pukul 12.00. Tap berulang oleh warga yang sama
 pada tanggal dan sesi yang sama tidak membuat catatan tambahan. Tap pada sesi
-lainnya tetap dicatat. Pembatalan catatan tidak menghapus audit; jika warga
-mengetap kembali pada sesi tersebut, backend dapat menyimpan catatan sah baru.
+lainnya tetap dicatat. Catatan yang dihapus tidak dihitung lagi sebagai
+kehadiran. Warga dapat dicatat kembali pada sesi tersebut, dan penghapusan
+sebelumnya tetap dapat ditelusuri melalui Audit Log.
 
 Perilaku ini tidak mengubah aturan identifikasi warga maupun aturan layanan
 sirkulasi.
@@ -127,7 +136,7 @@ untuk setiap warga setiap hari.
 |---|---|---|
 | Hari ini, belum ada kunjungan | Belum ada log kunjungan dan belum ada penanda final | Belum ada kunjungan hari ini. Status daftar warga masih berjalan. |
 | Hari ini, ada kunjungan | Maksimal satu catatan sah per warga per sesi | Warga dengan kunjungan sah tampil hadir; status lainnya masih berjalan. |
-| Tanggal lampau, ada kunjungan | Log kunjungan yang tidak dibatalkan | Warga dengan kunjungan sah tampil hadir; warga lain pada roster historis tampil tidak hadir. |
+| Tanggal lampau, ada kunjungan | Log kunjungan yang masih tersimpan | Warga dengan kunjungan tampil hadir; warga lain pada roster historis tampil tidak hadir. |
 | Tanggal lampau, tidak ada kunjungan dan sudah difinalisasi | Satu penanda untuk tanggal tersebut | **Tidak ada kunjungan tercatat** dan roster historis tampil tidak hadir. |
 | Tanggal lampau, belum difinalisasi | Belum ada penanda | Belum ada data final. Sistem tidak menyimpulkan tanggal tutup sebelum penanda tersedia. |
 | Tanggal sebelum awal pencatatan | Tidak disimpulkan dari ketiadaan data | Belum ada data historis. |
@@ -140,9 +149,8 @@ online tutup.
 
 Penanda dibuat setelah tanggal lokal perpustakaan berakhir oleh proses harian
 yang sudah berjalan melalui Supabase Cron. Kursor membuat proses aman
-dijalankan ulang dan membatasi tanggal yang diproses per eksekusi. Jika
-pembatalan menghilangkan kunjungan sah terakhir pada tanggal lampau, sistem
-membuat penanda pada transaksi pembatalan yang sama.
+dijalankan ulang dan membatasi tanggal yang diproses per eksekusi. Jika penghapusan menghilangkan kunjungan terakhir pada tanggal lampau, sistem
+membuat penanda pada transaksi penghapusan yang sama.
 
 Sistem harus menentukan tanggal operasional menurut zona waktu
 `Asia/Jakarta`. Waktu kunjungan tetap disimpan sebagai waktu kejadian dari
@@ -174,21 +182,19 @@ dirilis.
 
 ## 7. Koreksi dan audit
 
-Setiap baris kunjungan memiliki menu aksi titik tiga. Admin dapat memilih
-pembatalan atau koreksi sesuai kewenangan.
+Setiap baris kunjungan memiliki menu aksi titik tiga untuk melihat detail atau
+menghapus catatan. Checkbox dapat memilih beberapa kunjungan, termasuk catatan
+dari sesi pagi dan siang.
 
-- Pembatalan tidak menghapus jejak kunjungan secara permanen.
-- Sistem menyimpan siapa yang membatalkan dan kapan. Alasan tidak diwajibkan.
-- Catatan yang dibatalkan tidak lagi membuat warga tampil hadir.
-- Jika pembatalan menghilangkan kunjungan sah terakhir pada tanggal lampau,
-  penanda **Tidak ada kunjungan tercatat** dibuat atau diperbarui.
+- Penghapusan menghapus catatan kunjungan dari tabel, bukan baris warga pada
+  roster.
+- Setiap catatan yang dihapus menyimpan data lama, Admin pelaku, dan waktu
+  tindakan di Audit Log. Penghapusan massal dan audit berada dalam satu transaksi.
+- Jika kunjungan terakhir pada tanggal lampau dihapus, penanda **Tidak ada
+  kunjungan tercatat** dibuat atau diperbarui.
 - Perubahan agenda juga mencatat pembuat, pengubah, waktu, dan riwayat
   sebelum dan sesudahnya di `log_audit`. Agenda dibatalkan secara lunak agar
   jejaknya tetap tersimpan.
-
-Menu titik tiga di Buku Tamu menyediakan pembatalan tanpa menghapus catatan.
-Pembatalan bersifat idempoten dan dapat dilakukan oleh Admin pada catatan
-tanggal berjalan maupun lampau.
 
 ## 8. Panel samping dan halaman kalender
 
@@ -212,8 +218,8 @@ Kunjungan. Halaman menyediakan kalender bulanan, ringkasan status, pencarian
 roster, sesi pagi/siang, riwayat kunjungan, dan form agenda bersama. Admin dapat
 membuat, mengubah, serta membatalkan agenda.
 
-Tanggal lampau hanya baca untuk pencatatan kunjungan baru. Pembatalan atau
-koreksi melalui menu aksi tetap tersedia dengan audit. Tanggal mendatang dapat
+Tanggal lampau hanya baca untuk pencatatan kunjungan baru. Penghapusan catatan
+kunjungan tetap tersedia dengan audit. Tanggal mendatang dapat
 diisi agenda, tetapi tidak memiliki status hadir.
 
 ### 8.3 Akses dan pembaruan bersama
@@ -223,7 +229,7 @@ Preferensi posisi, ukuran, atau status buka panel boleh tetap tersimpan per
 akun, tetapi agenda, kunjungan, kehadiran, penanda tanggal, dan audit disimpan
 di server.
 
-Setelah Admin mencatat atau membatalkan kunjungan maupun mengubah agenda,
+Setelah Admin mencatat atau menghapus kunjungan maupun mengubah agenda,
 tampilan Admin lain diperbarui melalui topik realtime `kalender_operasional`
 dan `buku_tamu`. Backend memeriksa kewenangan pada setiap permintaan perubahan.
 
@@ -254,8 +260,8 @@ belum diterapkan ke Supabase. Setelah migrasi diterapkan, endpoint yang tersedia
 | `POST` | `/api/v1/admin/kalender-operasional/agenda` | Membuat agenda bersama |
 | `PATCH` | `/api/v1/admin/kalender-operasional/agenda/{id}` | Mengubah agenda dan mencatat audit sebelum/sesudah |
 | `DELETE` | `/api/v1/admin/kalender-operasional/agenda/{id}` | Membatalkan agenda secara lunak |
-| `PATCH` | `/api/v1/admin/kalender-operasional/kunjungan/{id}` | Membatalkan kunjungan dengan audit |
-| `GET` / `POST` | `/api/v1/admin/buku-tamu` | Membaca riwayat atau mencatat tap kartu/pengunjung manual |
+| `DELETE` | `/api/v1/admin/kalender-operasional/kunjungan` | Menghapus satu atau beberapa kunjungan secara permanen dengan audit |
+| `GET` / `POST` | `/api/v1/admin/buku-tamu` | Membaca riwayat aktif dengan filter sesi atau mencatat tap kartu/pengunjung manual |
 
 Cron Supabase yang sudah terpasang memfinalisasi maksimal 31 tanggal per
 eksekusi dan menyimpan progres. Tidak ada perubahan pada pengajuan, antrean,
@@ -263,8 +269,8 @@ perpanjangan, jatuh tempo, atau denda sirkulasi.
 
 Sebelum aktivasi, verifikasi salinan cadangan, terapkan migrasi secara terencana,
 pastikan cron `/api/v1/cron/harian` tetap berjalan, lalu uji tap pagi/siang,
-duplikasi, pembatalan kunjungan terakhir, roster historis, dan agenda lintas
-Admin. Jangan menjalankan seed untuk mengaktifkan fitur.
+duplikasi, penghapusan kunjungan terakhir, roster historis, audit penghapusan,
+dan agenda lintas Admin. Jangan menjalankan seed untuk mengaktifkan fitur.
 
 ## 11. Referensi
 

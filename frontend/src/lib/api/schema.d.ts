@@ -124,7 +124,7 @@ export interface paths {
         patch: operations["ubah_agenda_operasional"];
         trace?: never;
     };
-    "/admin/kalender-operasional/kunjungan/{id}": {
+    "/admin/kalender-operasional/kunjungan": {
         parameters: {
             query?: never;
             header?: never;
@@ -134,15 +134,16 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Menghapus catatan kunjungan
+         * @description Menghapus 1 sampai 100 catatan kunjungan secara permanen dalam satu transaksi.
+         *     Data sebelum penghapusan disimpan di Audit Log. Jika kunjungan terakhir
+         *     pada tanggal lampau dihapus, penanda tanpa kunjungan diperbarui dalam transaksi yang sama.
+         */
+        delete: operations["hapus_kunjungan_buku_tamu"];
         options?: never;
         head?: never;
-        /**
-         * Membatalkan catatan kunjungan
-         * @description Pembatalan mempertahankan baris kunjungan dan mencatat Admin pelaku.
-         *     Jika kunjungan sah terakhir pada tanggal lampau dibatalkan, penanda tanpa kunjungan dibuat dalam transaksi yang sama.
-         */
-        patch: operations["batalkan_kunjungan_buku_tamu"];
+        patch?: never;
         trace?: never;
     };
     "/admin/buku-tamu": {
@@ -302,7 +303,7 @@ export interface paths {
         };
         /**
          * Ambil Riwayat dan Denda Berjalan
-         * @description Mengambil catatan denda yang tersimpan dan menghitung nominal berjalan untuk pinjaman yang belum dikembalikan.
+         * @description Mengambil catatan denda yang tersimpan dengan filter status dan menghitung nominal berjalan untuk pinjaman yang belum dikembalikan. Filter hanya berlaku pada riwayat denda.
          */
         get: operations["daftar_denda_admin"];
         put?: never;
@@ -1214,9 +1215,6 @@ export interface components {
             /** Format: date-time */
             waktu_kunjungan: string;
             admin_nama: string;
-            /** Format: date-time */
-            dibatalkan_pada: string | null;
-            dibatalkan_oleh_nama: string | null;
         };
         KalenderTanggalResponse: {
             /** Format: date */
@@ -1272,10 +1270,6 @@ export interface components {
              * @description Token UUID yang browser tulis ke record NDEF khusus BILIK. Token dapat dibaca dan disalin, jadi bukan bukti autentikasi.
              */
             token_nfc: string;
-        };
-        AksiPembatalanKunjungan: {
-            /** @constant */
-            action: "batalkan";
         };
         LoginRequest: {
             /** @example 0061234567 */
@@ -2055,31 +2049,36 @@ export interface operations {
             422: components["responses"]["ProblemValidation"];
         };
     };
-    batalkan_kunjungan_buku_tamu: {
+    hapus_kunjungan_buku_tamu: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AksiPembatalanKunjungan"];
+                "application/json": {
+                    kunjungan_ids: string[];
+                };
             };
         };
         responses: {
-            /** @description Kunjungan dibatalkan atau pembatalan sebelumnya dikonfirmasi */
+            /** @description Catatan kunjungan dihapus dan audit tersimpan */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        kunjungan_dihapus: number;
+                    };
+                };
             };
             401: components["responses"]["ProblemUnauthorized"];
             403: components["responses"]["ProblemForbidden"];
-            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
             422: components["responses"]["ProblemValidation"];
             500: components["responses"]["ProblemInternalError"];
         };
@@ -2092,6 +2091,8 @@ export interface operations {
                 q?: string;
                 dari?: string;
                 sampai?: string;
+                /** @description Filter riwayat berdasarkan sesi; catatan yang dihapus atau dibatalkan tidak ditampilkan */
+                sesi_kunjungan?: "pagi" | "siang";
                 /** @description Cari warga untuk pencatatan manual */
                 search_anggota?: string;
             };
@@ -2407,7 +2408,10 @@ export interface operations {
     };
     daftar_denda_admin: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filter status catatan denda tersimpan */
+                denda_status?: "semua" | "belum_lunas" | "lunas" | "dibebaskan";
+            };
             header?: never;
             path?: never;
             cookie?: never;

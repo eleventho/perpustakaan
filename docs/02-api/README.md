@@ -52,8 +52,8 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 | `POST` | `/api/v1/admin/kalender-operasional/agenda` | Admin | Membuat agenda bersama |
 | `PATCH` | `/api/v1/admin/kalender-operasional/agenda/{id}` | Admin | Mengubah agenda dan menyimpan nilai sebelum/sesudah ke audit |
 | `DELETE` | `/api/v1/admin/kalender-operasional/agenda/{id}` | Admin | Membatalkan agenda tanpa menghapus riwayat |
-| `PATCH` | `/api/v1/admin/kalender-operasional/kunjungan/{id}` | Admin | Membatalkan catatan kunjungan dengan audit |
-| `GET` | `/api/v1/admin/buku-tamu` | Admin | Membaca riwayat berpaginasi atau mencari warga untuk input manual |
+| `DELETE` | `/api/v1/admin/kalender-operasional/kunjungan` | Admin | Menghapus 1 sampai 100 catatan kunjungan dalam satu transaksi dan mencatat data lama ke Audit Log |
+| `GET` | `/api/v1/admin/buku-tamu` | Admin | Membaca riwayat aktif berpaginasi dengan filter sesi atau mencari warga untuk input manual |
 | `POST` | `/api/v1/admin/buku-tamu` | Admin | Mencatat tap kartu atau kunjungan manual |
 | `POST` | `/api/v1/admin/buku-tamu/kartu-nfc` | Admin | Endpoint kompatibilitas untuk token NDEF pada kartu lama |
 
@@ -97,7 +97,7 @@ PIN sesi aktif diverifikasi di backend. Setelah cocok, server menerbitkan cookie
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
-| `GET` | `/api/v1/admin/denda` | Admin | Mengambil riwayat denda dan nominal denda berjalan dari pinjaman yang belum dikembalikan |
+| `GET` | `/api/v1/admin/denda` | Admin | Mengambil riwayat denda dengan filter `denda_status` (`semua`, `belum_lunas`, `lunas`, `dibebaskan`) dan nominal denda berjalan yang tidak terpengaruh filter |
 | `GET` | `/api/v1/profil/pelanggaran` | Warga | Mengambil pelanggaran, riwayat denda, dan nominal denda berjalan milik akun |
 
 Nominal denda berjalan dihitung langsung dari waktu jatuh tempo dan tarif aktif.
