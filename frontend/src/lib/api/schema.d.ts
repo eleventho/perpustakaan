@@ -65,6 +65,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/kalender-operasional": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Membaca kalender operasional
+         * @description Admin dapat membaca ringkasan bulanan dengan `bulan` atau detail tanggal dengan `tanggal`.
+         *     Roster memakai rentang keanggotaan warga pada tanggal tersebut. Status tutup hanya ditampilkan
+         *     setelah penanda tanggal tanpa kunjungan difinalisasi.
+         */
+        get: operations["baca_kalender_operasional"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/kalender-operasional/agenda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Membuat agenda operasional */
+        post: operations["buat_agenda_operasional"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/kalender-operasional/agenda/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Membatalkan agenda operasional */
+        delete: operations["batalkan_agenda_operasional"];
+        options?: never;
+        head?: never;
+        /** Mengubah agenda operasional */
+        patch: operations["ubah_agenda_operasional"];
+        trace?: never;
+    };
+    "/admin/kalender-operasional/kunjungan/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Membatalkan catatan kunjungan
+         * @description Pembatalan mempertahankan baris kunjungan dan mencatat Admin pelaku.
+         *     Jika kunjungan sah terakhir pada tanggal lampau dibatalkan, penanda tanpa kunjungan dibuat dalam transaksi yang sama.
+         */
+        patch: operations["batalkan_kunjungan_buku_tamu"];
+        trace?: never;
+    };
+    "/admin/buku-tamu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Membaca riwayat Buku Tamu */
+        get: operations["daftar_kunjungan_buku_tamu"];
+        put?: never;
+        /**
+         * Mencatat kunjungan warga
+         * @description Menerima tap kartu USB HID atau input manual. Backend mencatat tap pertama
+         *     yang sah untuk warga pada tanggal dan sesi WIB yang sama; tap berulang diabaikan.
+         */
+        post: operations["catat_kunjungan_buku_tamu"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -1038,6 +1140,112 @@ export interface components {
             total: number;
             total_pages: number;
         };
+        KalenderHariRingkas: {
+            /** Format: date */
+            tanggal: string;
+            jumlah_hadir: number;
+            jumlah_kunjungan: number;
+            jumlah_agenda: number;
+            penanda_tanpa_kunjungan: boolean;
+            /** @enum {string} */
+            status_operasional: "belum_dicatat" | "mendatang" | "belum_ada_kunjungan" | "dibuka" | "ditutup";
+        };
+        AgendaOperasional: {
+            id: string;
+            /** Format: date */
+            tanggal: string;
+            judul: string;
+            catatan: string;
+            dibuat_oleh_nama?: string;
+            diubah_oleh_nama?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        KalenderBulanResponse: {
+            bulan: string;
+            hari: components["schemas"]["KalenderHariRingkas"][];
+            agenda: components["schemas"]["AgendaOperasional"][];
+        };
+        KalenderWarga: {
+            id: string;
+            nomor_induk: string;
+            nama_lengkap: string;
+            keterangan_warga: string;
+            hadir: boolean;
+            sesi: {
+                pagi: boolean;
+                siang: boolean;
+            };
+        };
+        KunjunganOperasional: {
+            id: string;
+            pengguna_id: string;
+            nama_lengkap: string;
+            nomor_induk: string;
+            keterangan_warga?: string;
+            /** @enum {string} */
+            metode: "kartu" | "manual";
+            /** @enum {string} */
+            sesi_kunjungan: "pagi" | "siang";
+            /** Format: date-time */
+            waktu_kunjungan: string;
+            admin_nama: string;
+            /** Format: date-time */
+            dibatalkan_pada: string | null;
+            dibatalkan_oleh_nama: string | null;
+        };
+        KalenderTanggalResponse: {
+            /** Format: date */
+            tanggal: string;
+            /** @enum {string} */
+            status_operasional: "belum_dicatat" | "mendatang" | "belum_ada_kunjungan" | "dibuka" | "ditutup";
+            penanda_tanpa_kunjungan: boolean;
+            summary: {
+                jumlah_warga: number;
+                jumlah_hadir: number;
+                jumlah_tidak_hadir: number;
+                jumlah_kunjungan: number;
+            };
+            warga: components["schemas"]["KalenderWarga"][];
+            kunjungan: components["schemas"]["KunjunganOperasional"][];
+            agenda: components["schemas"]["AgendaOperasional"][];
+        };
+        AgendaOperasionalInput: {
+            /** Format: date */
+            tanggal: string;
+            judul: string;
+            /** @default  */
+            catatan: string;
+        };
+        AgendaOperasionalPatch: {
+            /** Format: date */
+            tanggal?: string;
+            judul?: string;
+            catatan?: string;
+        };
+        KunjunganKartuInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            metode: "KunjunganKartuInput";
+            identifier: string;
+        };
+        KunjunganManualInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            metode: "KunjunganManualInput";
+            pengguna_id: string;
+        };
+        KunjunganBukuTamuInput: components["schemas"]["KunjunganKartuInput"] | components["schemas"]["KunjunganManualInput"];
+        AksiPembatalanKunjungan: {
+            /** @constant */
+            action: "batalkan";
+        };
         LoginRequest: {
             /** @example 0061234567 */
             nomor_induk: string;
@@ -1698,6 +1906,218 @@ export interface operations {
             };
             401: components["responses"]["ProblemUnauthorized"];
             403: components["responses"]["ProblemForbidden"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    baca_kalender_operasional: {
+        parameters: {
+            query?: {
+                /** @description Bulan kalender dengan format YYYY-MM */
+                bulan?: string;
+                /** @description Tanggal kalender dengan format YYYY-MM-DD; jika diberikan, mengembalikan detail tanggal */
+                tanggal?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ringkasan bulan atau detail tanggal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KalenderBulanResponse"] | components["schemas"]["KalenderTanggalResponse"];
+                };
+            };
+            400: components["responses"]["ProblemValidation"];
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    buat_agenda_operasional: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgendaOperasionalInput"];
+            };
+        };
+        responses: {
+            /** @description Agenda dibuat dan audit tercatat */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgendaOperasional"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    batalkan_agenda_operasional: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agenda disembunyikan tanpa menghapus riwayat audit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+        };
+    };
+    ubah_agenda_operasional: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgendaOperasionalPatch"];
+            };
+        };
+        responses: {
+            /** @description Agenda diperbarui dan audit sebelum/sesudah tercatat */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgendaOperasional"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    batalkan_kunjungan_buku_tamu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AksiPembatalanKunjungan"];
+            };
+        };
+        responses: {
+            /** @description Kunjungan dibatalkan atau pembatalan sebelumnya dikonfirmasi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    daftar_kunjungan_buku_tamu: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                q?: string;
+                dari?: string;
+                sampai?: string;
+                /** @description Cari warga untuk pencatatan manual */
+                search_anggota?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Riwayat, ringkasan, pagination, atau hasil pencarian warga */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["ProblemValidation"];
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+        };
+    };
+    catat_kunjungan_buku_tamu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KunjunganBukuTamuInput"];
+            };
+        };
+        responses: {
+            /** @description Tap duplikat diabaikan dan catatan pertama dikembalikan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Kunjungan berhasil dicatat */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
             409: components["responses"]["ProblemConflict"];
             422: components["responses"]["ProblemValidation"];
         };

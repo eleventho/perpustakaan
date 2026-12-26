@@ -43,7 +43,31 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 - Daftar yang tumbuh menggunakan parameter `page` dan `limit` (limit dibatasi server) dengan objek `pagination`; riwayat pinjaman memakai `riwayat_page` dan `riwayat_limit`; katalog memakai `cursor` dan `limit`. UI harus menggunakan metadata pagination dari API, bukan mengambil seluruh tabel lalu memotongnya di browser.
 - Halaman publik detail buku memakai slug judul di `/buku/{slug}`. API detail tetap menerima UUID lama untuk kompatibilitas; ID internal dan payload transaksi tetap memakai UUID.
 
-## 4. Pekan Literasi
+## 4. Buku Tamu dan Kalender Operasional
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/kalender-operasional?bulan=YYYY-MM` | Admin | Ringkasan kunjungan dan agenda per tanggal dalam satu bulan |
+| `GET` | `/api/v1/admin/kalender-operasional?tanggal=YYYY-MM-DD` | Admin | Detail agenda, roster warga pada tanggal tersebut, sesi pagi/siang, kunjungan, dan status final |
+| `POST` | `/api/v1/admin/kalender-operasional/agenda` | Admin | Membuat agenda bersama |
+| `PATCH` | `/api/v1/admin/kalender-operasional/agenda/{id}` | Admin | Mengubah agenda dan menyimpan nilai sebelum/sesudah ke audit |
+| `DELETE` | `/api/v1/admin/kalender-operasional/agenda/{id}` | Admin | Membatalkan agenda tanpa menghapus riwayat |
+| `PATCH` | `/api/v1/admin/kalender-operasional/kunjungan/{id}` | Admin | Membatalkan catatan kunjungan dengan audit |
+| `GET` | `/api/v1/admin/buku-tamu` | Admin | Membaca riwayat berpaginasi atau mencari warga untuk input manual |
+| `POST` | `/api/v1/admin/buku-tamu` | Admin | Mencatat tap kartu atau kunjungan manual |
+
+Tanggal operasional dan batas sesi memakai `Asia/Jakarta`. Sesi pagi berakhir
+tepat sebelum pukul 12.00; sesi siang dimulai pada pukul 12.00. Backend hanya
+menyimpan tap pertama yang sah untuk warga pada tanggal dan sesi yang sama.
+Pencatatan baru hanya diizinkan pada hari berjalan dan mulai 25 Desember 2026.
+
+Status tanggal lampau tanpa kunjungan hanya dianggap final setelah penanda
+`hari_tanpa_kunjungan` dibuat oleh scheduler harian. Roster historis memakai
+rentang `keanggotaan_warga`, sehingga perubahan peran atau penghapusan akun
+setelah tanggal tersebut tidak mengubah roster lama. Status kalender tidak
+mengubah pengajuan peminjaman, antrean, perpanjangan, jatuh tempo, atau denda.
+
+## 5. Pekan Literasi
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
@@ -64,7 +88,7 @@ Semua mutasi bacaan memvalidasi rentang halaman di backend dan mencatat perubaha
 
 PIN sesi aktif diverifikasi di backend. Setelah cocok, server menerbitkan cookie `HttpOnly` yang ditandatangani terhadap sesi login dan slug Pekan Literasi. Detail sesi aktif, pemindaian kartu, mutasi bacaan, serta audit peserta memeriksa cookie tersebut. Keluar dari sesi, beralih ke Warga, dan logout memvalidasi PIN aktif di backend lalu mencabut cookie. Detail sesi selesai dapat dibaca tanpa PIN.
 
-## 5. Denda
+## 6. Denda
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
@@ -75,13 +99,13 @@ Nominal denda berjalan dihitung langsung dari waktu jatuh tempo dan tarif aktif.
 Scheduler tetap merekonsiliasi catatan denda serta mengirim notifikasi, sedangkan
 nilai final tercatat saat pengembalian buku.
 
-## 6. Preferensi Animasi ASCII
+## 7. Preferensi Animasi ASCII
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
 | `PATCH` | `/api/v1/profil/animasi-ascii` | Warga yang sudah masuk | Menyimpan pilihan animasi pada akun. Nilai awal akun dan kondisi sebelum masuk adalah mati. |
 
-## 7. Stock Opname
+## 8. Stock Opname
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
@@ -104,7 +128,7 @@ koneksi server karena backend memvalidasi setiap barcode.
 
 Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cakupan akses aktif dicatat di basis data pada sesi login; cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat ditinggalkan tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat dibaca admin yang sudah login; bila sesi tanpa hash masih berstatus aktif, perpindahan konteks atau logout ditolak sampai sesi ditutup dari Workspace Admin. Semua sesi baru wajib memakai kode yang diverifikasi backend.
 
-## 8. Notifikasi Perangkat
+## 9. Notifikasi Perangkat
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|

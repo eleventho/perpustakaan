@@ -14,6 +14,7 @@ import { catatAuditCommit } from "@/server/audit";
 import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { KodePeran } from "@prisma/client";
+import { sinkronkanKeanggotaanWarga } from "@/server/keanggotaan-warga";
 
 const updateUserSchema = z.discriminatedUnion("action", [
   z.object({
@@ -249,6 +250,11 @@ export async function PATCH(
           where: { id: target.id },
           data: { peran: nextRoles },
         });
+        await sinkronkanKeanggotaanWarga(
+          tx,
+          target.id,
+          nextRoles.includes("warga")
+        );
         await catatAuditCommit(tx, {
           pengguna_id: auth.pengguna.id,
           konteks_peran: "admin_master",

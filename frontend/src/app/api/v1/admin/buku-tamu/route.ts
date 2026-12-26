@@ -1,40 +1,49 @@
 import { NextRequest } from "next/server";
+import { metric } from "@vercel/functions";
 import { z } from "zod";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
-import { problemResponse } from "@/server/errors";
+import { isTransactionConflict, problemResponse } from "@/server/errors";
 import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { createRequestProfiler } from "@/server/perf";
 import { keteranganWarga } from "@/lib/pengguna";
+import {
+  sesiWibDariWaktu,
+  tanggalDatabase,
+  tanggalValid,
+  tanggalWibDariWaktu,
+  TANGGAL_MULAI_BUKU_TAMU,
+} from "@/lib/kalender-operasional";
 
 const bukuTamuPostSchema = z.discriminatedUnion("metode", [
   z.object({
     metode: z.literal("kartu"),
-    identifier: z.string().trim().min(2, "Identifier kartu anggota tidak valid."),
+    identifier: z
+      .string()
+      .trim()
+      .min(2, "Identifier kartu anggota tidak valid.")
+      .max(128, "Identifier kartu anggota terlalu panjang."),
   }),
   z.object({
     metode: z.literal("manual"),
-    pengguna_id: z.string().min(1, "Pilih anggota yang terdaftar terlebih dahulu."),
+    pengguna_id: z
+      .string()
+      .trim()
+      .min(1, "Pilih anggota yang terdaftar terlebih dahulu.")
+      .max(64, "Identitas anggota tidak valid."),
   }),
 ]);
 
-function getJakartaTodayStart(): Date {
-  const todayKey = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-  return new Date(`${todayKey}T00:00:00+07:00`);
-}
-
 export async function GET(request: NextRequest) {
   const perf = createRequestProfiler("GET", "/api/v1/admin/buku-tamu");
+  const startedAt = performance.now();
+  let outcome = "error";
   try {
     const auth = await requireAdmin();
     perf.markAuthDone();
     if ("error" in auth) {
+      outcome = "ditolak";
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
@@ -47,6 +56,7 @@ export async function GET(request: NextRequest) {
         prisma.pengguna.findMany({
           where: {
             deleted_at: null,
+            peran: { has: "warga" },
             OR: [
               { nama_lengkap: { contains: searchAnggota, mode: "insensitive" } },
               { nomor_induk: { contains: searchAnggota, mode: "insensitive" } },
@@ -65,6 +75,7 @@ export async function GET(request: NextRequest) {
           take: 10,
         })
       );
+      outcome = "berhasil";
       return perf.json({ anggota }, 200, anggota.length);
     }
 
@@ -76,17 +87,40 @@ export async function GET(request: NextRequest) {
     );
     const dariParam = sp.get("dari");
     const sampaiParam = sp.get("sampai");
+    if (
+      (dariParam && !tanggalValid(dariParam)) ||
+      (sampaiParam && !tanggalValid(sampaiParam))
+    ) {
+      outcome = "tanggal_tidak_valid";
+      return problemResponse(
+        400,
+        "INVALID_DATE",
+        "Tanggal Tidak Valid",
+        "Gunakan tanggal dengan format YYYY-MM-DD."
+      );
+    }
+    if (dariParam && sampaiParam && dariParam > sampaiParam) {
+      outcome = "rentang_tanggal_tidak_valid";
+      return problemResponse(
+        400,
+        "INVALID_DATE_RANGE",
+        "Rentang Tanggal Tidak Valid",
+        "Tanggal awal harus sama dengan atau sebelum tanggal akhir."
+      );
+    }
 
-    const todayStart = getJakartaTodayStart();
-    const dariDate = dariParam ? new Date(`${dariParam}T00:00:00+07:00`) : null;
-    const sampaiDate = sampaiParam ? new Date(`${sampaiParam}T23:59:59+07:00`) : null;
+    const rentangTanggal =
+      dariParam || sampaiParam
+        ? {
+            ...(dariParam ? { gte: tanggalDatabase(dariParam) } : {}),
+            ...(sampaiParam ? { lte: tanggalDatabase(sampaiParam) } : {}),
+          }
+        : null;
+    const hariIni = tanggalWibDariWaktu(new Date());
+    const hariIniDb = tanggalDatabase(hariIni);
 
     const where = {
-      ...(dariDate && !Number.isNaN(dariDate.getTime())
-        ? { waktu_kunjungan: { gte: dariDate, ...(sampaiDate && !Number.isNaN(sampaiDate.getTime()) ? { lte: sampaiDate } : {}) } }
-        : sampaiDate && !Number.isNaN(sampaiDate.getTime())
-          ? { waktu_kunjungan: { lte: sampaiDate } }
-          : {}),
+      ...(rentangTanggal ? { tanggal_operasional: rentangTanggal } : {}),
       ...(q
         ? {
             pengguna: {
@@ -112,6 +146,10 @@ export async function GET(request: NextRequest) {
               id: true,
               metode: true,
               waktu_kunjungan: true,
+              tanggal_operasional: true,
+              sesi_kunjungan: true,
+              dibatalkan_pada: true,
+              pembatalan_admin: { select: { nama_lengkap: true } },
               pengguna: {
                 select: {
                   id: true,
@@ -132,11 +170,17 @@ export async function GET(request: NextRequest) {
           }),
           prisma.kunjunganTamu.count({ where }),
           prisma.kunjunganTamu.count({
-            where: { waktu_kunjungan: { gte: todayStart } },
+            where: {
+              tanggal_operasional: hariIniDb,
+              dibatalkan_pada: null,
+            },
           }),
           prisma.kunjunganTamu.groupBy({
             by: ["pengguna_id"],
-            where: { waktu_kunjungan: { gte: todayStart } },
+            where: {
+              tanggal_operasional: hariIniDb,
+              dibatalkan_pada: null,
+            },
           }),
         ])
     );
@@ -145,6 +189,9 @@ export async function GET(request: NextRequest) {
       id: r.id,
       metode: r.metode,
       waktu_kunjungan: r.waktu_kunjungan.toISOString(),
+      sesi_kunjungan: r.sesi_kunjungan,
+      dibatalkan_pada: r.dibatalkan_pada?.toISOString() ?? null,
+      dibatalkan_oleh_nama: r.pembatalan_admin?.nama_lengkap ?? null,
       pengguna_id: r.pengguna.id,
       nama_lengkap: r.pengguna.nama_lengkap,
       nomor_induk: r.pengguna.nomor_induk,
@@ -152,6 +199,7 @@ export async function GET(request: NextRequest) {
       admin_nama: r.admin.nama_lengkap,
     }));
 
+    outcome = "berhasil";
     return perf.json(
       {
         data,
@@ -171,23 +219,44 @@ export async function GET(request: NextRequest) {
       data.length
     );
   } catch (err) {
+    outcome = "gagal";
     console.error("Admin buku-tamu GET error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat data Buku Tamu.");
+  } finally {
+    metric("buku_tamu.riwayat.dibaca", 1, { outcome });
+    metric("buku_tamu.riwayat.durasi_ms", performance.now() - startedAt, {
+      outcome,
+    });
   }
 }
 
 export async function POST(request: NextRequest) {
   const perf = createRequestProfiler("POST", "/api/v1/admin/buku-tamu");
+  const startedAt = performance.now();
+  let outcome = "error";
   try {
     const auth = await requireAdmin();
     perf.markAuthDone();
     if ("error" in auth) {
+      outcome = "ditolak";
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      outcome = "json_tidak_valid";
+      return problemResponse(
+        400,
+        "INVALID_JSON",
+        "Format Tidak Valid",
+        "Isi permintaan Buku Tamu harus berupa JSON yang valid."
+      );
+    }
     const parsed = bukuTamuPostSchema.safeParse(body);
     if (!parsed.success) {
+      outcome = "validasi_gagal";
       return problemResponse(
         422,
         "VALIDATION_ERROR",
@@ -196,56 +265,152 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const member = await perf.trackQuery("pengguna.lookup", async () => {
-      if (parsed.data.metode === "kartu") {
-        return prisma.pengguna.findFirst({
-          where: {
-            nomor_induk: { equals: parsed.data.identifier, mode: "insensitive" },
-            deleted_at: null,
-          },
-          select: {
-            id: true,
-            nomor_induk: true,
-            nama_lengkap: true,
-            jabatan: true,
-            kelas: true,
-            jurusan: true,
-            status_blokir: true,
-          },
-        });
+    const waktuKunjungan = new Date();
+    const tanggalOperasional = tanggalWibDariWaktu(waktuKunjungan);
+    if (tanggalOperasional < TANGGAL_MULAI_BUKU_TAMU) {
+      outcome = "belum_dimulai";
+      return problemResponse(
+        409,
+        "BUKU_TAMU_NOT_STARTED",
+        "Buku Tamu Belum Dimulai",
+        `Pencatatan kalender operasional dimulai ${TANGGAL_MULAI_BUKU_TAMU}.`
+      );
+    }
+    const sesiKunjungan = sesiWibDariWaktu(waktuKunjungan);
+    const tanggalOperasionalDb = tanggalDatabase(tanggalOperasional);
+
+    const catatKunjungan = () =>
+      prisma.$transaction(
+        async (tx) => {
+          const member =
+            parsed.data.metode === "kartu"
+              ? await tx.pengguna.findFirst({
+                  where: {
+                    nomor_induk: { equals: parsed.data.identifier, mode: "insensitive" },
+                    deleted_at: null,
+                    peran: { has: "warga" },
+                  },
+                  select: {
+                    id: true,
+                    nomor_induk: true,
+                    nama_lengkap: true,
+                    jabatan: true,
+                    kelas: true,
+                    jurusan: true,
+                    status_blokir: true,
+                  },
+                })
+              : await tx.pengguna.findFirst({
+                  where: {
+                    id: parsed.data.pengguna_id,
+                    deleted_at: null,
+                    peran: { has: "warga" },
+                  },
+                  select: {
+                    id: true,
+                    nomor_induk: true,
+                    nama_lengkap: true,
+                    jabatan: true,
+                    kelas: true,
+                    jurusan: true,
+                    status_blokir: true,
+                  },
+                });
+
+          if (!member) {
+            const isBookBarcode =
+              parsed.data.metode === "kartu"
+                ? Boolean(
+                    await tx.eksemplar.findFirst({
+                      where: {
+                        kode_barcode: { equals: parsed.data.identifier, mode: "insensitive" },
+                      },
+                      select: { id: true },
+                    })
+                  )
+                : false;
+            return { jenis: "tidak_ditemukan" as const, isBookBarcode };
+          }
+
+          await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "pengguna" WHERE "id" = ${member.id} FOR UPDATE
+          `;
+
+          const recentVisit = await tx.kunjunganTamu.findFirst({
+            where: {
+              pengguna_id: member.id,
+              tanggal_operasional: tanggalOperasionalDb,
+              sesi_kunjungan: sesiKunjungan,
+              dibatalkan_pada: null,
+            },
+            orderBy: { waktu_kunjungan: "asc" },
+            select: {
+              id: true,
+              metode: true,
+              waktu_kunjungan: true,
+              sesi_kunjungan: true,
+            },
+          });
+
+          if (recentVisit) {
+            return {
+              jenis: "duplikat" as const,
+              member,
+              visit: recentVisit,
+            };
+          }
+
+          const visit = await tx.kunjunganTamu.create({
+            data: {
+              pengguna_id: member.id,
+              admin_id: auth.pengguna.id,
+              metode: parsed.data.metode,
+              tanggal_operasional: tanggalOperasionalDb,
+              sesi_kunjungan: sesiKunjungan,
+              waktu_kunjungan: waktuKunjungan,
+            },
+            select: {
+              id: true,
+              metode: true,
+              waktu_kunjungan: true,
+              sesi_kunjungan: true,
+            },
+          });
+
+          await catatAuditCommit(tx, {
+            pengguna_id: auth.pengguna.id,
+            konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+            aksi: "catat_buku_tamu",
+            pesan_commit: `Mencatat kunjungan ${member.nama_lengkap} (${member.nomor_induk}) via ${parsed.data.metode}`,
+            tabel: "kunjungan_tamu",
+            entitas_id: visit.id,
+          });
+
+          return { jenis: "dicatat" as const, member, visit };
+        },
+        { isolationLevel: "Serializable" }
+      );
+
+    const result = await perf.trackQuery("kunjungan_tamu.record", async () => {
+      try {
+        return await catatKunjungan();
+      } catch (error) {
+        if (!isTransactionConflict(error)) throw error;
+        return catatKunjungan();
       }
-      return prisma.pengguna.findFirst({
-        where: {
-          id: parsed.data.pengguna_id,
-          deleted_at: null,
-        },
-        select: {
-          id: true,
-          nomor_induk: true,
-          nama_lengkap: true,
-          jabatan: true,
-          kelas: true,
-          jurusan: true,
-          status_blokir: true,
-        },
-      });
     });
 
-    if (!member) {
-      if (parsed.data.metode === "kartu") {
-        const isBookBarcode = await prisma.eksemplar.findFirst({
-          where: { kode_barcode: { equals: parsed.data.identifier, mode: "insensitive" } },
-          select: { id: true },
-        });
-        if (isBookBarcode) {
-          return problemResponse(
-            422,
-            "BOOK_BARCODE_NOT_ALLOWED",
-            "Bukan Kartu Anggota",
-            "Kode yang dipindai adalah barcode eksemplar buku. Gunakan kartu anggota untuk Buku Tamu."
-          );
-        }
+    if (result.jenis === "tidak_ditemukan") {
+      if (result.isBookBarcode) {
+        outcome = "barcode_buku";
+        return problemResponse(
+          422,
+          "BOOK_BARCODE_NOT_ALLOWED",
+          "Bukan Kartu Anggota",
+          "Kode yang dipindai adalah barcode eksemplar buku. Gunakan kartu anggota untuk Buku Tamu."
+        );
       }
+      outcome = "tidak_ditemukan";
       return problemResponse(
         404,
         "MEMBER_NOT_FOUND",
@@ -254,36 +419,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Perlindungan double scan (jendela idempotensi 10 detik untuk anggota yang sama)
-    const tenSecondsAgo = new Date(Date.now() - 10_000);
-    const recentVisit = await perf.trackQuery("kunjungan_tamu.dedup_check", () =>
-      prisma.kunjunganTamu.findFirst({
-        where: {
-          pengguna_id: member.id,
-          waktu_kunjungan: { gte: tenSecondsAgo },
-        },
-        orderBy: { waktu_kunjungan: "desc" },
-        select: {
-          id: true,
-          metode: true,
-          waktu_kunjungan: true,
-        },
-      })
-    );
-
-    if (recentVisit) {
+    if (result.jenis === "duplikat") {
+      outcome = "duplikat";
       return perf.json(
         {
           deduplicated: true,
-          message: `Pemindaian ganda diabaikan. Kunjungan ${member.nama_lengkap} baru saja tercatat.`,
+          message: `Kunjungan ${result.member.nama_lengkap} baru saja tercatat. Pemindaian ganda diabaikan.`,
           data: {
-            id: recentVisit.id,
-            metode: recentVisit.metode,
-            waktu_kunjungan: recentVisit.waktu_kunjungan.toISOString(),
-            pengguna_id: member.id,
-            nama_lengkap: member.nama_lengkap,
-            nomor_induk: member.nomor_induk,
-            keterangan_warga: keteranganWarga(member),
+            id: result.visit.id,
+            metode: result.visit.metode,
+            waktu_kunjungan: result.visit.waktu_kunjungan.toISOString(),
+            sesi_kunjungan: result.visit.sesi_kunjungan,
+            pengguna_id: result.member.id,
+            nama_lengkap: result.member.nama_lengkap,
+            nomor_induk: result.member.nomor_induk,
+            keterangan_warga: keteranganWarga(result.member),
           },
         },
         200,
@@ -291,59 +441,51 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const created = await perf.trackQuery("kunjungan_tamu.create", () =>
-      prisma.$transaction(async (tx) => {
-        const visit = await tx.kunjunganTamu.create({
-          data: {
-            pengguna_id: member.id,
-            admin_id: auth.pengguna.id,
-            metode: parsed.data.metode,
-          },
-          select: {
-            id: true,
-            metode: true,
-            waktu_kunjungan: true,
-          },
-        });
-
-        await catatAuditCommit(tx, {
-          pengguna_id: auth.pengguna.id,
-          konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
-          aksi: "catat_buku_tamu",
-          pesan_commit: `Mencatat kunjungan ${member.nama_lengkap} (${member.nomor_induk}) via ${parsed.data.metode}`,
-          tabel: "kunjungan_tamu",
-          entitas_id: visit.id,
-        });
-
-        return visit;
-      })
-    );
+    outcome = "berhasil";
 
     emitRealtimeEvent({
       topic: "buku_tamu",
       action: "created",
-      pengguna_id: member.id,
-      entity_id: created.id,
+      pengguna_id: result.member.id,
+      entity_id: result.visit.id,
+    });
+    emitRealtimeEvent({
+      topic: "kalender_operasional",
+      action: "updated",
+      entity_id: result.visit.id,
     });
 
     return perf.json(
       {
         deduplicated: false,
         data: {
-          id: created.id,
-          metode: created.metode,
-          waktu_kunjungan: created.waktu_kunjungan.toISOString(),
-          pengguna_id: member.id,
-          nama_lengkap: member.nama_lengkap,
-          nomor_induk: member.nomor_induk,
-          keterangan_warga: keteranganWarga(member),
+          id: result.visit.id,
+          metode: result.visit.metode,
+          waktu_kunjungan: result.visit.waktu_kunjungan.toISOString(),
+          sesi_kunjungan: result.visit.sesi_kunjungan,
+          pengguna_id: result.member.id,
+          nama_lengkap: result.member.nama_lengkap,
+          nomor_induk: result.member.nomor_induk,
+          keterangan_warga: keteranganWarga(result.member),
         },
       },
       201,
       1
     );
   } catch (err) {
+    if (isTransactionConflict(err)) {
+      outcome = "konflik";
+      return problemResponse(
+        409,
+        "CONCURRENT_REQUEST",
+        "Kunjungan Sedang Diproses",
+        "Kunjungan berubah saat diproses. Tunggu sebentar lalu pindai ulang kartu."
+      );
+    }
     console.error("Admin buku-tamu POST error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal mencatat kunjungan Buku Tamu.");
+  } finally {
+    metric("buku_tamu.kunjungan.dicatat", 1, { outcome });
+    metric("buku_tamu.kunjungan.durasi_ms", performance.now() - startedAt, { outcome });
   }
 }

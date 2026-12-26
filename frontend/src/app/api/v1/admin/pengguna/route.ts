@@ -12,6 +12,7 @@ import { problemResponse } from "@/server/errors";
 import { validatePasswordPolicy } from "@/server/password-policy";
 import { catatAuditCommit } from "@/server/audit";
 import { KodePeran } from "@prisma/client";
+import { sinkronkanKeanggotaanWarga } from "@/server/keanggotaan-warga";
 import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { emitPromosiAntrean } from "@/server/realtime";
 
@@ -191,6 +192,7 @@ export async function POST(request: NextRequest) {
 
     const passwordHash = await bcrypt.hash(password, 10);
     const roles: KodePeran[] = peran === "admin" ? ["warga", "admin"] : ["warga"];
+    const dibuatPada = new Date();
 
     const created = await prisma.$transaction(async (tx) => {
       const user = await tx.pengguna.create({
@@ -205,6 +207,7 @@ export async function POST(request: NextRequest) {
           wajib_ganti_password: true,
           peran: roles,
           is_admin_master: false,
+          created_at: dibuatPada,
         },
         select: {
           id: true,
@@ -219,6 +222,8 @@ export async function POST(request: NextRequest) {
           status_blokir: true,
         },
       });
+
+      await sinkronkanKeanggotaanWarga(tx, user.id, true, dibuatPada);
 
       await catatAuditCommit(tx, {
         pengguna_id: auth.pengguna.id,
@@ -349,6 +354,7 @@ export async function PATCH(request: NextRequest) {
         return problemResponse(409, "USER_HAS_ACTIVE_DATA", "Pengguna Masih Memiliki Data Aktif", "Pengguna terpilih memiliki pinjaman, pengajuan, atau denda aktif sehingga tidak dapat dihapus.");
       }
       await prisma.$transaction(async (tx) => {
+        const dihapusPada = new Date();
         const perubahan = await tx.pengguna.updateMany({
           where: {
             id: { in: ids },
@@ -361,11 +367,26 @@ export async function PATCH(request: NextRequest) {
                   NOT: { peran: { has: "admin" as const } },
                 }),
           },
-          data: { deleted_at: new Date() },
+          data: { deleted_at: dihapusPada },
         });
         if (perubahan.count !== ids.length) {
           throw new KesalahanTargetPenggunaBerubah();
         }
+        await tx.keanggotaanWarga.deleteMany({
+          where: {
+            pengguna_id: { in: ids },
+            berakhir_pada: null,
+            mulai_berlaku_pada: { gt: dihapusPada },
+          },
+        });
+        await tx.keanggotaanWarga.updateMany({
+          where: {
+            pengguna_id: { in: ids },
+            berakhir_pada: null,
+            mulai_berlaku_pada: { lte: dihapusPada },
+          },
+          data: { berakhir_pada: dihapusPada },
+        });
         await catatAuditCommit(tx, {
           pengguna_id: auth.pengguna.id,
           konteks_peran: pengelolaAdminMaster ? "admin_master" : "admin",

@@ -7,18 +7,79 @@ import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
+import {
+  awalTanggalWib,
+  kunciTanggalDatabase,
+  tanggalDatabase,
+  tanggalWibDariWaktu,
+  tambahHari,
+} from "@/lib/kalender-operasional";
 
-function getJakartaDateKey(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
+async function finalisasiHariTanpaKunjungan(hariIni: string) {
+  return prisma.$transaction(
+    async (tx) => {
+      const progres = await tx.progresPenandaHariTanpaKunjungan.findUnique({
+        where: { id: "utama" },
+        select: { tanggal_terakhir_diproses: true },
+      });
+      if (!progres) {
+        throw new Error("Progres penanda kunjungan belum diinisialisasi.");
+      }
 
-function getJakartaDayStartMs(dateKey: string): number {
-  return new Date(`${dateKey}T00:00:00+07:00`).getTime();
+      const hariPertama = tambahHari(
+        kunciTanggalDatabase(progres.tanggal_terakhir_diproses),
+        1
+      );
+      const hariTerakhir = tambahHari(hariIni, -1);
+      if (hariPertama > hariTerakhir) {
+        return { hari_diproses: 0, hari_tanpa_kunjungan: 0 };
+      }
+
+      const batasProses = tambahHari(hariPertama, 30);
+      const hariBerakhir =
+        batasProses < hariTerakhir ? batasProses : hariTerakhir;
+      let tanggal = hariPertama;
+      let hariDiproses = 0;
+      let hariTanpaKunjungan = 0;
+
+      while (tanggal <= hariBerakhir) {
+        const tanggalDb = tanggalDatabase(tanggal);
+        const jumlahKunjungan = await tx.kunjunganTamu.count({
+          where: {
+            tanggal_operasional: tanggalDb,
+            dibatalkan_pada: null,
+          },
+        });
+
+        if (jumlahKunjungan === 0) {
+          await tx.hariTanpaKunjungan.upsert({
+            where: { tanggal: tanggalDb },
+            create: { tanggal: tanggalDb },
+            update: {},
+          });
+          hariTanpaKunjungan += 1;
+        } else {
+          await tx.hariTanpaKunjungan.deleteMany({
+            where: { tanggal: tanggalDb },
+          });
+        }
+        hariDiproses += 1;
+        tanggal = tambahHari(tanggal, 1);
+      }
+
+      const tanggalProgres = tambahHari(tanggal, -1);
+      await tx.progresPenandaHariTanpaKunjungan.update({
+        where: { id: "utama" },
+        data: { tanggal_terakhir_diproses: tanggalDatabase(tanggalProgres) },
+      });
+
+      return {
+        hari_diproses: hariDiproses,
+        hari_tanpa_kunjungan: hariTanpaKunjungan,
+      };
+    },
+    { isolationLevel: "Serializable" }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -33,8 +94,8 @@ export async function POST(request: NextRequest) {
     }
 
     const now = new Date();
-    const todayKey = getJakartaDateKey(now);
-    const todayStartMs = getJakartaDayStartMs(todayKey);
+    const todayKey = tanggalWibDariWaktu(now);
+    const todayStartMs = awalTanggalWib(todayKey).getTime();
     const todayStartDate = new Date(todayStartMs);
 
     const kebijakan = await prisma.kebijakanSistem.findFirst();
@@ -58,8 +119,8 @@ export async function POST(request: NextRequest) {
     });
 
     for (const p of activeLoans) {
-      const dueKey = getJakartaDateKey(p.tanggal_jatuh_tempo);
-      const dueStartMs = getJakartaDayStartMs(dueKey);
+      const dueKey = tanggalWibDariWaktu(p.tanggal_jatuh_tempo);
+      const dueStartMs = awalTanggalWib(dueKey).getTime();
       const diffDays = Math.round((dueStartMs - todayStartMs) / 86400000);
 
       if (diffDays === 3 || diffDays === 1 || diffDays === 0) {
@@ -251,7 +312,25 @@ export async function POST(request: NextRequest) {
       invalidateCatalogCache();
     }
 
+    const hasilPenanda = await finalisasiHariTanpaKunjungan(todayKey);
+    if (hasilPenanda.hari_diproses > 0) {
+      emitRealtimeEvent({
+        topic: "kalender_operasional",
+        action: "updated",
+      });
+    }
+
     metric("sirkulasi.denda.akumulasi_harian", finesAccrued, { outcome: "success" });
+    metric(
+      "kalender_operasional.penanda.hari_diproses",
+      hasilPenanda.hari_diproses,
+      { outcome: "success" }
+    );
+    metric(
+      "kalender_operasional.penanda.hari_tanpa_kunjungan",
+      hasilPenanda.hari_tanpa_kunjungan,
+      { outcome: "success" }
+    );
     hasil = "berhasil";
     return NextResponse.json({
       ok: true,
@@ -260,6 +339,8 @@ export async function POST(request: NextRequest) {
         return_reminders_sent: returnRemindersSent,
         overdue_marked: overdueMarked,
         fines_accrued: finesAccrued,
+        operational_days_finalized: hasilPenanda.hari_diproses,
+        no_visit_days: hasilPenanda.hari_tanpa_kunjungan,
       },
     });
   } catch (err) {
