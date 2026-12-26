@@ -2,6 +2,7 @@ import * as React from "react";
 import { StickyNote, Calculator, Calendar, CheckSquare } from "lucide-react";
 import { type UtilityModule } from "./types";
 import { NotesModule } from "./notes-module";
+import { KalenderModule } from "./kalender-module";
 
 // Placeholder untuk modul mendatang (mengikuti identitas visual BILIK & skala +20%)
 function ComingSoonModule({ name, description }: { name: string; description: string }) {
@@ -47,13 +48,8 @@ export const UTILITY_MODULES_REGISTRY: UtilityModule[] = [
     id: "agenda",
     name: "Kalender & Agenda",
     icon: Calendar,
-    component: () => (
-      <ComingSoonModule
-        name="Kalender Operasional"
-        description="Jadwal hari libur sekolah, tenggat pengembalian massal, dan kegiatan literasi"
-      />
-    ),
-    isAvailable: false,
+    component: KalenderModule,
+    isAvailable: true,
     description: "Kalender operasional perpustakaan",
   },
   {

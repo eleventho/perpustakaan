@@ -9,6 +9,7 @@ export type RealtimeTopic =
   | "denda"
   | "pengguna"
   | "buku_tamu"
+  | "kalender_operasional"
   | "literasi"
   | "opname";
 
