@@ -4,13 +4,18 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { createRequestProfiler } from "@/server/perf";
 import { keteranganWarga } from "@/lib/pengguna";
+import type { Prisma } from "@prisma/client";
+import { metric } from "@vercel/functions";
 
 export async function GET(request: NextRequest) {
   const perf = createRequestProfiler("GET", "/api/v1/admin/reservasi");
+  const startedAt = performance.now();
+  let outcome = "error";
   try {
     const auth = await requireAdmin();
     perf.markAuthDone();
     if ("error" in auth) {
+      outcome = "unauthorized";
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
@@ -19,21 +24,66 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(Math.max(Number(sp.get("limit") || "25"), 1), 100);
     const q = (sp.get("q") || "").trim().slice(0, 100);
     const status = (sp.get("status") || "").trim();
+    const kategori = (sp.get("kategori") || "").trim();
+    const statusValid = [
+      "semua",
+      "aktif",
+      "dipromosikan",
+      "menunggu",
+      "siap_diambil",
+      "selesai",
+      "batal",
+      "ditolak",
+      "kedaluwarsa",
+    ];
+    if (
+      (status && !statusValid.includes(status)) ||
+      (kategori && !["antrean", "pengajuan"].includes(kategori)) ||
+      (["aktif", "dipromosikan"].includes(status) && kategori !== "antrean")
+    ) {
+      outcome = "invalid_filter";
+      return problemResponse(422, "VALIDATION_ERROR", "Filter Tidak Valid", "Kategori atau status reservasi tidak dikenal.");
+    }
 
-    const where = {
-      ...(status && status !== "semua"
-        ? { status: status as "menunggu" | "siap_diambil" | "selesai" | "batal" | "ditolak" | "kedaluwarsa" }
-        : {}),
-      ...(q
+    const kondisiKategori: Prisma.ReservasiWhereInput | null =
+      kategori === "antrean"
+        ? status === "aktif"
+          ? { jenis: "antre", status: "menunggu" }
+          : status === "dipromosikan"
+            ? { jenis: "pengajuan", kode_antrean: { not: null } }
+            : { OR: [{ jenis: "antre" }, { kode_antrean: { not: null } }] }
+        : kategori === "pengajuan"
+          ? { jenis: "pengajuan" }
+          : null;
+    const kondisiStatus: Prisma.ReservasiWhereInput | null =
+      status && !["semua", "aktif", "dipromosikan"].includes(status)
         ? {
+            status: status as
+              | "menunggu"
+              | "siap_diambil"
+              | "selesai"
+              | "batal"
+              | "ditolak"
+              | "kedaluwarsa",
+          }
+        : null;
+
+    const where: Prisma.ReservasiWhereInput = {
+      AND: [
+        ...(kondisiKategori ? [kondisiKategori] : []),
+        ...(kondisiStatus ? [kondisiStatus] : []),
+        ...(q
+          ? [{
             OR: [
               { kode_reservasi: { contains: q, mode: "insensitive" as const } },
+              { kode_antrean: { contains: q, mode: "insensitive" as const } },
               { pengguna: { nama_lengkap: { contains: q, mode: "insensitive" as const } } },
               { pengguna: { nomor_induk: { contains: q, mode: "insensitive" as const } } },
               { buku: { judul: { contains: q, mode: "insensitive" as const } } },
             ],
-          }
-        : {}),
+          }]
+          : []),
+      ],
     };
 
     const [list, total] = await perf.trackQuery("reservasi.list+count", () =>
@@ -43,6 +93,7 @@ export async function GET(request: NextRequest) {
           select: {
             id: true,
             kode_reservasi: true,
+            kode_antrean: true,
             jenis: true,
             status: true,
             waktu_tenggat: true,
@@ -72,6 +123,7 @@ export async function GET(request: NextRequest) {
     const data = list.map((r) => ({
       id: r.id,
       kode_reservasi: r.kode_reservasi,
+      kode_antrean: r.kode_antrean,
       jenis: r.jenis,
       status: r.status,
       nama_peminjam: r.pengguna.nama_lengkap,
@@ -84,6 +136,7 @@ export async function GET(request: NextRequest) {
       created_at: r.created_at.toISOString(),
     }));
 
+    outcome = "success";
     return perf.json(
       {
         data,
@@ -98,7 +151,11 @@ export async function GET(request: NextRequest) {
       data.length
     );
   } catch (err) {
+    outcome = "error";
     console.error("Admin reservasi GET error:", err);
     return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal memuat data pengajuan.");
+  } finally {
+    metric("admin.reservasi.list", 1, { outcome });
+    metric("admin.reservasi.list.duration_ms", performance.now() - startedAt, { outcome });
   }
 }
