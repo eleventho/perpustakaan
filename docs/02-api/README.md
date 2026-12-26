@@ -5,6 +5,7 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 ## 1. Sumber Kontrak & Standar Format
 
 - **Spesifikasi OpenAPI:** Lihat [`openapi.yaml`](openapi.yaml).
+- **Routing hasil pemindaian:** Lihat [Spesifikasi Alur Pemindaian Kontekstual](./alur-pemindaian-kontekstual.md) untuk alur kartu dan barcode pada Sirkulasi, Pekan Literasi, Buku Tamu, dan Stock Opname. Dokumen tersebut membedakan perilaku target dari integrasi yang sudah tersedia.
 - **Bahasa Payload & Enum:** Wajib menggunakan **100% Bahasa Indonesia (`snake_case`)** sesuai [Standar Penamaan & Bahasa](../01-arsitektur/penamaan-dan-bahasa.md) (contoh: `status: "direservasi"`, `kode_reservasi`, `pesan_commit`).
 - **Klasifikasi Warga:** Payload pengguna memisahkan `jabatan`, `kelas`, dan `jurusan`. Jabatan `siswa` wajib mengisi kelas dan jurusan; jabatan `guru` atau `staf` menggunakan `-` untuk keduanya.
 - **Format Error Standar (RFC 7807 / RFC 9457):**
