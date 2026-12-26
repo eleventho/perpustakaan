@@ -55,11 +55,14 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 | `PATCH` | `/api/v1/admin/kalender-operasional/kunjungan/{id}` | Admin | Membatalkan catatan kunjungan dengan audit |
 | `GET` | `/api/v1/admin/buku-tamu` | Admin | Membaca riwayat berpaginasi atau mencari warga untuk input manual |
 | `POST` | `/api/v1/admin/buku-tamu` | Admin | Mencatat tap kartu atau kunjungan manual |
+| `POST` | `/api/v1/admin/buku-tamu/kartu-nfc` | Admin | Menautkan token NDEF NFC ke warga terpilih |
 
 Tanggal operasional dan batas sesi memakai `Asia/Jakarta`. Sesi pagi berakhir
 tepat sebelum pukul 12.00; sesi siang dimulai pada pukul 12.00. Backend hanya
 menyimpan tap pertama yang sah untuk warga pada tanggal dan sesi yang sama.
 Pencatatan baru hanya diizinkan pada hari berjalan dan mulai 25 Desember 2026.
+Web NFC memakai token acak NDEF, bukan UID kartu atau nomor induk. Reader
+eksternal tetap dapat mencatat kartu yang mengirim nomor induk.
 
 Status tanggal lampau tanpa kunjungan hanya dianggap final setelah penanda
 `hari_tanpa_kunjungan` dibuat oleh scheduler harian. Roster historis memakai

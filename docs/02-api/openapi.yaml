@@ -300,6 +300,32 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  summary:
+                    type: object
+                    properties:
+                      kunjungan_hari_ini:
+                        type: integer
+                      pengunjung_unik_hari_ini:
+                        type: integer
+                      warga_ikut_literasi_hari_ini:
+                        type: integer
+                        description: Warga unik berstatus hadir dengan waktu input pada tanggal WIB hari ini.
+                      total_warga_hari_ini:
+                        type: integer
+                        description: Warga unik dalam roster yang berlaku pada tanggal WIB hari ini.
+                      total_periode:
+                        type: integer
+                  anggota:
+                    type: array
+                    description: Hasil pencarian warga; token kartu tidak disertakan.
+                    items:
+                      type: object
+                      required: [kartu_nfc_tertaut]
+                      properties:
+                        kartu_nfc_tertaut:
+                          type: boolean
+                          description: Menandakan warga sudah memiliki token NFC tertaut.
         '400':
           $ref: '#/components/responses/ProblemValidation'
         '401':
@@ -341,6 +367,53 @@ paths:
           $ref: '#/components/responses/ProblemConflict'
         '422':
           $ref: '#/components/responses/ProblemValidation'
+
+  /admin/buku-tamu/kartu-nfc:
+    post:
+      summary: Menautkan kartu NFC ke warga
+      description: |
+        Menyimpan token UUID NDEF yang telah ditulis ke kartu oleh browser.
+        Token tidak dikembalikan dalam respons. Hanya Admin yang dapat menautkan kartu.
+      operationId: tautkan_kartu_nfc_buku_tamu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TautkanKartuNfcInput'
+      responses:
+        '200':
+          description: Token kartu berhasil ditautkan ke warga
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id, nama_lengkap, nomor_induk, kartu_diganti]
+                    properties:
+                      id:
+                        type: string
+                      nama_lengkap:
+                        type: string
+                      nomor_induk:
+                        type: string
+                      kartu_diganti:
+                        type: boolean
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
 
   /auth/me:
     get:
@@ -2762,6 +2835,7 @@ components:
           type: string
           minLength: 2
           maxLength: 128
+          description: NIS/NIP dari reader eksternal atau token UUID NDEF dari Web NFC, bukan UID chip mentah.
     KunjunganManualInput:
       type: object
       additionalProperties: false
@@ -2780,6 +2854,19 @@ components:
         - $ref: '#/components/schemas/KunjunganManualInput'
       discriminator:
         propertyName: metode
+    TautkanKartuNfcInput:
+      type: object
+      additionalProperties: false
+      required: [pengguna_id, token_nfc]
+      properties:
+        pengguna_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        token_nfc:
+          type: string
+          format: uuid
+          description: Token UUID yang browser tulis ke record NDEF khusus BILIK. Token dapat dibaca dan disalin, jadi bukan bukti autentikasi.
     AksiPembatalanKunjungan:
       type: object
       additionalProperties: false
