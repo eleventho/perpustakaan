@@ -51,6 +51,25 @@ npm --prefix frontend run db:up
 
 Pastikan `DATABASE_URL` menunjuk ke database yang benar dan buat cadangan sebelum menjalankan perubahan pada database produksi. Migrasi mempertahankan UUID buku; URL publik memakai slug, sedangkan relasi dan transaksi tetap memakai UUID.
 
+### Pemetaan UID Kartu NFC
+
+Kolom `pengguna.uid_rfid` menyimpan UID kartu dalam format heksadesimal huruf
+besar tanpa spasi. Migrasi berikut menambahkan kolom tersebut:
+
+```powershell
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f frontend/prisma/migrations/202612260003_uid_rfid_pengguna/migration.sql
+npm --prefix frontend run db:generate
+```
+
+Isi UID warga di Supabase dengan nilai yang sudah dinormalisasi dan nomor induk
+warga yang sesuai:
+
+```sql
+UPDATE "pengguna"
+SET "uid_rfid" = upper(regexp_replace('<UID_KARTU>', '[^0-9A-Fa-f]', '', 'g'))
+WHERE "nomor_induk" = '<NOMOR_INDUK>';
+```
+
 ### Catatan Pembaruan Skema Lanjutan untuk Tim Backend
 Sesuai [Spesifikasi Teknis Backend](spesifikasi-backend.md) dan [Standar Penamaan & Bahasa](penamaan-dan-bahasa.md), migrasi lanjutan sebelum produksi perlu menyelaraskan:
 1. Penambahan tabel multi-role (`peran`, `pengguna_peran`) dan penanda eksklusif `is_admin_master`.

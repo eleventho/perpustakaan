@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  izinPerangkatAwalPerluDitampilkan,
   perambanMenunjukkanPonsel,
   pemindaiOpnameTersedia,
   tentukanPlatformPemasanganPwa,
@@ -43,6 +44,13 @@ describe("Akses pemindai Stock Opname PWA", () => {
         true
       )
     ).toBe(false);
+  });
+
+  it("hanya menampilkan panel izin awal sekali untuk pengguna PWA terpasang", () => {
+    expect(izinPerangkatAwalPerluDitampilkan(true, true, false)).toBe(true);
+    expect(izinPerangkatAwalPerluDitampilkan(false, true, false)).toBe(false);
+    expect(izinPerangkatAwalPerluDitampilkan(true, false, false)).toBe(false);
+    expect(izinPerangkatAwalPerluDitampilkan(true, true, true)).toBe(false);
   });
 
   it("tidak menganggap tablet dan komputer sebagai ponsel", () => {

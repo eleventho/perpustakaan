@@ -13,6 +13,7 @@ declare global {
 
   interface BilikNDEFReadingEvent extends Event {
     message: BilikNDEFMessage;
+    serialNumber: string;
   }
 
   interface BilikNDEFReader {

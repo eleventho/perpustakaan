@@ -177,8 +177,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Menautkan kartu NFC ke warga
-         * @description Menyimpan token UUID NDEF yang telah ditulis ke kartu oleh browser.
+         * Menautkan token NDEF lama ke warga
+         * @description Endpoint kompatibilitas untuk kartu lama yang menyimpan token UUID NDEF.
+         *     Alur Buku Tamu saat ini memakai UID yang sudah tercatat pada data warga.
          *     Token tidak dikembalikan dalam respons. Hanya Admin yang dapat menautkan kartu.
          */
         post: operations["tautkan_kartu_nfc_buku_tamu"];
@@ -1252,7 +1253,7 @@ export interface components {
              * @enum {string}
              */
             metode: "KunjunganKartuInput";
-            /** @description NIS/NIP dari reader eksternal atau token UUID NDEF dari Web NFC, bukan UID chip mentah. */
+            /** @description Nomor induk, UID RFID mentah dari reader atau Web NFC, atau token NDEF lama. */
             identifier: string;
         };
         KunjunganManualInput: {
@@ -2116,9 +2117,9 @@ export interface operations {
                             total_warga_hari_ini?: number;
                             total_periode?: number;
                         };
-                        /** @description Hasil pencarian warga; token kartu tidak disertakan. */
+                        /** @description Hasil pencarian warga; nilai UID dan token kartu tidak disertakan. */
                         anggota?: {
-                            /** @description Menandakan warga sudah memiliki token NFC tertaut. */
+                            /** @description Menandakan warga memiliki UID RFID atau token NDEF lama pada data. */
                             kartu_nfc_tertaut: boolean;
                         }[];
                     };

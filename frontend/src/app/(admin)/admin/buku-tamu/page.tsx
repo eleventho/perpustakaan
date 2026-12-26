@@ -35,7 +35,8 @@ import {
   olah_tombol_pemindai,
   type KeadaanPemindaiKartu,
 } from "@/lib/pemindai-kartu";
-import { ambilTokenNfc, buatPesanTokenNfc } from "@/lib/kartu-nfc";
+import { ambilTokenNfc } from "@/lib/kartu-nfc";
+import { normalisasi_uid_rfid } from "@/lib/uid-rfid";
 import { cn } from "@/lib/utils";
 
 const KEADAAN_PEMINDAI_KOSONG: KeadaanPemindaiKartu = {
@@ -66,11 +67,6 @@ interface MemberCandidate {
   kartu_nfc_tertaut: boolean;
 }
 
-interface TautanKartuNfcTertunda {
-  token: string;
-  anggota: MemberCandidate;
-}
-
 const berlanggananDukunganNfc = () => () => {};
 const bacaDukunganNfc = () =>
   typeof window !== "undefined" && "NDEFReader" in window;
@@ -91,12 +87,9 @@ export default function BukuTamuPage() {
     bacaDukunganNfcServer
   );
   const [statusNfc, setStatusNfc] = React.useState<
-    "diam" | "memindai" | "menulis"
+    "diam" | "memindai"
   >("diam");
   const [pesanNfc, setPesanNfc] = React.useState("");
-  const [isPairingNfc, setIsPairingNfc] = React.useState(false);
-  const [tautanNfcTertunda, setTautanNfcTertunda] =
-    React.useState<TautanKartuNfcTertunda | null>(null);
 
   const [manualQuery, setManualQuery] = React.useState("");
   const [selectedMember, setSelectedMember] = React.useState<MemberCandidate | null>(null);
@@ -248,13 +241,17 @@ export default function BukuTamuPage() {
     const json = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      toast({ message: json?.detail || "Kartu anggota tidak dikenali.", variant: "error" });
+      const pesan = json?.detail || "Kartu anggota tidak dikenali.";
+      setPesanNfc(pesan);
+      toast({ message: pesan, variant: "error" });
       return;
     }
 
     lastScanRef.current = { code, at: Date.now() };
     if (json.deduplicated) {
-      toast({ message: json.message || "Pemindaian ganda diabaikan.", variant: "warning" });
+      const pesan = json.message || "Pemindaian ganda diabaikan.";
+      setPesanNfc(pesan);
+      toast({ message: pesan, variant: "warning" });
       return;
     }
 
@@ -262,10 +259,9 @@ export default function BukuTamuPage() {
       navigator.vibrate(42);
     }
 
-    toast({
-      message: `Kunjungan ${json.data.nama_lengkap} (${json.data.nomor_induk}) berhasil dicatat.`,
-      variant: "success",
-    });
+    const pesan = `Kunjungan ${json.data.nama_lengkap} (${json.data.nomor_induk}) berhasil dicatat.`;
+    setPesanNfc("Kartu terdaftar. Kunjungan berhasil dicatat.");
+    toast({ message: pesan, variant: "success" });
     await loadHistory(1);
     setPage(1);
   }, [loadHistory, toast]);
@@ -312,20 +308,27 @@ export default function BukuTamuPage() {
     setPesanNfc("Izinkan akses NFC jika diminta, lalu tempelkan kartu.");
 
     reader.onreading = (event) => {
-      const token = ambilTokenNfc(event.message.records);
-      if (!token) {
-        setPesanNfc(
-          "Kartu belum berisi token BILIK. Pilih warga lalu tautkan kartu NFC."
-        );
+      const uid_rfid = normalisasi_uid_rfid(event.serialNumber);
+      if (uid_rfid) {
+        setPesanNfc("UID kartu terbaca. Memeriksa pendaftaran...");
+        handleCardScan(uid_rfid);
         return;
       }
 
-      setPesanNfc("Token terbaca. Kunjungan sedang diproses.");
-      handleCardScan(token);
+      const token = ambilTokenNfc(event.message.records);
+      if (token) {
+        setPesanNfc("Kartu NFC terbaca. Memeriksa pendaftaran...");
+        handleCardScan(token);
+        return;
+      }
+
+      setPesanNfc(
+        "UID kartu tidak terbaca. Coba lagi atau gunakan reader kartu eksternal."
+      );
     };
     reader.onreadingerror = () => {
       setPesanNfc(
-        "Tag ini belum memuat data NDEF yang dapat dibaca. Tautkan kartu terlebih dahulu."
+        "Kartu NFC tidak dapat dibaca. Coba lagi atau gunakan reader kartu eksternal."
       );
     };
 
@@ -350,130 +353,6 @@ export default function BukuTamuPage() {
       toast({ message: pesan, variant: "error" });
     }
   }, [handleCardScan, toast]);
-
-  const simpanTautanKartuNfc = React.useCallback(
-    async (tautan: TautanKartuNfcTertunda) => {
-      const response = await fetch("/api/v1/admin/buku-tamu/kartu-nfc", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          pengguna_id: tautan.anggota.id,
-          token_nfc: tautan.token,
-        }),
-      });
-      const json = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(json?.detail || "Gagal menyimpan tautan kartu NFC.");
-      }
-
-      setSelectedMember((current) =>
-        current?.id === tautan.anggota.id
-          ? { ...current, kartu_nfc_tertaut: true }
-          : current
-      );
-      setManualSearch((current) =>
-        current
-          ? {
-              ...current,
-              results: current.results.map((member) =>
-                member.id === tautan.anggota.id
-                  ? { ...member, kartu_nfc_tertaut: true }
-                  : member
-              ),
-            }
-          : current
-      );
-      setTautanNfcTertunda(null);
-      setPesanNfc(
-        "Kartu tertaut. Aktifkan NFC kembali untuk memindai kunjungan."
-      );
-      toast({
-        message: json.data?.kartu_diganti
-          ? `Kartu NFC ${tautan.anggota.nama_lengkap} berhasil diganti.`
-          : `Kartu NFC ${tautan.anggota.nama_lengkap} berhasil ditautkan.`,
-        variant: "success",
-      });
-    },
-    [toast]
-  );
-
-  const tautkanKartuNfc = React.useCallback(async () => {
-    if (!selectedMember || isPairingNfc || tautanNfcTertunda) return;
-    const NDEFReader = window.NDEFReader;
-    if (!NDEFReader) {
-      setPesanNfc("Browser ini tidak mendukung penautan NFC.");
-      return;
-    }
-    if (!window.isSecureContext || typeof crypto.randomUUID !== "function") {
-      setPesanNfc("Penautan NFC memerlukan browser dan koneksi aman HTTPS.");
-      return;
-    }
-
-    const tautan = {
-      token: crypto.randomUUID(),
-      anggota: selectedMember,
-    };
-    let kartuSudahDitulis = false;
-    setIsPairingNfc(true);
-    setStatusNfc("menulis");
-    setPesanNfc("Tempelkan kartu untuk menulis token NFC BILIK.");
-    pemindaiNfcRef.current?.abort();
-    pemindaiNfcRef.current = null;
-
-    try {
-      await new NDEFReader().write(buatPesanTokenNfc(tautan.token));
-      kartuSudahDitulis = true;
-      setTautanNfcTertunda(tautan);
-      await simpanTautanKartuNfc(tautan);
-    } catch (error) {
-      console.error("Penautan kartu NFC Buku Tamu gagal:", error);
-      if (kartuSudahDitulis) {
-        setTautanNfcTertunda(tautan);
-        const pesan =
-          error instanceof Error
-            ? error.message
-            : "Token sudah ditulis, tetapi tautannya belum tersimpan.";
-        setPesanNfc(`${pesan} Simpan tautan untuk mencoba lagi.`);
-        toast({ message: pesan, variant: "error" });
-      } else {
-        const pesan =
-          error instanceof DOMException && error.name === "NotAllowedError"
-            ? "Izin NFC ditolak. Izinkan NFC untuk situs ini lalu coba lagi."
-            : error instanceof DOMException && error.name === "NotSupportedError"
-              ? "Kartu tidak dapat ditulis melalui Web NFC. Gunakan reader eksternal."
-              : "Kartu gagal ditulis. Pastikan NFC aktif dan tempelkan kartu yang dapat ditulis.";
-        setPesanNfc(pesan);
-        toast({ message: pesan, variant: "error" });
-      }
-    } finally {
-      setIsPairingNfc(false);
-      setStatusNfc("diam");
-    }
-  }, [
-    isPairingNfc,
-    selectedMember,
-    simpanTautanKartuNfc,
-    tautanNfcTertunda,
-    toast,
-  ]);
-
-  const ulangiSimpanTautanNfc = React.useCallback(async () => {
-    if (!tautanNfcTertunda || isPairingNfc) return;
-    setIsPairingNfc(true);
-    try {
-      await simpanTautanKartuNfc(tautanNfcTertunda);
-    } catch (error) {
-      console.error("Penyimpanan ulang tautan kartu NFC gagal:", error);
-      const pesan =
-        error instanceof Error
-          ? error.message
-          : "Gagal menyimpan tautan kartu NFC.";
-      setPesanNfc(`${pesan} Coba simpan kembali.`);
-      toast({ message: pesan, variant: "error" });
-    } finally {
-      setIsPairingNfc(false);
-    }
-  }, [isPairingNfc, simpanTautanKartuNfc, tautanNfcTertunda, toast]);
 
   React.useEffect(() => {
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
@@ -705,7 +584,7 @@ export default function BukuTamuPage() {
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(18rem,0.95fr)]">
         <div
           aria-labelledby="pindai-kartu"
-          aria-busy={isScanning || statusNfc === "menulis"}
+          aria-busy={isScanning}
           className="space-y-4 rounded-xl border border-primary/20 bg-primary-soft/60 p-4 sm:p-5"
         >
           <div className="flex items-center justify-between gap-4">
@@ -743,26 +622,10 @@ export default function BukuTamuPage() {
                     ? hentikanPemindaianNfc("Pemindaian NFC dihentikan.")
                     : void mulaiPemindaianNfc()
                 }
-                disabled={
-                  statusNfc === "menulis" ||
-                  isPairingNfc ||
-                  tautanNfcTertunda !== null
-                }
                 className="min-h-11 w-full sm:w-auto"
               >
                 {statusNfc === "memindai" ? "Matikan NFC" : "Aktifkan NFC"}
               </Button>
-              {tautanNfcTertunda && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void ulangiSimpanTautanNfc()}
-                  disabled={isPairingNfc}
-                  className="min-h-11 w-full sm:w-auto"
-                >
-                  {isPairingNfc ? "Menyimpan..." : "Simpan tautan kartu"}
-                </Button>
-              )}
             </div>
           )}
 
@@ -863,11 +726,19 @@ export default function BukuTamuPage() {
                 <div className="text-muted-foreground">
                   {selectedMember.nomor_induk} · {selectedMember.keterangan_warga}
                 </div>
-                {selectedMember.kartu_nfc_tertaut && (
-                  <div className="mt-1 font-semibold text-primary">
-                    Kartu NFC tertaut
-                  </div>
-                )}
+                <div
+                  className={cn(
+                    "mt-1 font-semibold",
+                    selectedMember.kartu_nfc_tertaut
+                      ? "text-primary"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  Kartu NFC{" "}
+                  {selectedMember.kartu_nfc_tertaut
+                    ? "terdaftar"
+                    : "tidak terdaftar"}
+                </div>
               </div>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                 <Button
@@ -878,21 +749,6 @@ export default function BukuTamuPage() {
                 >
                   {isSubmittingManual ? "Mencatat..." : "Catat Kunjungan"}
                 </Button>
-                {nfcDidukung && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => void tautkanKartuNfc()}
-                    disabled={isPairingNfc || tautanNfcTertunda !== null}
-                    className="min-h-11"
-                  >
-                    {isPairingNfc
-                      ? "Menulis kartu..."
-                      : selectedMember.kartu_nfc_tertaut
-                        ? "Ganti kartu NFC"
-                        : "Tautkan kartu NFC"}
-                  </Button>
-                )}
               </div>
             </div>
           )}

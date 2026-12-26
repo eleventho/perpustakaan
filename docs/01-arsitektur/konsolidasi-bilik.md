@@ -731,10 +731,16 @@ kedaluwarsa dihapus dari daftar perangkat. Saat keluar, langganan pada perangkat
 tersebut dilepas. Isi notifikasi OS tidak memuat rincian transaksi agar data
 pribadi tidak tampil pada layar kunci.
 
-Permintaan izin hanya dilakukan setelah pengguna menekan tombol di PWA yang
-terpasang. Menolak atau menunda izin tidak mengganggu penggunaan aplikasi;
-pengaturan notifikasi tetap tersedia pada halaman notifikasi. Perangkat dan
-browser yang tidak mendukung Web Push tetap menggunakan notifikasi in-app.
+Pada penggunaan pertama PWA terpasang, BILIK menampilkan panel izin perangkat
+setelah pengguna masuk. Panel ini memuat notifikasi, kamera, dan NFC.
+Browser hanya menampilkan permintaan izin sistem setelah pengguna menekan
+tombol pada tiap fitur. Kamera dihentikan segera setelah izin diperiksa; scan
+NFC dihentikan setelah browser menyelesaikan permintaan izinnya. Menolak atau
+menunda izin tidak mengganggu penggunaan aplikasi. Pengaturan notifikasi tetap
+tersedia pada halaman notifikasi, sedangkan kamera dan NFC diminta kembali saat
+fiturnya digunakan. Web Push yang tidak didukung tetap menggunakan notifikasi
+in-app. Browser atau perangkat tanpa Web NFC, termasuk Safari di iPhone,
+menampilkan status tidak didukung dan tidak mencoba meminta izin NFC.
 
 Status antrean email belum digunakan karena kanal email belum diimplementasikan.
 Saat aktif, kegagalan email tidak boleh membatalkan transaksi bisnis dan

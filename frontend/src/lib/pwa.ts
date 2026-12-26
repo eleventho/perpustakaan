@@ -32,6 +32,14 @@ export function aplikasiPwaMandiri(): boolean {
   return window.matchMedia("(display-mode: standalone)").matches || iosStandalone;
 }
 
+export function izinPerangkatAwalPerluDitampilkan(
+  penggunaMasuk: boolean,
+  aplikasiTerpasang: boolean,
+  pilihanSudahDisimpan: boolean
+): boolean {
+  return penggunaMasuk && aplikasiTerpasang && !pilihanSudahDisimpan;
+}
+
 export function dapatGunakanPemindaiOpname(): boolean {
   return (
     typeof navigator !== "undefined" &&
