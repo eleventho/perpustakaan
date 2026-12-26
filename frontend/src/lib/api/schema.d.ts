@@ -167,6 +167,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/buku-tamu/kartu-nfc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Menautkan kartu NFC ke warga
+         * @description Menyimpan token UUID NDEF yang telah ditulis ke kartu oleh browser.
+         *     Token tidak dikembalikan dalam respons. Hanya Admin yang dapat menautkan kartu.
+         */
+        post: operations["tautkan_kartu_nfc_buku_tamu"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -1231,6 +1252,7 @@ export interface components {
              * @enum {string}
              */
             metode: "KunjunganKartuInput";
+            /** @description NIS/NIP dari reader eksternal atau token UUID NDEF dari Web NFC, bukan UID chip mentah. */
             identifier: string;
         };
         KunjunganManualInput: {
@@ -1242,6 +1264,14 @@ export interface components {
             pengguna_id: string;
         };
         KunjunganBukuTamuInput: components["schemas"]["KunjunganKartuInput"] | components["schemas"]["KunjunganManualInput"];
+        TautkanKartuNfcInput: {
+            pengguna_id: string;
+            /**
+             * Format: uuid
+             * @description Token UUID yang browser tulis ke record NDEF khusus BILIK. Token dapat dibaca dan disalin, jadi bukan bukti autentikasi.
+             */
+            token_nfc: string;
+        };
         AksiPembatalanKunjungan: {
             /** @constant */
             action: "batalkan";
@@ -2076,7 +2106,22 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        summary?: {
+                            kunjungan_hari_ini?: number;
+                            pengunjung_unik_hari_ini?: number;
+                            /** @description Warga unik berstatus hadir dengan waktu input pada tanggal WIB hari ini. */
+                            warga_ikut_literasi_hari_ini?: number;
+                            /** @description Warga unik dalam roster yang berlaku pada tanggal WIB hari ini. */
+                            total_warga_hari_ini?: number;
+                            total_periode?: number;
+                        };
+                        /** @description Hasil pencarian warga; token kartu tidak disertakan. */
+                        anggota?: {
+                            /** @description Menandakan warga sudah memiliki token NFC tertaut. */
+                            kartu_nfc_tertaut: boolean;
+                        }[];
+                    };
                 };
             };
             400: components["responses"]["ProblemValidation"];
@@ -2120,6 +2165,43 @@ export interface operations {
             404: components["responses"]["ProblemNotFound"];
             409: components["responses"]["ProblemConflict"];
             422: components["responses"]["ProblemValidation"];
+        };
+    };
+    tautkan_kartu_nfc_buku_tamu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TautkanKartuNfcInput"];
+            };
+        };
+        responses: {
+            /** @description Token kartu berhasil ditautkan ke warga */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: string;
+                            nama_lengkap: string;
+                            nomor_induk: string;
+                            kartu_diganti: boolean;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
         };
     };
     getMe: {
