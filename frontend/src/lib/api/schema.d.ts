@@ -1339,6 +1339,12 @@ export interface components {
                 jumlah_hari_terlambat?: number;
                 nominal?: number;
             }[];
+            ringkasan?: {
+                total_belum_lunas: number;
+                total_denda_diterima: number;
+                /** @description Jumlah denda lunas dan belum lunas, tidak termasuk denda berstatus dibebaskan. */
+                total_denda: number;
+            };
         };
         PelanggaranProfilResponse: {
             data?: {

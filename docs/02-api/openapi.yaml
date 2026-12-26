@@ -3030,6 +3030,17 @@ components:
                 type: integer
               nominal:
                 type: integer
+        ringkasan:
+          type: object
+          required: [total_belum_lunas, total_denda_diterima, total_denda]
+          properties:
+            total_belum_lunas:
+              type: integer
+            total_denda_diterima:
+              type: integer
+            total_denda:
+              type: integer
+              description: Jumlah denda lunas dan belum lunas, tidak termasuk denda berstatus dibebaskan.
 
     PelanggaranProfilResponse:
       type: object
