@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Trash2, FileText } from "lucide-react";
+import { Plus, Trash2, FileText, CloudCheck } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { type NoteItem } from "./types";
 
@@ -170,20 +170,33 @@ export function NotesModule() {
 
         <div className="flex items-center gap-1.5">
           <div role="status" className="flex items-center gap-1.5 text-[11px] font-medium mr-2">
-            {pendingAction?.type === "create" ? (
+            {isLoading || savedStatus === "saving" ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 motion-safe:animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none"
+                />
+                <span className="sr-only">
+                  {isLoading ? "Memuat catatan" : "Menyimpan perubahan catatan"}
+                </span>
+              </>
+            ) : pendingAction?.type === "create" ? (
               <span className="text-muted-foreground">Membuat catatan...</span>
             ) : pendingAction?.type === "delete" ? (
               <span className="text-muted-foreground">Menghapus catatan...</span>
             ) : savedStatus === "saved" ? (
               <>
-                <span className="h-2 w-2 rounded-full bg-success-fg" />
-                <span className="text-primary font-semibold">Tersimpan</span>
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-5 w-5 items-center justify-center text-primary"
+                >
+                  <CloudCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </span>
+                <span className="sr-only">Perubahan catatan tersimpan</span>
               </>
             ) : savedStatus === "error" ? (
               <span className="text-destructive">Gagal menyimpan</span>
-            ) : (
-              <span className="text-muted-foreground">Menyimpan...</span>
-            )}
+            ) : null}
           </div>
 
           <button

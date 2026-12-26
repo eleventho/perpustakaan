@@ -13,6 +13,7 @@ import {
   tanggalDatabase,
   tanggalValid,
   tanggalWibDariWaktu,
+  rentangTanggalWib,
   TANGGAL_MULAI_BUKU_TAMU,
 } from "@/lib/kalender-operasional";
 
@@ -70,13 +71,23 @@ export async function GET(request: NextRequest) {
             kelas: true,
             jurusan: true,
             status_blokir: true,
+            token_nfc: true,
           },
           orderBy: { nama_lengkap: "asc" },
           take: 10,
         })
       );
       outcome = "berhasil";
-      return perf.json({ anggota }, 200, anggota.length);
+      return perf.json(
+        {
+          anggota: anggota.map(({ token_nfc, ...member }) => ({
+            ...member,
+            kartu_nfc_tertaut: Boolean(token_nfc),
+          })),
+        },
+        200,
+        anggota.length
+      );
     }
 
     const page = Math.max(Number(sp.get("page") || "1"), 1);
@@ -118,6 +129,8 @@ export async function GET(request: NextRequest) {
         : null;
     const hariIni = tanggalWibDariWaktu(new Date());
     const hariIniDb = tanggalDatabase(hariIni);
+    const { mulai: awalHariWib, sebelum: sebelumHariWib } =
+      rentangTanggalWib(hariIni);
 
     const where = {
       ...(rentangTanggal ? { tanggal_operasional: rentangTanggal } : {}),
@@ -136,7 +149,14 @@ export async function GET(request: NextRequest) {
         : {}),
     };
 
-    const [rows, total, todayCount, uniqueToday] = await perf.trackQuery(
+    const [
+      rows,
+      total,
+      todayCount,
+      uniqueToday,
+      wargaIkutLiterasiHariIni,
+      totalWargaHariIni,
+    ] = await perf.trackQuery(
       "kunjungan_tamu.list+stats",
       () =>
         Promise.all([
@@ -182,6 +202,27 @@ export async function GET(request: NextRequest) {
               dibatalkan_pada: null,
             },
           }),
+          prisma.pesertaLiterasi.groupBy({
+            by: ["pengguna_id"],
+            where: {
+              status: "hadir",
+              waktu_input: {
+                gte: awalHariWib,
+                lt: sebelumHariWib,
+              },
+              sesi: { is: { deleted_at: null } },
+            },
+          }),
+          prisma.keanggotaanWarga.groupBy({
+            by: ["pengguna_id"],
+            where: {
+              mulai_berlaku_pada: { lt: sebelumHariWib },
+              OR: [
+                { berakhir_pada: null },
+                { berakhir_pada: { gte: awalHariWib } },
+              ],
+            },
+          }),
         ])
     );
 
@@ -206,6 +247,8 @@ export async function GET(request: NextRequest) {
         summary: {
           kunjungan_hari_ini: todayCount,
           pengunjung_unik_hari_ini: uniqueToday.length,
+          warga_ikut_literasi_hari_ini: wargaIkutLiterasiHariIni.length,
+          total_warga_hari_ini: totalWargaHariIni.length,
           total_periode: total,
         },
         pagination: {
@@ -286,7 +329,15 @@ export async function POST(request: NextRequest) {
             parsed.data.metode === "kartu"
               ? await tx.pengguna.findFirst({
                   where: {
-                    nomor_induk: { equals: parsed.data.identifier, mode: "insensitive" },
+                    OR: [
+                      {
+                        nomor_induk: {
+                          equals: parsed.data.identifier,
+                          mode: "insensitive",
+                        },
+                      },
+                      { token_nfc: parsed.data.identifier },
+                    ],
                     deleted_at: null,
                     peran: { has: "warga" },
                   },

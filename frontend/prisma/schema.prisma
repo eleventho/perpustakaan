@@ -134,6 +134,7 @@ enum AlasanLaporanUlasan {
 model Pengguna {
   id                           String       @id @default(uuid())
   nomor_induk                  String       @unique
+  token_nfc                    String?      @unique
   nama_lengkap                 String
   email                        String?      @unique
   nomor_telepon                String?
