@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { BulkActionToolbar } from "@/components/admin/bulk-action-toolbar";
 import { PaginationControls } from "@/components/admin/pagination-controls";
+import { DialogDetailBaris } from "@/components/admin/dialog-detail-baris";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -28,7 +29,8 @@ interface DendaRow {
   kode_barcode: string;
   jumlah_hari_terlambat: number;
   nominal: number;
-  status: string;
+  status: "belum_lunas" | "lunas" | "dibebaskan";
+  dilunasi_pada: string | null;
   created_at: string;
 }
 
@@ -65,8 +67,11 @@ export default function DendaAdminPage() {
   const [berjalanTotalPages, setBerjalanTotalPages] = React.useState(1);
   const [berjalanTotal, setBerjalanTotal] = React.useState(0);
   const [totalBelumLunas, setTotalBelumLunas] = React.useState(0);
+  const [totalDendaDiterima, setTotalDendaDiterima] = React.useState(0);
+  const [totalDenda, setTotalDenda] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [detailDenda, setDetailDenda] = React.useState<DendaRow | null>(null);
   const [pendingAction, setPendingAction] = React.useState<{
     id: string;
     status: "lunas" | "dibebaskan";
@@ -110,6 +115,8 @@ export default function DendaAdminPage() {
       setBerjalanTotalPages(Math.max(Number(data.pagination.denda_berjalan?.total_pages) || 1, 1));
       setBerjalanTotal(Number(data.pagination.denda_berjalan?.total) || 0);
       setTotalBelumLunas(Number(data.ringkasan?.total_belum_lunas) || 0);
+      setTotalDendaDiterima(Number(data.ringkasan?.total_denda_diterima) || 0);
+      setTotalDenda(Number(data.ringkasan?.total_denda) || 0);
       setLoadError(null);
     } catch (error) {
       console.error("Pemuatan data denda admin gagal:", error);
@@ -123,6 +130,16 @@ export default function DendaAdminPage() {
     }
   }, []);
 
+  const selectable = items;
+  const selectedDenda = items.filter((item) => selectedIds.has(item.id));
+  const allSelected =
+    selectable.length > 0 &&
+    selectable.every((item) => selectedIds.has(item.id));
+  const semuaTerpilihBelumLunas =
+    selectedDenda.length > 0 &&
+    selectedDenda.length === selectedIds.size &&
+    selectedDenda.every((item) => item.status === "belum_lunas");
+
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
       void loadData(dendaPage, berjalanPage, filterStatus);
@@ -134,6 +151,14 @@ export default function DendaAdminPage() {
     const timer = window.setTimeout(() => setSelectedIds(new Set()), 0);
     return () => window.clearTimeout(timer);
   }, [dendaPage, filterStatus]);
+
+  const selectAllDendaRef = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    if (selectAllDendaRef.current) {
+      selectAllDendaRef.current.indeterminate =
+        selectedDenda.length > 0 && !allSelected;
+    }
+  }, [allSelected, selectedDenda.length]);
 
   const handleSettle = async (id: string, status: "lunas" | "dibebaskan") => {
     if (pendingAction) return;
@@ -159,8 +184,6 @@ export default function DendaAdminPage() {
     }
   };
 
-  const selectable = items.filter((item) => item.status === "belum_lunas");
-  const allSelected = selectable.length > 0 && selectable.every((item) => selectedIds.has(item.id));
   const toggleSelected = (id: string) => setSelectedIds((current) => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -173,24 +196,33 @@ export default function DendaAdminPage() {
     return next;
   });
   const handleBulkSettle = async (status: "lunas" | "dibebaskan") => {
-    if (isBulkUpdating || selectedIds.size === 0) return;
+    if (isBulkUpdating || !semuaTerpilihBelumLunas) return;
     setIsBulkUpdating(true);
     let failed = 0;
-    for (const id of selectedIds) {
-      const res = await fetch(`/api/v1/admin/denda/${id}/lunas`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+    try {
+      for (const item of selectedDenda) {
+        const res = await fetch(`/api/v1/admin/denda/${item.id}/lunas`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        if (!res.ok) failed += 1;
+      }
+      await loadData(dendaPage, berjalanPage, filterStatus);
+      setSelectedIds(new Set());
+      toast({
+        message: failed ? `${failed} denda gagal diproses.` : `Denda terpilih berhasil ${status === "lunas" ? "dilunasi" : "dibebaskan"}.`,
+        variant: failed ? "error" : "success",
       });
-      if (!res.ok) failed += 1;
+    } catch (error) {
+      console.error("Pembaruan massal denda gagal:", error);
+      toast({
+        message: "Gagal terhubung ke server saat memperbarui denda.",
+        variant: "error",
+      });
+    } finally {
+      setIsBulkUpdating(false);
     }
-    await loadData(dendaPage, berjalanPage, filterStatus);
-    setSelectedIds(new Set());
-    toast({
-      message: failed ? `${failed} denda gagal diproses.` : `Denda terpilih berhasil ${status === "lunas" ? "dilunasi" : "dibebaskan"}.`,
-      variant: failed ? "error" : "success",
-    });
-    setIsBulkUpdating(false);
   };
   const exportSelected = () => {
     const rows = items.filter((item) => selectedIds.has(item.id));
@@ -205,6 +237,11 @@ export default function DendaAdminPage() {
     anchor.click();
     URL.revokeObjectURL(url);
   };
+  const formatNominalRingkasan = (nominal: number) => {
+    if (loadError) return "Tidak tersedia";
+    if (isLoading) return "Memuat...";
+    return `Rp ${nominal.toLocaleString("id-ID")}`;
+  };
 
   return (
     <div className="space-y-6">
@@ -213,17 +250,6 @@ export default function DendaAdminPage() {
           <AlertTriangle className="h-7 w-7 text-destructive" />
           <span>Denda &amp; Pelanggaran</span>
         </h1>
-
-        <div className="rounded-lg border border-border bg-card px-4 py-2 text-xs">
-          <span className="text-muted-foreground">Total Belum Lunas: </span>
-          {loadError ? (
-            <span className="font-semibold text-destructive">Tidak tersedia</span>
-          ) : (
-            <span className="font-bold text-destructive">
-              Rp {totalBelumLunas.toLocaleString("id-ID")}
-            </span>
-          )}
-        </div>
       </div>
 
       {loadError && (
@@ -244,6 +270,43 @@ export default function DendaAdminPage() {
           </Button>
         </div>
       )}
+
+      <section
+        aria-label="Ringkasan denda"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+      >
+        <div className="rounded-xl border border-border bg-card p-4">
+          <p className="text-xs font-medium text-muted-foreground">
+            Total denda diterima
+          </p>
+          <p className="mt-2 text-lg font-bold tabular-nums text-primary">
+            {formatNominalRingkasan(totalDendaDiterima)}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">Status lunas</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <p className="text-xs font-medium text-muted-foreground">
+            Total denda belum dibayar
+          </p>
+          <p className="mt-2 text-lg font-bold tabular-nums text-destructive">
+            {formatNominalRingkasan(totalBelumLunas)}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Termasuk denda berjalan
+          </p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <p className="text-xs font-medium text-muted-foreground">
+            Total denda
+          </p>
+          <p className="mt-2 text-lg font-bold tabular-nums text-heading">
+            {formatNominalRingkasan(totalDenda)}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Tidak termasuk denda yang dibebaskan
+          </p>
+        </div>
+      </section>
 
       {berjalanTotal > 0 && (
         <section
@@ -344,20 +407,66 @@ export default function DendaAdminPage() {
           </div>
         </div>
         <BulkActionToolbar count={selectedIds.size} noun="denda" onExport={exportSelected} onClear={() => setSelectedIds(new Set())}>
-          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkSettle("lunas")} className="h-8">Tandai Lunaskan</Button>
-          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkSettle("dibebaskan")} className="h-8">Bebaskan</Button>
+          {semuaTerpilihBelumLunas && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isBulkUpdating}
+                onClick={() => handleBulkSettle("lunas")}
+                className="min-h-11"
+              >
+                Tandai Lunaskan
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isBulkUpdating}
+                onClick={() => handleBulkSettle("dibebaskan")}
+                className="min-h-11"
+              >
+                Bebaskan
+              </Button>
+            </>
+          )}
         </BulkActionToolbar>
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-left text-xs border-collapse">
+        <div
+          role="region"
+          aria-label="Tabel riwayat denda"
+          tabIndex={0}
+          className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+            <caption className="sr-only">Daftar riwayat denda warga</caption>
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
-                <th className="w-10 py-3 px-4"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Pilih semua denda yang belum lunas" className="h-4 w-4" /></th>
-                <th className="py-3 px-4">Warga</th>
-                <th className="py-3 px-4">Buku &amp; Barcode</th>
-                <th className="py-3 px-4">Keterlambatan</th>
-                <th className="py-3 px-4">Nominal</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Aksi</th>
+                <th scope="col" className="w-12 px-2 py-3">
+                  <label
+                    className={`flex min-h-11 min-w-11 items-center justify-center ${
+                      selectable.length === 0
+                        ? "cursor-not-allowed"
+                        : "cursor-pointer"
+                    }`}
+                  >
+                    <input
+                      ref={selectAllDendaRef}
+                      type="checkbox"
+                      checked={allSelected}
+                      disabled={selectable.length === 0}
+                      onChange={toggleAll}
+                      className="h-4 w-4 cursor-pointer accent-primary disabled:cursor-not-allowed"
+                    />
+                    <span className="sr-only">Pilih semua denda di halaman ini</span>
+                  </label>
+                </th>
+                <th scope="col" className="py-3 px-4">Warga</th>
+                <th scope="col" className="py-3 px-4">Buku &amp; Barcode</th>
+                <th scope="col" className="py-3 px-4">Keterlambatan</th>
+                <th scope="col" className="py-3 px-4">Nominal</th>
+                <th scope="col" className="py-3 px-4">Status</th>
+                <th scope="col" className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -383,14 +492,23 @@ export default function DendaAdminPage() {
                 items.map((d) => (
                   <tr key={d.id} className="hover:bg-muted/40">
                     <td className="py-3 px-4">
-                      {d.status === "belum_lunas" ? (
-                        <input type="checkbox" checked={selectedIds.has(d.id)} onChange={() => toggleSelected(d.id)} aria-label={`Pilih denda ${d.nama_peminjam}`} className="h-4 w-4" />
-                      ) : null}
+                      <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(d.id)}
+                          onChange={() => toggleSelected(d.id)}
+                          className="h-4 w-4 cursor-pointer accent-primary"
+                        />
+                        <span className="sr-only">
+                          Pilih denda milik {d.nama_peminjam} untuk buku{" "}
+                          {d.judul_buku}
+                        </span>
+                      </label>
                     </td>
-                    <td className="py-3 px-4">
+                    <th scope="row" className="py-3 px-4 text-left">
                       <div className="font-bold text-heading">{d.nama_peminjam}</div>
                       <div className="text-[11px] text-muted-foreground">{d.nomor_induk}</div>
-                    </td>
+                    </th>
                     <td className="py-3 px-4">
                       <div className="font-semibold">{d.judul_buku}</div>
                       <div className="text-[11px] font-mono text-muted-foreground">{d.kode_barcode}</div>
@@ -408,24 +526,44 @@ export default function DendaAdminPage() {
                       </Badge>
                     </td>
                     <td className="py-3 px-4 text-right">
-                      {d.status === "belum_lunas" && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon" aria-label={`Aksi denda ${d.nama_peminjam}`} className="h-8 w-8">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => handleSettle(d.id, "lunas")}>
-                              <CheckCircle2 className="mr-2 h-4 w-4" />
-                              Lunasi denda
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => handleSettle(d.id, "dibebaskan")}>
-                              Bebaskan denda
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Aksi denda ${d.nama_peminjam} untuk buku ${d.judul_buku}`}
+                            className="h-11 w-11"
+                          >
+                            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => setDetailDenda(d)}>
+                            Detail
+                          </DropdownMenuItem>
+                          {d.status === "belum_lunas" && (
+                            <>
+                              <DropdownMenuItem
+                                onSelect={() => handleSettle(d.id, "lunas")}
+                              >
+                                <CheckCircle2
+                                  className="mr-2 h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                                Lunasi denda
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() =>
+                                  handleSettle(d.id, "dibebaskan")
+                                }
+                              >
+                                Bebaskan denda
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                 ))
@@ -443,6 +581,43 @@ export default function DendaAdminPage() {
           onPageChange={setDendaPage}
         />
       </div>
+      <DialogDetailBaris
+        open={Boolean(detailDenda)}
+        onOpenChange={(open) => !open && setDetailDenda(null)}
+        title={detailDenda ? `Detail denda ${detailDenda.nama_peminjam}` : "Detail denda"}
+        fields={
+          detailDenda
+            ? [
+                { label: "Nomor induk", value: detailDenda.nomor_induk },
+                { label: "Keterangan warga", value: detailDenda.keterangan_warga },
+                { label: "Judul buku", value: detailDenda.judul_buku },
+                { label: "Barcode", value: detailDenda.kode_barcode },
+                {
+                  label: "Keterlambatan",
+                  value: `${detailDenda.jumlah_hari_terlambat} periode`,
+                },
+                {
+                  label: "Nominal",
+                  value: `Rp ${detailDenda.nominal.toLocaleString("id-ID")}`,
+                },
+                {
+                  label: "Status",
+                  value: detailDenda.status.replace("_", " "),
+                },
+                {
+                  label: "Tanggal pencatatan",
+                  value: formatTanggal(detailDenda.created_at),
+                },
+                {
+                  label: "Tanggal penyelesaian",
+                  value: detailDenda.dilunasi_pada
+                    ? formatTanggal(detailDenda.dilunasi_pada)
+                    : "-",
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

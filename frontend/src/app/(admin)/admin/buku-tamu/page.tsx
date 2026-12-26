@@ -558,6 +558,8 @@ export default function BukuTamuPage() {
     }
     return hasil;
   }, [kunjunganHarian]);
+  const kehadiranSesuaiFilter = (warga: KehadiranWarga) =>
+    filterSesi === "semua" ? warga.hadir : warga.sesi[filterSesi];
   const wargaHarianTerfilter = React.useMemo(() => {
     const query = queryKehadiran.trim().toLocaleLowerCase("id-ID");
     if (!query) return kehadiranWarga;
@@ -652,7 +654,13 @@ export default function BukuTamuPage() {
       fields: [
         { label: "Nomor induk", value: warga.nomor_induk },
         { label: "Kelas / Jabatan", value: warga.keterangan_warga },
-        { label: "Kehadiran hari ini", value: warga.hadir ? "Hadir" : "Tidak hadir" },
+        {
+          label:
+            filterSesi === "semua"
+              ? "Kehadiran hari ini"
+              : `Kehadiran sesi ${filterSesi}`,
+          value: kehadiranSesuaiFilter(warga) ? "Hadir" : "Tidak hadir",
+        },
         {
           label: "Catatan kunjungan",
           value: semuaKunjungan.length
@@ -909,14 +917,15 @@ export default function BukuTamuPage() {
         aria-labelledby="kehadiran-hari-ini"
         className="space-y-4 rounded-xl border border-border bg-card p-4"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 id="kehadiran-hari-ini" className="text-base font-bold text-heading">
               Kehadiran hari ini
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Hadir dihitung dari kunjungan pagi atau siang. Filter sesi hanya
-              membatasi catatan kunjungan yang ditampilkan.
+              {filterSesi === "semua"
+                ? "Hadir jika tercatat pada sesi pagi atau siang."
+                : `Status hadir mengikuti kunjungan sesi ${filterSesi}.`}
             </p>
           </div>
           <div className="w-full sm:w-48">
@@ -1071,6 +1080,7 @@ export default function BukuTamuPage() {
                 </tr>
               ) : (
                 wargaHarianTerfilter.map((warga) => {
+                  const hadirSesuaiSesi = kehadiranSesuaiFilter(warga);
                   const kunjunganDitampilkan =
                     kunjunganTerpilihPerWarga(warga.id);
                   const idsKunjungan = kunjunganDitampilkan.map(
@@ -1135,14 +1145,9 @@ export default function BukuTamuPage() {
                         {adminTampil.length ? adminTampil.join(", ") : "-"}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge variant={warga.hadir ? "default" : "outline"}>
-                          {warga.hadir ? "Hadir" : "Tidak hadir"}
+                        <Badge variant={hadirSesuaiSesi ? "default" : "outline"}>
+                          {hadirSesuaiSesi ? "Hadir" : "Tidak hadir"}
                         </Badge>
-                        {warga.hadir && kunjunganDitampilkan.length === 0 && (
-                          <p className="mt-1 max-w-32 text-[10px] text-muted-foreground">
-                            Kunjungan tercatat di sesi lain.
-                          </p>
-                        )}
                       </td>
                       <td className="px-4 py-1 text-right">
                         <DropdownMenu>

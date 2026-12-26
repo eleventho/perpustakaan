@@ -104,6 +104,11 @@ Nominal denda berjalan dihitung langsung dari waktu jatuh tempo dan tarif aktif.
 Scheduler tetap merekonsiliasi catatan denda serta mengirim notifikasi, sedangkan
 nilai final tercatat saat pengembalian buku.
 
+Ringkasan admin tidak terpengaruh filter riwayat. `total_belum_lunas` mencakup
+denda berjalan, `total_denda_diterima` menjumlahkan denda berstatus `lunas`, dan
+`total_denda` menjumlahkan denda belum lunas dan diterima, tanpa denda yang
+berstatus `dibebaskan`.
+
 ## 7. Preferensi Animasi ASCII
 
 | Metode | Endpoint | Akses | Fungsi |

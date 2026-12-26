@@ -71,6 +71,7 @@ export async function GET(request: NextRequest) {
       pinjamanTerlambat,
       totalBerjalan,
       jumlahNominalDenda,
+      jumlahNominalDiterima,
       pinjamanUntukRingkasan,
       kebijakan,
     ] = await Promise.all([
@@ -138,6 +139,10 @@ export async function GET(request: NextRequest) {
         where: { ...kondisiDendaRiwayat, status: "belum_lunas" },
         _sum: { nominal: true },
       }),
+      prisma.denda.aggregate({
+        where: { status: "lunas" },
+        _sum: { nominal: true },
+      }),
       prisma.pinjaman.findMany({
         where: kondisiDendaBerjalan,
         select: { tanggal_jatuh_tempo: true },
@@ -178,6 +183,9 @@ export async function GET(request: NextRequest) {
           )?.nominal ?? 0),
       0
     );
+    const totalNominalBelumLunas =
+      (jumlahNominalDenda._sum.nominal ?? 0) + totalBerjalanNominal;
+    const totalNominalDiterima = jumlahNominalDiterima._sum.nominal ?? 0;
 
     hasil = "berhasil";
     return NextResponse.json({
@@ -210,7 +218,9 @@ export async function GET(request: NextRequest) {
         },
       },
       ringkasan: {
-        total_belum_lunas: (jumlahNominalDenda._sum.nominal ?? 0) + totalBerjalanNominal,
+        total_belum_lunas: totalNominalBelumLunas,
+        total_denda_diterima: totalNominalDiterima,
+        total_denda: totalNominalBelumLunas + totalNominalDiterima,
       },
     });
   } catch (err) {
