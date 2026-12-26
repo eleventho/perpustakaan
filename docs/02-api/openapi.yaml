@@ -106,6 +106,242 @@ paths:
         '422':
           $ref: '#/components/responses/ProblemValidation'
 
+  /admin/kalender-operasional:
+    get:
+      summary: Membaca kalender operasional
+      description: |
+        Admin dapat membaca ringkasan bulanan dengan `bulan` atau detail tanggal dengan `tanggal`.
+        Roster memakai rentang keanggotaan warga pada tanggal tersebut. Status tutup hanya ditampilkan
+        setelah penanda tanggal tanpa kunjungan difinalisasi.
+      operationId: baca_kalender_operasional
+      parameters:
+        - name: bulan
+          in: query
+          description: Bulan kalender dengan format YYYY-MM
+          schema:
+            type: string
+            pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+        - name: tanggal
+          in: query
+          description: Tanggal kalender dengan format YYYY-MM-DD; jika diberikan, mengembalikan detail tanggal
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Ringkasan bulan atau detail tanggal
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/KalenderBulanResponse'
+                  - $ref: '#/components/schemas/KalenderTanggalResponse'
+        '400':
+          $ref: '#/components/responses/ProblemValidation'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /admin/kalender-operasional/agenda:
+    post:
+      summary: Membuat agenda operasional
+      operationId: buat_agenda_operasional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgendaOperasionalInput'
+      responses:
+        '201':
+          description: Agenda dibuat dan audit tercatat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgendaOperasional'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /admin/kalender-operasional/agenda/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      summary: Mengubah agenda operasional
+      operationId: ubah_agenda_operasional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgendaOperasionalPatch'
+      responses:
+        '200':
+          description: Agenda diperbarui dan audit sebelum/sesudah tercatat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgendaOperasional'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+    delete:
+      summary: Membatalkan agenda operasional
+      operationId: batalkan_agenda_operasional
+      responses:
+        '200':
+          description: Agenda disembunyikan tanpa menghapus riwayat audit
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  /admin/kalender-operasional/kunjungan/{id}:
+    patch:
+      summary: Membatalkan catatan kunjungan
+      description: |
+        Pembatalan mempertahankan baris kunjungan dan mencatat Admin pelaku.
+        Jika kunjungan sah terakhir pada tanggal lampau dibatalkan, penanda tanpa kunjungan dibuat dalam transaksi yang sama.
+      operationId: batalkan_kunjungan_buku_tamu
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AksiPembatalanKunjungan'
+      responses:
+        '200':
+          description: Kunjungan dibatalkan atau pembatalan sebelumnya dikonfirmasi
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
+  /admin/buku-tamu:
+    get:
+      summary: Membaca riwayat Buku Tamu
+      operationId: daftar_kunjungan_buku_tamu
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: dari
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: sampai
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: search_anggota
+          in: query
+          description: Cari warga untuk pencatatan manual
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Riwayat, ringkasan, pagination, atau hasil pencarian warga
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ProblemValidation'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+    post:
+      summary: Mencatat kunjungan warga
+      description: |
+        Menerima tap kartu USB HID atau input manual. Backend mencatat tap pertama
+        yang sah untuk warga pada tanggal dan sesi WIB yang sama; tap berulang diabaikan.
+      operationId: catat_kunjungan_buku_tamu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KunjunganBukuTamuInput'
+      responses:
+        '201':
+          description: Kunjungan berhasil dicatat
+          content:
+            application/json:
+              schema:
+                type: object
+        '200':
+          description: Tap duplikat diabaikan dan catatan pertama dikembalikan
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
   /auth/me:
     get:
       summary: Informasi Profil Pengguna Aktif
@@ -2294,6 +2530,264 @@ components:
           type: integer
         total_pages:
           type: integer
+    KalenderHariRingkas:
+      type: object
+      required:
+        - tanggal
+        - jumlah_hadir
+        - jumlah_kunjungan
+        - jumlah_agenda
+        - status_operasional
+        - penanda_tanpa_kunjungan
+      properties:
+        tanggal:
+          type: string
+          format: date
+        jumlah_hadir:
+          type: integer
+        jumlah_kunjungan:
+          type: integer
+        jumlah_agenda:
+          type: integer
+        penanda_tanpa_kunjungan:
+          type: boolean
+        status_operasional:
+          type: string
+          enum:
+            - belum_dicatat
+            - mendatang
+            - belum_ada_kunjungan
+            - dibuka
+            - ditutup
+    AgendaOperasional:
+      type: object
+      required: [id, tanggal, judul, catatan]
+      properties:
+        id:
+          type: string
+        tanggal:
+          type: string
+          format: date
+        judul:
+          type: string
+          maxLength: 120
+        catatan:
+          type: string
+          maxLength: 2000
+        dibuat_oleh_nama:
+          type: string
+        diubah_oleh_nama:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    KalenderBulanResponse:
+      type: object
+      required: [bulan, hari, agenda]
+      properties:
+        bulan:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+        hari:
+          type: array
+          items:
+            $ref: '#/components/schemas/KalenderHariRingkas'
+        agenda:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgendaOperasional'
+    KalenderWarga:
+      type: object
+      required:
+        - id
+        - nomor_induk
+        - nama_lengkap
+        - keterangan_warga
+        - hadir
+        - sesi
+      properties:
+        id:
+          type: string
+        nomor_induk:
+          type: string
+        nama_lengkap:
+          type: string
+        keterangan_warga:
+          type: string
+        hadir:
+          type: boolean
+        sesi:
+          type: object
+          required: [pagi, siang]
+          properties:
+            pagi:
+              type: boolean
+            siang:
+              type: boolean
+    KunjunganOperasional:
+      type: object
+      required:
+        - id
+        - pengguna_id
+        - nama_lengkap
+        - nomor_induk
+        - metode
+        - sesi_kunjungan
+        - waktu_kunjungan
+        - admin_nama
+        - dibatalkan_pada
+        - dibatalkan_oleh_nama
+      properties:
+        id:
+          type: string
+        pengguna_id:
+          type: string
+        nama_lengkap:
+          type: string
+        nomor_induk:
+          type: string
+        keterangan_warga:
+          type: string
+        metode:
+          type: string
+          enum: [kartu, manual]
+        sesi_kunjungan:
+          type: string
+          enum: [pagi, siang]
+        waktu_kunjungan:
+          type: string
+          format: date-time
+        admin_nama:
+          type: string
+        dibatalkan_pada:
+          type: [string, "null"]
+          format: date-time
+        dibatalkan_oleh_nama:
+          type: [string, "null"]
+    KalenderTanggalResponse:
+      type: object
+      required:
+        - tanggal
+        - status_operasional
+        - penanda_tanpa_kunjungan
+        - summary
+        - warga
+        - kunjungan
+        - agenda
+      properties:
+        tanggal:
+          type: string
+          format: date
+        status_operasional:
+          type: string
+          enum:
+            - belum_dicatat
+            - mendatang
+            - belum_ada_kunjungan
+            - dibuka
+            - ditutup
+        penanda_tanpa_kunjungan:
+          type: boolean
+        summary:
+          type: object
+          required:
+            - jumlah_warga
+            - jumlah_hadir
+            - jumlah_tidak_hadir
+            - jumlah_kunjungan
+          properties:
+            jumlah_warga:
+              type: integer
+            jumlah_hadir:
+              type: integer
+            jumlah_tidak_hadir:
+              type: integer
+            jumlah_kunjungan:
+              type: integer
+        warga:
+          type: array
+          items:
+            $ref: '#/components/schemas/KalenderWarga'
+        kunjungan:
+          type: array
+          items:
+            $ref: '#/components/schemas/KunjunganOperasional'
+        agenda:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgendaOperasional'
+    AgendaOperasionalInput:
+      type: object
+      additionalProperties: false
+      required: [tanggal, judul]
+      properties:
+        tanggal:
+          type: string
+          format: date
+        judul:
+          type: string
+          minLength: 1
+          maxLength: 120
+        catatan:
+          type: string
+          maxLength: 2000
+          default: ""
+    AgendaOperasionalPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        tanggal:
+          type: string
+          format: date
+        judul:
+          type: string
+          minLength: 1
+          maxLength: 120
+        catatan:
+          type: string
+          maxLength: 2000
+    KunjunganKartuInput:
+      type: object
+      additionalProperties: false
+      required: [metode, identifier]
+      properties:
+        metode:
+          type: string
+          const: kartu
+        identifier:
+          type: string
+          minLength: 2
+          maxLength: 128
+    KunjunganManualInput:
+      type: object
+      additionalProperties: false
+      required: [metode, pengguna_id]
+      properties:
+        metode:
+          type: string
+          const: manual
+        pengguna_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    KunjunganBukuTamuInput:
+      oneOf:
+        - $ref: '#/components/schemas/KunjunganKartuInput'
+        - $ref: '#/components/schemas/KunjunganManualInput'
+      discriminator:
+        propertyName: metode
+    AksiPembatalanKunjungan:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          const: batalkan
     LoginRequest:
       type: object
       required: [nomor_induk, password]
