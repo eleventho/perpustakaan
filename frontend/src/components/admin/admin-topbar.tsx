@@ -23,6 +23,7 @@ const PAGE_CONTEXT_TITLES: Record<string, string> = {
   "/admin/stock-opname": "Stock Opname",
   "/admin/pengguna": "Data Warga",
   "/admin/laporan": "Laporan & Statistik",
+  "/admin/ulasan": "Manajemen Ulasan",
   "/admin/manajemen-admin": "Manajemen Admin",
   "/admin/audit-log": "Audit Log",
   "/admin/pengaturan": "Pengaturan Sistem",

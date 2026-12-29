@@ -8,6 +8,7 @@ import {
   formatKodeLaporan,
   type AlasanLaporanKey,
 } from "@/lib/review-report";
+import { bacaSnapshotUlasan } from "@/server/ulasan-snapshot";
 
 export async function GET(
   _request: NextRequest,
@@ -28,6 +29,17 @@ export async function GET(
     const laporan = await prisma.laporanUlasan.findUnique({
       where: { id },
       include: {
+        pelapor: {
+          select: {
+            id: true,
+            nama_lengkap: true,
+            nomor_induk: true,
+            jabatan: true,
+            kelas: true,
+            jurusan: true,
+            blokir_laporan_ulasan_hingga: true,
+          },
+        },
         ulasan: {
           include: {
             pengguna: {
@@ -40,6 +52,7 @@ export async function GET(
                 jurusan: true,
                 foto_url: true,
                 blokir_ulasan_hingga: true,
+                blokir_laporan_ulasan_hingga: true,
               },
             },
             buku: {
@@ -88,12 +101,42 @@ export async function GET(
       );
     }
 
-    const riwayatDisembunyikanCount = await prisma.ulasan.count({
-      where: {
-        pengguna_id: laporan.ulasan.pengguna_id,
-        disembunyikan: true,
+    const snapshot = bacaSnapshotUlasan(laporan.ulasan_snapshot);
+    const ulasan = laporan.ulasan;
+    const buku = ulasan?.buku ?? snapshot?.buku;
+    const pembuat = ulasan?.pengguna ?? snapshot?.pembuat;
+    if (!buku || !pembuat) {
+      return problemResponse(
+        500,
+        "REPORT_SNAPSHOT_MISSING",
+        "Riwayat Laporan Tidak Lengkap",
+        "Data snapshot ulasan pada laporan ini tidak tersedia."
+      );
+    }
+
+    const [riwayatDisembunyikanCount, jumlahPeringatanPelapor] = await Promise.all([
+      ulasan
+        ? prisma.ulasan.count({
+            where: {
+              pengguna_id: ulasan.pengguna_id,
+              disembunyikan: true,
+            },
+          })
+        : Promise.resolve(0),
+      prisma.logAudit.count({
+        where: {
+          tabel: "pengguna",
+          entitas_id: laporan.pelapor_id,
+          aksi: { in: ["peringatan_pelapor_ulasan", "pembatasan_pelaporan_ulasan"] },
+        },
+      }),
+    ]);
+    const daftarLaporan = ulasan?.laporan ?? [
+      {
+        ...laporan,
+        pelapor: laporan.pelapor,
       },
-    });
+    ];
 
     return NextResponse.json({
       data: {
@@ -102,33 +145,43 @@ export async function GET(
         status: laporan.status,
         catatan_admin: laporan.catatan_admin,
         created_at: laporan.created_at.toISOString(),
+        pelapor: {
+          id: laporan.pelapor.id,
+          nama_lengkap: laporan.pelapor.nama_lengkap,
+          nomor_induk: laporan.pelapor.nomor_induk,
+          blokir_laporan_ulasan_hingga:
+            laporan.pelapor.blokir_laporan_ulasan_hingga?.toISOString() ?? null,
+          jumlah_tindakan_sebelumnya: jumlahPeringatanPelapor,
+        },
         buku: {
-          id: laporan.ulasan.buku.id,
-          judul: laporan.ulasan.buku.judul,
-          penulis: laporan.ulasan.buku.penulis,
-          isbn: laporan.ulasan.buku.isbn,
-          nomor_panggil: laporan.ulasan.buku.nomor_panggil,
-          kode_eksemplar_contoh: laporan.ulasan.buku.eksemplar[0]?.kode_barcode ?? null,
-          cover_url: laporan.ulasan.buku.cover_url,
+          id: buku.id,
+          slug: buku.slug,
+          judul: buku.judul,
+          penulis: buku.penulis,
+          isbn: buku.isbn,
+          nomor_panggil: buku.nomor_panggil,
+          kode_eksemplar_contoh: ulasan?.buku.eksemplar[0]?.kode_barcode ?? null,
+          cover_url: buku.cover_url,
         },
         ulasan: {
-          id: laporan.ulasan.id,
-          rating: laporan.ulasan.rating,
-          komentar: laporan.ulasan.komentar,
-          disembunyikan: laporan.ulasan.disembunyikan,
-          created_at: laporan.ulasan.created_at.toISOString(),
+          id: ulasan?.id ?? snapshot?.ulasan.id ?? "",
+          rating: snapshot?.ulasan.rating ?? ulasan?.rating ?? 0,
+          komentar: snapshot?.ulasan.komentar ?? ulasan?.komentar ?? "Ulasan telah dihapus.",
+          disembunyikan: ulasan?.disembunyikan ?? true,
+          dihapus: !ulasan,
+          created_at: snapshot?.ulasan.created_at ?? ulasan?.created_at.toISOString() ?? laporan.created_at.toISOString(),
           pembuat: {
-            id: laporan.ulasan.pengguna.id,
-            nama_lengkap: laporan.ulasan.pengguna.nama_lengkap,
-            nomor_induk: laporan.ulasan.pengguna.nomor_induk,
-            keterangan_warga: keteranganWarga(laporan.ulasan.pengguna),
-            foto_url: laporan.ulasan.pengguna.foto_url,
+            id: pembuat.id,
+            nama_lengkap: pembuat.nama_lengkap,
+            nomor_induk: pembuat.nomor_induk,
+            keterangan_warga: keteranganWarga(pembuat),
+            foto_url: pembuat.foto_url,
             blokir_ulasan_hingga:
-              laporan.ulasan.pengguna.blokir_ulasan_hingga?.toISOString() ?? null,
+              (ulasan?.pengguna.blokir_ulasan_hingga ?? null)?.toISOString() ?? null,
             riwayat_disembunyikan_count: riwayatDisembunyikanCount,
           },
         },
-        daftar_laporan: laporan.ulasan.laporan.map((item) => ({
+        daftar_laporan: daftarLaporan.map((item) => ({
           id: item.id,
           kode_laporan: formatKodeLaporan(item.id, item.created_at),
           alasan: item.alasan,

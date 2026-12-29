@@ -7,12 +7,14 @@ import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { formatKodeLaporan } from "@/lib/review-report";
 import { invalidateCatalogCache } from "@/server/catalog";
+import { bacaSnapshotUlasan } from "@/server/ulasan-snapshot";
 
 const keputusanSchema = z.object({
   aksi: z.enum(["tolak", "sembunyikan", "hapus"]),
   catatan_admin: z.string().trim().max(500).optional(),
   kirim_peringatan: z.boolean().optional().default(false),
   nonaktifkan_ulasan_7_hari: z.boolean().optional().default(false),
+  tindakan_pelapor: z.enum(["tidak_ada", "peringatan", "pembatasan_7_hari"]).default("tidak_ada"),
 });
 
 export async function POST(
@@ -46,12 +48,25 @@ export async function POST(
       );
     }
 
-    const { aksi, catatan_admin, kirim_peringatan, nonaktifkan_ulasan_7_hari } = parsed.data;
+    const {
+      aksi,
+      catatan_admin,
+      kirim_peringatan,
+      nonaktifkan_ulasan_7_hari,
+      tindakan_pelapor,
+    } = parsed.data;
 
     const result = await prisma.$transaction(async (tx) => {
       const laporan = await tx.laporanUlasan.findUnique({
         where: { id },
         include: {
+          pelapor: {
+            select: {
+              id: true,
+              nama_lengkap: true,
+              blokir_laporan_ulasan_hingga: true,
+            },
+          },
           ulasan: {
             include: {
               buku: { select: { id: true, slug: true, judul: true } },
@@ -72,16 +87,68 @@ export async function POST(
           ),
         };
       }
+      if (laporan.status !== "menunggu") {
+        return {
+          error: problemResponse(
+            409,
+            "REPORT_ALREADY_PROCESSED",
+            "Laporan Sudah Diproses",
+            "Keputusan pada laporan ini sudah tercatat."
+          ),
+        };
+      }
+      if (aksi !== "tolak" && tindakan_pelapor !== "tidak_ada") {
+        return {
+          error: problemResponse(
+            422,
+            "REPORTER_ACTION_REQUIRES_REJECTION",
+            "Tindakan Pelapor Tidak Sesuai",
+            "Peringatan pelapor hanya dapat diberikan ketika laporan ditolak dan penyalahgunaan dikonfirmasi."
+          ),
+        };
+      }
+      const jumlahTindakanSebelumnya =
+        tindakan_pelapor === "tidak_ada"
+          ? 0
+          : await tx.logAudit.count({
+              where: {
+                tabel: "pengguna",
+                entitas_id: laporan.pelapor_id,
+                aksi: { in: ["peringatan_pelapor_ulasan", "pembatasan_pelaporan_ulasan"] },
+              },
+            });
+      if (tindakan_pelapor === "pembatasan_7_hari" && jumlahTindakanSebelumnya < 1) {
+        return {
+          error: problemResponse(
+            409,
+            "REPORTER_RESTRICTION_REQUIRES_PRIOR_WARNING",
+            "Peringatan Awal Diperlukan",
+            "Pembatasan pelaporan hanya dapat diberikan setelah pelapor pernah menerima peringatan penyalahgunaan yang dikonfirmasi."
+          ),
+        };
+      }
 
       const kodeLaporan = formatKodeLaporan(laporan.id, laporan.created_at);
-      const relatedLinks = laporan.ulasan.laporan.map(
-        (item) => `/admin/notifikasi/laporan/${item.id}`
-      );
+      const ulasan = laporan.ulasan;
+      const snapshot = bacaSnapshotUlasan(laporan.ulasan_snapshot);
+      const judulBuku = ulasan?.buku.judul ?? snapshot?.buku.judul ?? "buku yang sudah dihapus";
+      const relatedLinks = ulasan
+        ? ulasan.laporan.map((item) => `/admin/notifikasi/laporan/${item.id}`)
+        : [`/admin/notifikasi/laporan/${laporan.id}`];
 
-      if (aksi === "tolak") {
+      if (!ulasan) {
+        await tx.laporanUlasan.update({
+          where: { id: laporan.id },
+          data: {
+            status: aksi === "tolak" ? "ditolak" : "selesai",
+            catatan_admin: catatan_admin || "Ulasan telah dihapus sebelumnya.",
+            diproses_oleh: adminUser.id,
+          },
+        });
+      } else if (aksi === "tolak") {
         await tx.laporanUlasan.updateMany({
           where: {
-            ulasan_id: laporan.ulasan_id,
+            ulasan_id: ulasan.id,
             status: "menunggu",
           },
           data: {
@@ -92,12 +159,12 @@ export async function POST(
         });
       } else if (aksi === "sembunyikan") {
         await tx.ulasan.update({
-          where: { id: laporan.ulasan_id },
+          where: { id: ulasan.id },
           data: { disembunyikan: true },
         });
         await tx.laporanUlasan.updateMany({
           where: {
-            ulasan_id: laporan.ulasan_id,
+            ulasan_id: ulasan.id,
             status: "menunggu",
           },
           data: {
@@ -107,16 +174,20 @@ export async function POST(
           },
         });
       } else {
+        await tx.laporanUlasan.updateMany({
+          where: { ulasan_id: ulasan.id },
+          data: { ulasan_id: null },
+        });
         await tx.ulasan.delete({
-          where: { id: laporan.ulasan_id },
+          where: { id: ulasan.id },
         });
       }
 
-      if (aksi !== "tolak" && (kirim_peringatan || nonaktifkan_ulasan_7_hari)) {
+      if (ulasan && aksi !== "tolak" && (kirim_peringatan || nonaktifkan_ulasan_7_hari)) {
         if (nonaktifkan_ulasan_7_hari) {
           const until = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
           await tx.pengguna.update({
-            where: { id: laporan.ulasan.pengguna_id },
+            where: { id: ulasan.pengguna_id },
             data: { blokir_ulasan_hingga: until },
           });
         }
@@ -124,16 +195,70 @@ export async function POST(
         if (kirim_peringatan || nonaktifkan_ulasan_7_hari) {
           await tx.notifikasi.create({
             data: {
-              pengguna_id: laporan.ulasan.pengguna_id,
+              pengguna_id: ulasan.pengguna_id,
               target_peran: "warga",
               judul: "Peringatan Moderasi Ulasan",
               pesan: nonaktifkan_ulasan_7_hari
-                ? `Ulasan Anda pada buku "${laporan.ulasan.buku.judul}" melanggar pedoman komunitas. Akses menulis ulasan dinonaktifkan selama 7 hari.`
-                : `Ulasan Anda pada buku "${laporan.ulasan.buku.judul}" telah ditinjau oleh Admin karena melanggar pedoman komunitas.`,
-              tautan: `/buku/${laporan.ulasan.buku.slug}`,
+                ? `Ulasan Anda pada buku "${ulasan.buku.judul}" melanggar pedoman komunitas. Akses menulis ulasan dinonaktifkan selama 7 hari.`
+                : `Ulasan Anda pada buku "${ulasan.buku.judul}" telah ditinjau oleh Admin karena melanggar pedoman komunitas.`,
+              tautan: `/buku/${ulasan.buku.slug}`,
             },
           });
         }
+      }
+
+      if (aksi === "tolak" && tindakan_pelapor !== "tidak_ada") {
+        const dibatasiHingga =
+          tindakan_pelapor === "pembatasan_7_hari"
+            ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+            : null;
+        if (dibatasiHingga) {
+          await tx.pengguna.update({
+            where: { id: laporan.pelapor_id },
+            data: { blokir_laporan_ulasan_hingga: dibatasiHingga },
+          });
+        }
+        await tx.notifikasi.create({
+          data: {
+            pengguna_id: laporan.pelapor_id,
+            target_peran: "warga",
+            judul:
+              tindakan_pelapor === "peringatan"
+                ? "Peringatan Penggunaan Fitur Laporan"
+                : "Fitur Pelaporan Dibatasi",
+            pesan:
+              tindakan_pelapor === "peringatan"
+                ? `Admin mengonfirmasi penyalahgunaan fitur laporan pada buku "${judulBuku}". Laporan berikutnya harus disampaikan dengan itikad baik.`
+                : `Karena penyalahgunaan fitur laporan yang berulang dan telah dikonfirmasi Admin, Anda tidak dapat mengirim laporan ulasan sampai ${dibatasiHingga?.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}.`,
+            tautan: "/profil",
+          },
+        });
+        await catatAuditCommit(tx, {
+          pengguna_id: adminUser.id,
+          konteks_peran: adminUser.is_admin_master ? "admin_master" : "admin",
+          aksi:
+            tindakan_pelapor === "peringatan"
+              ? "peringatan_pelapor_ulasan"
+              : "pembatasan_pelaporan_ulasan",
+          pesan_commit:
+            tindakan_pelapor === "peringatan"
+              ? `Admin ${adminUser.nama_lengkap} memberi peringatan penyalahgunaan pelaporan kepada ${laporan.pelapor.nama_lengkap} (${kodeLaporan}).`
+              : `Admin ${adminUser.nama_lengkap} membatasi pelaporan ${laporan.pelapor.nama_lengkap} selama 7 hari (${kodeLaporan}).`,
+          tabel: "pengguna",
+          entitas_id: laporan.pelapor_id,
+          data_lama: {
+            blokir_laporan_ulasan_hingga:
+              laporan.pelapor.blokir_laporan_ulasan_hingga?.toISOString() ?? "",
+            jumlah_tindakan_sebelumnya: jumlahTindakanSebelumnya,
+          },
+          data_baru: {
+            jenis: tindakan_pelapor,
+            laporan_id: laporan.id,
+            ulasan_id: laporan.ulasan_id ?? "",
+            alasan: catatan_admin ?? "",
+            blokir_laporan_ulasan_hingga: dibatasiHingga?.toISOString() ?? "",
+          },
+        });
       }
 
       if (relatedLinks.length > 0) {
@@ -158,9 +283,9 @@ export async function POST(
         pengguna_id: adminUser.id,
         konteks_peran: adminUser.is_admin_master ? "admin_master" : "admin",
         aksi: `moderasi_ulasan_${aksi}`,
-        pesan_commit: `Admin ${adminUser.nama_lengkap} ${aksiLabel} pada buku "${laporan.ulasan.buku.judul}" (${kodeLaporan})`,
-        tabel: aksi === "hapus" ? "ulasan" : "laporan_ulasan",
-        entitas_id: aksi === "hapus" ? laporan.ulasan_id : laporan.id,
+        pesan_commit: `Admin ${adminUser.nama_lengkap} ${aksiLabel} pada buku "${judulBuku}" (${kodeLaporan})`,
+        tabel: aksi === "hapus" && ulasan ? "ulasan" : "laporan_ulasan",
+        entitas_id: aksi === "hapus" && ulasan ? ulasan.id : laporan.id,
       });
 
       return {

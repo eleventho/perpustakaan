@@ -10,6 +10,14 @@ import { UserAvatar } from "@/components/media/user-avatar";
 import { useToast } from "@/components/ui/toast";
 import { useNotifications } from "@/lib/notification-context";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   ArrowLeft,
   Star,
   Flag,
@@ -27,6 +35,13 @@ interface ReportDetailResponse {
   status: "menunggu" | "selesai" | "ditolak";
   catatan_admin: string | null;
   created_at: string;
+  pelapor: {
+    id: string;
+    nama_lengkap: string;
+    nomor_induk: string;
+    blokir_laporan_ulasan_hingga: string | null;
+    jumlah_tindakan_sebelumnya: number;
+  };
   buku: {
     id: string;
     slug: string;
@@ -42,6 +57,7 @@ interface ReportDetailResponse {
     rating: number;
     komentar: string;
     disembunyikan: boolean;
+    dihapus: boolean;
     created_at: string;
     pembuat: {
       id: string;
@@ -87,6 +103,10 @@ export default function AdminDetailLaporanPage({
   const [catatanAdmin, setCatatanAdmin] = React.useState("");
   const [kirimPeringatan, setKirimPeringatan] = React.useState(false);
   const [nonaktifkanUlasan7Hari, setNonaktifkanUlasan7Hari] = React.useState(false);
+  const [tindakanPelapor, setTindakanPelapor] = React.useState<
+    "tidak_ada" | "peringatan" | "pembatasan_7_hari"
+  >("tidak_ada");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
   const [submittingAction, setSubmittingAction] = React.useState<
     "tolak" | "sembunyikan" | "hapus" | null
   >(null);
@@ -115,7 +135,7 @@ export default function AdminDetailLaporanPage({
     fetchDetail();
   }, [fetchDetail]);
 
-  const handleDecision = async (aksi: "tolak" | "sembunyikan" | "hapus") => {
+  const kirimKeputusan = async (aksi: "tolak" | "sembunyikan" | "hapus") => {
     if (submittingAction) return;
     setSubmittingAction(aksi);
     try {
@@ -127,6 +147,7 @@ export default function AdminDetailLaporanPage({
           catatan_admin: catatanAdmin.trim() || undefined,
           kirim_peringatan: aksi === "tolak" ? false : kirimPeringatan,
           nonaktifkan_ulasan_7_hari: aksi === "tolak" ? false : nonaktifkanUlasan7Hari,
+          tindakan_pelapor: aksi === "tolak" ? tindakanPelapor : "tidak_ada",
         }),
       });
       const json = await res.json().catch(() => null);
@@ -165,6 +186,14 @@ export default function AdminDetailLaporanPage({
     } finally {
       setSubmittingAction(null);
     }
+  };
+
+  const handleDecision = (aksi: "tolak" | "sembunyikan" | "hapus") => {
+    if (aksi === "hapus") {
+      setConfirmDeleteOpen(true);
+      return;
+    }
+    void kirimKeputusan(aksi);
   };
 
   if (isLoading) {
@@ -250,13 +279,15 @@ export default function AdminDetailLaporanPage({
                 <BookOpen className="h-3.5 w-3.5 text-primary" />
                 <span>Buku Terkait</span>
               </h2>
-              <Link
-                href={`/buku/${detail.buku.slug}`}
-                target="_blank"
-                className="text-xs font-semibold text-primary hover:underline"
-              >
-                Lihat Halaman Buku
-              </Link>
+              {detail.buku.slug && (
+                <Link
+                  href={`/buku/${detail.buku.slug}`}
+                  target="_blank"
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Lihat Halaman Buku
+                </Link>
+              )}
             </div>
 
             <div className="flex items-center gap-4">
@@ -295,6 +326,11 @@ export default function AdminDetailLaporanPage({
               {detail.ulasan.disembunyikan && (
                 <Badge variant="outline" className="text-[11px]">
                   Disembunyikan dari Publik
+                </Badge>
+              )}
+              {detail.ulasan.dihapus && (
+                <Badge variant="outline" className="text-[11px]">
+                  Ulasan Sudah Dihapus
                 </Badge>
               )}
             </div>
@@ -406,10 +442,10 @@ export default function AdminDetailLaporanPage({
           <div className="space-y-1 border-b border-border pb-3">
             <h2 className="text-base font-bold text-heading flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-primary" />
-              <span>Panel Eksekusi Moderasi</span>
+              <span>Penanganan Laporan</span>
             </h2>
             <p className="text-xs text-muted-foreground">
-              Keputusan Anda akan otomatis menandai notifikasi terkait sebagai sudah dibaca dan tercatat di Audit Log.
+              Keputusan dicatat di Audit Log. Menolak laporan tidak otomatis menghukum pelapor.
             </p>
           </div>
 
@@ -454,6 +490,36 @@ export default function AdminDetailLaporanPage({
             </label>
           </div>
 
+          <div className="space-y-1.5">
+            <label htmlFor="tindakan-pelapor" className="text-xs font-semibold text-heading block">
+              Tindakan untuk pelapor
+            </label>
+            <select
+              id="tindakan-pelapor"
+              value={tindakanPelapor}
+              onChange={(event) =>
+                setTindakanPelapor(
+                  event.target.value as "tidak_ada" | "peringatan" | "pembatasan_7_hari"
+                )
+              }
+              disabled={isProcessed || submittingAction !== null}
+              className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="tidak_ada">Tidak ada tindakan</option>
+              <option value="peringatan">Catat peringatan penyalahgunaan</option>
+              <option
+                value="pembatasan_7_hari"
+                disabled={detail.pelapor.jumlah_tindakan_sebelumnya < 1}
+              >
+                Batasi pelaporan selama 7 hari
+              </option>
+            </select>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Pilih peringatan hanya jika penyalahgunaan terkonfirmasi. Pembatasan 7 hari baru tersedia setelah ada tindakan sebelumnya.
+              Riwayat pelapor ini: {detail.pelapor.jumlah_tindakan_sebelumnya} tindakan.
+            </p>
+          </div>
+
           <div className="space-y-2.5 pt-1">
             <Button
               type="button"
@@ -483,7 +549,7 @@ export default function AdminDetailLaporanPage({
             <Button
               type="button"
               variant="destructive"
-              disabled={submittingAction !== null}
+              disabled={submittingAction !== null || detail.ulasan.dihapus}
               loading={submittingAction === "hapus"}
               loadingText="Menghapus..."
               onClick={() => handleDecision("hapus")}
@@ -495,6 +561,37 @@ export default function AdminDetailLaporanPage({
           </div>
         </aside>
       </div>
+
+      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Hapus ulasan secara permanen?</DialogTitle>
+            <DialogDescription>
+              Isi ulasan akan dihapus. Riwayat laporan terkait tetap disimpan untuk audit.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmDeleteOpen(false)}
+              disabled={submittingAction !== null}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              loading={submittingAction === "hapus"}
+              loadingText="Menghapus..."
+              disabled={submittingAction !== null}
+              onClick={() => void kirimKeputusan("hapus")}
+            >
+              Hapus permanen
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

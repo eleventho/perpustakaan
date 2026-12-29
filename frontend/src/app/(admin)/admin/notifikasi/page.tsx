@@ -53,6 +53,13 @@ interface AdminReportSummary {
   };
 }
 
+interface FilterLaporan {
+  q: string;
+  status: string;
+  dari: string;
+  sampai: string;
+}
+
 function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const minutes = Math.max(1, Math.floor(diffMs / 60000));
@@ -84,26 +91,82 @@ export default function AdminNotifikasiPage() {
   const [reports, setReports] = React.useState<AdminReportSummary[]>([]);
   const [pendingReportCount, setPendingReportCount] = React.useState(0);
   const [isLoadingReports, setIsLoadingReports] = React.useState(true);
+  const [reportError, setReportError] = React.useState<string | null>(null);
+  const [reportPage, setReportPage] = React.useState(1);
+  const [reportTotal, setReportTotal] = React.useState(0);
+  const [reportTotalPages, setReportTotalPages] = React.useState(1);
+  const [filterLaporanDraft, setFilterLaporanDraft] = React.useState<FilterLaporan>({
+    q: "",
+    status: "semua",
+    dari: "",
+    sampai: "",
+  });
+  const [filterLaporan, setFilterLaporan] = React.useState<FilterLaporan>({
+    q: "",
+    status: "semua",
+    dari: "",
+    sampai: "",
+  });
 
   const confirmDeleteAllDialogRef = React.useRef<HTMLDialogElement | null>(null);
   const [pendingBulkAction, setPendingBulkAction] = React.useState<"read" | "delete" | null>(null);
   const [pendingOpenId, setPendingOpenId] = React.useState<string | null>(null);
 
   const fetchReports = React.useCallback(async () => {
+    setIsLoadingReports(true);
+    setReportError(null);
+    const params = new URLSearchParams({
+      page: String(reportPage),
+      limit: "20",
+      status: filterLaporan.status,
+    });
+    if (filterLaporan.q) params.set("q", filterLaporan.q);
+    if (filterLaporan.dari) params.set("dari", filterLaporan.dari);
+    if (filterLaporan.sampai) params.set("sampai", filterLaporan.sampai);
+
     try {
-      const res = await fetch("/api/v1/admin/laporan", { cache: "no-store" });
-      if (!res.ok) return;
-      const json = await res.json();
+      const res = await fetch(`/api/v1/admin/laporan?${params.toString()}`, { cache: "no-store" });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.detail || "Daftar laporan belum dapat dimuat.");
+      if (!json) throw new Error("Respons laporan kosong atau tidak dapat dibaca.");
       setReports(Array.isArray(json?.data) ? json.data : []);
       setPendingReportCount(typeof json?.pending_count === "number" ? json.pending_count : 0);
+      setReportTotal(typeof json?.pagination?.total === "number" ? json.pagination.total : 0);
+      setReportTotalPages(
+        typeof json?.pagination?.total_pages === "number"
+          ? Math.max(1, json.pagination.total_pages)
+          : 1
+      );
+    } catch (loadError) {
+      console.error("Admin laporan GET error:", loadError);
+      setReportError(
+        loadError instanceof Error ? loadError.message : "Daftar laporan belum dapat dimuat."
+      );
     } finally {
       setIsLoadingReports(false);
     }
-  }, []);
+  }, [filterLaporan, reportPage]);
 
   React.useEffect(() => {
-    fetchReports();
+    const timer = window.setTimeout(() => void fetchReports(), 0);
+    return () => window.clearTimeout(timer);
   }, [fetchReports]);
+
+  const terapkanFilterLaporan = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setReportPage(1);
+    setFilterLaporan({
+      ...filterLaporanDraft,
+      q: filterLaporanDraft.q.trim(),
+    });
+  };
+
+  const resetFilterLaporan = () => {
+    const kosong = { q: "", status: "semua", dari: "", sampai: "" };
+    setReportPage(1);
+    setFilterLaporanDraft(kosong);
+    setFilterLaporan(kosong);
+  };
 
   const circulationNotifications = React.useMemo(
     () =>
@@ -260,7 +323,7 @@ export default function AdminNotifikasiPage() {
             )}
           >
             <ShieldAlert className="h-4 w-4 shrink-0" />
-            <span>Laporan &amp; Moderasi</span>
+            <span>Laporan Ulasan</span>
             {pendingReportCount > 0 && (
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-white">
                 {pendingReportCount}
@@ -368,82 +431,217 @@ export default function AdminNotifikasiPage() {
                 ))}
               </div>
             )
-          ) : isLoadingReports ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">
-              Memuat daftar laporan ulasan...
-            </div>
-          ) : reports.length === 0 ? (
-            <div className="p-10 text-center space-y-2">
-              <Flag className="h-9 w-9 mx-auto text-muted-foreground/60" />
-              <p className="text-sm font-semibold text-heading">
-                Belum ada laporan ulasan masuk
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Laporan ulasan dari warga yang perlu dimoderasi akan muncul di sini.
-              </p>
-            </div>
           ) : (
-            <div className="divide-y divide-border">
-              {reports.map((report) => {
-                const isPending = report.status === "menunggu";
-                return (
-                  <Link
-                    key={report.id}
-                    href={`/admin/notifikasi/laporan/${report.id}`}
-                    className={cn(
-                      "flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors",
-                      isPending ? "bg-destructive/5 hover:bg-destructive/10" : "bg-card hover:bg-muted/30"
-                    )}
+            <div className="space-y-4 p-4 sm:p-5">
+              <form
+                aria-label="Pencarian dan filter laporan ulasan"
+                onSubmit={terapkanFilterLaporan}
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"
+              >
+                <div className="space-y-1 xl:col-span-2">
+                  <label htmlFor="laporan-cari" className="block text-xs font-semibold text-heading">
+                    Cari laporan
+                  </label>
+                  <input
+                    id="laporan-cari"
+                    type="search"
+                    value={filterLaporanDraft.q}
+                    onChange={(event) =>
+                      setFilterLaporanDraft((current) => ({ ...current, q: event.target.value }))
+                    }
+                    placeholder="Kode, pelapor, buku, atau isi ulasan"
+                    className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="laporan-status" className="block text-xs font-semibold text-heading">
+                    Status
+                  </label>
+                  <select
+                    id="laporan-status"
+                    value={filterLaporanDraft.status}
+                    onChange={(event) =>
+                      setFilterLaporanDraft((current) => ({ ...current, status: event.target.value }))
+                    }
+                    className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {isPending && (
-                          <span
-                            className="h-2 w-2 rounded-full bg-destructive shrink-0"
-                            aria-label="Menunggu tinjauan"
-                          />
-                        )}
-                        <span className="text-xs font-semibold uppercase tracking-wide text-destructive">
-                          MODERASI ULASAN
-                        </span>
-                        <span className="text-xs font-mono text-muted-foreground">
-                          {report.kode_laporan}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {formatRelativeTime(report.created_at)}
-                        </span>
-                        {report.jumlah_laporan_ulasan > 1 && (
-                          <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-                            {report.jumlah_laporan_ulasan} Laporan
-                          </Badge>
-                        )}
-                      </div>
+                    <option value="semua">Semua status</option>
+                    <option value="menunggu">Menunggu tinjauan</option>
+                    <option value="selesai">Selesai</option>
+                    <option value="ditolak">Ditolak</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="laporan-dari" className="block text-xs font-semibold text-heading">
+                    Dari tanggal
+                  </label>
+                  <input
+                    id="laporan-dari"
+                    type="date"
+                    value={filterLaporanDraft.dari}
+                    onChange={(event) =>
+                      setFilterLaporanDraft((current) => ({ ...current, dari: event.target.value }))
+                    }
+                    className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="laporan-sampai" className="block text-xs font-semibold text-heading">
+                    Sampai tanggal
+                  </label>
+                  <input
+                    id="laporan-sampai"
+                    type="date"
+                    value={filterLaporanDraft.sampai}
+                    onChange={(event) =>
+                      setFilterLaporanDraft((current) => ({ ...current, sampai: event.target.value }))
+                    }
+                    className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+                <Button type="submit" className="min-h-11 self-end">
+                  Terapkan
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 self-end"
+                  disabled={
+                    !filterLaporanDraft.q &&
+                    filterLaporanDraft.status === "semua" &&
+                    !filterLaporanDraft.dari &&
+                    !filterLaporanDraft.sampai
+                  }
+                  onClick={resetFilterLaporan}
+                >
+                  Reset filter
+                </Button>
+              </form>
 
-                      <p className="text-sm font-semibold text-heading flex items-center gap-1.5">
-                        <span className="truncate">
-                          {report.pelapor.nama_lengkap} melaporkan ulasan pada buku &quot;{report.buku.judul}&quot;
-                        </span>
-                        <ExternalLink className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      </p>
+              {reportError ? (
+                <div role="alert" className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-destructive">{reportError}</p>
+                  <Button type="button" variant="outline" onClick={() => void fetchReports()}>
+                    Coba lagi
+                  </Button>
+                </div>
+              ) : isLoadingReports ? (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  Memuat daftar laporan ulasan...
+                </div>
+              ) : reports.length === 0 ? (
+                <div className="p-10 text-center space-y-2">
+                  <Flag className="h-9 w-9 mx-auto text-muted-foreground/60" />
+                  <p className="text-sm font-semibold text-heading">
+                    {reportTotal === 0 &&
+                    filterLaporan.q === "" &&
+                    filterLaporan.status === "semua" &&
+                    !filterLaporan.dari &&
+                    !filterLaporan.sampai
+                      ? "Belum ada laporan ulasan masuk"
+                      : "Tidak ada laporan yang cocok"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {reportTotal === 0 &&
+                    filterLaporan.q === "" &&
+                    filterLaporan.status === "semua" &&
+                    !filterLaporan.dari &&
+                    !filterLaporan.sampai
+                      ? "Laporan ulasan dari warga yang perlu dimoderasi akan muncul di sini."
+                      : "Coba ubah pencarian atau filter yang digunakan."}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="divide-y divide-border">
+                    {reports.map((report) => {
+                      const isPending = report.status === "menunggu";
+                      return (
+                        <Link
+                          key={report.id}
+                          href={`/admin/notifikasi/laporan/${report.id}`}
+                          className={cn(
+                            "flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors",
+                            isPending ? "bg-destructive/5 hover:bg-destructive/10" : "bg-card hover:bg-muted/30"
+                          )}
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {isPending && (
+                                <span
+                                  className="h-2 w-2 rounded-full bg-destructive shrink-0"
+                                  aria-label="Menunggu tinjauan"
+                                />
+                              )}
+                              <span className="text-xs font-semibold uppercase tracking-wide text-destructive">
+                                MODERASI ULASAN
+                              </span>
+                              <span className="text-xs font-mono text-muted-foreground">
+                                {report.kode_laporan}
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {formatRelativeTime(report.created_at)}
+                              </span>
+                              {report.jumlah_laporan_ulasan > 1 && (
+                                <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+                                  {report.jumlah_laporan_ulasan} Laporan
+                                </Badge>
+                              )}
+                            </div>
 
-                      <p className="text-xs text-muted-foreground">
-                        Alasan: <strong className="text-foreground">{report.alasan_label}</strong>
-                        {report.deskripsi ? ` - "${report.deskripsi}"` : ""}
-                      </p>
+                            <p className="text-sm font-semibold text-heading flex items-center gap-1.5">
+                              <span className="truncate">
+                                {report.pelapor.nama_lengkap} melaporkan ulasan pada buku &quot;{report.buku.judul}&quot;
+                              </span>
+                              <ExternalLink className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                            </p>
+
+                            <p className="text-xs text-muted-foreground">
+                              Alasan: <strong className="text-foreground">{report.alasan_label}</strong>
+                              {report.deskripsi ? ` - "${report.deskripsi}"` : ""}
+                            </p>
+                          </div>
+
+                          <div className="shrink-0 self-start sm:self-center">
+                            {report.status === "menunggu" ? (
+                              <Badge variant="destructive">Menunggu Tinjauan</Badge>
+                            ) : report.status === "selesai" ? (
+                              <Badge variant="secondary">Selesai</Badge>
+                            ) : (
+                              <Badge variant="outline">Ditolak</Badge>
+                            )}
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-muted-foreground">
+                      {reportTotal.toLocaleString("id-ID")} laporan · Halaman {reportPage} dari {reportTotalPages}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={reportPage <= 1 || isLoadingReports}
+                        onClick={() => setReportPage((current) => Math.max(1, current - 1))}
+                      >
+                        Sebelumnya
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={reportPage >= reportTotalPages || isLoadingReports}
+                        onClick={() => setReportPage((current) => Math.min(reportTotalPages, current + 1))}
+                      >
+                        Selanjutnya
+                      </Button>
                     </div>
-
-                    <div className="shrink-0 self-start sm:self-center">
-                      {report.status === "menunggu" ? (
-                        <Badge variant="destructive">Menunggu Tinjauan</Badge>
-                      ) : report.status === "selesai" ? (
-                        <Badge variant="secondary">Selesai</Badge>
-                      ) : (
-                        <Badge variant="outline">Ditolak</Badge>
-                      )}
-                    </div>
-                  </Link>
-                );
-              })}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

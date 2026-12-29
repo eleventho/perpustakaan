@@ -104,13 +104,34 @@ Nominal denda berjalan dihitung langsung dari waktu jatuh tempo dan tarif aktif.
 Scheduler tetap merekonsiliasi catatan denda serta mengirim notifikasi, sedangkan
 nilai final tercatat saat pengembalian buku.
 
-## 7. Preferensi Animasi ASCII
+## 7. Manajemen Ulasan dan Laporan
+
+| Metode | Endpoint | Akses | Fungsi |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/ulasan?page={halaman}&limit={jumlah}` | Admin | Mencari dan memfilter ulasan warga, termasuk status tayang/tersembunyi/arsip, rating, tanggal, dan urutan |
+| `PATCH` | `/api/v1/admin/ulasan` | Admin | Mengubah satu ulasan atau mengubah status beberapa ulasan; semua perubahan dicatat pada Audit Log |
+| `DELETE` | `/api/v1/admin/ulasan` | Admin | Menghapus ulasan secara permanen setelah konfirmasi; laporan tetap disimpan dengan snapshot |
+| `GET` | `/api/v1/admin/laporan?page={halaman}&limit={jumlah}` | Admin | Mencari laporan berdasarkan kode/pelapor/buku/ulasan; memfilter status dan tanggal; respons menyertakan pagination serta jumlah laporan menunggu global |
+| `GET` | `/api/v1/admin/laporan/statistik?dari={tanggal}&sampai={tanggal}` | Admin | Mengambil statistik operasional, ulasan, rating, dan laporan pada rentang tanggal `YYYY-MM-DD` |
+
+Halaman Manajemen Ulasan berada di `/admin/ulasan` dan terpisah dari
+Laporan & Statistik. Rating ulasan warga tetap bilangan bulat 1-5; rata-rata
+dan distribusi statistik dihitung dari ulasan yang tayang dalam periode yang
+dipilih. Semua waktu batas periode menggunakan `Asia/Jakarta`.
+Endpoint daftar memakai `page` mulai 1 dan `limit` default 20, maksimum 100.
+Filter daftar ulasan juga menerima `dari`, `sampai`, dan `urutan`
+(`terbaru`, `terlama`, `rating_tertinggi`, `rating_terendah`,
+`laporan_terbanyak`). Antrean laporan menerima `q`, `status` (`semua`,
+`menunggu`, `selesai`, `ditolak`), `dari`, dan `sampai`; badge jumlah menunggu
+tetap menghitung seluruh antrean dan tidak terpengaruh filter.
+
+## 8. Preferensi Animasi ASCII
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
 | `PATCH` | `/api/v1/profil/animasi-ascii` | Warga yang sudah masuk | Menyimpan pilihan animasi pada akun. Nilai awal akun dan kondisi sebelum masuk adalah mati. |
 
-## 8. Stock Opname
+## 9. Stock Opname
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|
@@ -133,7 +154,7 @@ koneksi server karena backend memvalidasi setiap barcode.
 
 Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cakupan akses aktif dicatat di basis data pada sesi login; cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat ditinggalkan tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat dibaca admin yang sudah login; bila sesi tanpa hash masih berstatus aktif, perpindahan konteks atau logout ditolak sampai sesi ditutup dari Workspace Admin. Semua sesi baru wajib memakai kode yang diverifikasi backend.
 
-## 9. Notifikasi Perangkat
+## 10. Notifikasi Perangkat
 
 | Metode | Endpoint | Akses | Fungsi |
 |---|---|---|---|

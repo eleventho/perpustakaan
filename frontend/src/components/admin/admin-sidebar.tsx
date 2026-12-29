@@ -17,6 +17,7 @@ import {
   Boxes,
   Users,
   BarChart3,
+  Star,
   ShieldCheck,
   FileText,
   Settings,
@@ -92,6 +93,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     group: "PENGELOLAAN",
     items: [
+      { label: "Manajemen Ulasan", href: "/admin/ulasan", icon: Star },
       { label: "Laporan & Statistik", href: "/admin/laporan", icon: BarChart3 },
     ],
   },
