@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
           : 20;
       const where = {
         pengguna_id: sesi.pengguna.id,
+        dihapus_pada: null,
         ...(bukuId ? { buku_id: bukuId } : {}),
       };
       const [myReviews, total] = await Promise.all([
@@ -93,7 +94,7 @@ export async function GET(request: NextRequest) {
       Number.isSafeInteger(limitValue) && limitValue > 0
         ? Math.min(limitValue, 100)
         : 20;
-    const where = { buku_id: bukuId, disembunyikan: false };
+    const where = { buku_id: bukuId, disembunyikan: false, dihapus_pada: null };
     const [items, aggregate] = await Promise.all([
       prisma.ulasan.findMany({
         where,
@@ -192,8 +193,16 @@ export async function POST(request: NextRequest) {
           buku_id,
         },
       },
-      select: { id: true },
+      select: { id: true, dihapus_pada: true },
     });
+    if (existingReview?.dihapus_pada) {
+      return problemResponse(
+        409,
+        "REVIEW_ARCHIVED",
+        "Ulasan Diarsipkan",
+        "Ulasan ini sedang diarsipkan oleh Admin. Hubungi petugas perpustakaan jika Anda ingin mengirim ulang."
+      );
+    }
     if (!existingReview) {
       const kebijakan = await prisma.kebijakanSistem.findUnique({ where: { id: "default" } });
       const batasUlasan = kebijakan?.batas_ulasan_hari ?? 10;

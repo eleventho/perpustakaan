@@ -314,6 +314,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/laporan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cari dan Filter Antrean Laporan Ulasan
+         * @description Mengambil laporan ulasan secara berpaginasi. Pencarian mencakup kode laporan,
+         *     pelapor, judul buku, deskripsi, dan teks ulasan yang masih tersedia.
+         *     Parameter tanggal memakai tanggal kalender Asia/Jakarta.
+         */
+        get: operations["daftarLaporanUlasanAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/laporan/statistik": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ambil Statistik Operasional dan Ulasan
+         * @description Mengambil agregat laporan operasional, ulasan yang tayang, distribusi rating,
+         *     dan status laporan ulasan. Batas tanggal menggunakan zona Asia/Jakarta.
+         */
+        get: operations["statistik_admin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/ulasan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cari dan Filter Ulasan Warga */
+        get: operations["daftarUlasanAdmin"];
+        put?: never;
+        post?: never;
+        /**
+         * Hapus Ulasan Permanen
+         * @description Menghapus ulasan secara permanen setelah konfirmasi admin; laporan terkait tetap tersimpan menggunakan snapshot.
+         */
+        delete: operations["hapusUlasanAdmin"];
+        options?: never;
+        head?: never;
+        /**
+         * Ubah atau Moderasi Ulasan
+         * @description Semua perubahan dicatat ke Audit Log. Edit hanya menerima satu ulasan; perubahan status dapat dilakukan secara massal hingga 100 ulasan.
+         */
+        patch: operations["ubahUlasanAdmin"];
+        trace?: never;
+    };
     "/profil/pelanggaran": {
         parameters: {
             query?: never;
@@ -1309,6 +1377,131 @@ export interface components {
         NotifikasiPerangkatDeleteRequest: {
             /** Format: uri */
             alamat_endpoint: string;
+        };
+        AdminLaporanStatistikResponse: {
+            periode: {
+                /** Format: date */
+                dari: string;
+                /** Format: date */
+                sampai: string;
+            };
+            sirkulasi: {
+                total_pinjaman?: number;
+                aktif?: number;
+                terlambat?: number;
+                selesai?: number;
+                reservasi_kedaluwarsa?: number;
+                top_buku?: {
+                    buku_id?: string;
+                    judul?: string;
+                    penulis?: string;
+                    total_pinjam?: number;
+                }[];
+            };
+            inventaris: {
+                [key: string]: unknown;
+            };
+            keanggotaan: {
+                [key: string]: unknown;
+            };
+            denda: {
+                [key: string]: unknown;
+            };
+            ulasan: {
+                /** @description Jumlah ulasan tayang yang dibuat dalam periode terpilih. */
+                total_ulasan_periode: number;
+                rata_rating: number;
+                total_tayang: number;
+                total_disembunyikan: number;
+                total_diarsipkan: number;
+                distribusi_rating: {
+                    rating: number;
+                    jumlah: number;
+                }[];
+            };
+            laporan_ulasan: {
+                /** @description Jumlah laporan berstatus menunggu yang dibuat dalam periode terpilih. */
+                menunggu: number;
+                selesai: number;
+                ditolak: number;
+                /** @description Total laporan berstatus menunggu saat ini. */
+                antrean_menunggu: number;
+            };
+        };
+        AdminLaporanListResponse: {
+            /** @description Jumlah seluruh laporan yang masih menunggu, tidak mengikuti filter. */
+            pending_count: number;
+            data: {
+                /** Format: uuid */
+                id: string;
+                kode_laporan: string;
+                ulasan_id: string;
+                alasan: string;
+                alasan_label: string;
+                deskripsi: string | null;
+                /** @enum {string} */
+                status: "menunggu" | "selesai" | "ditolak";
+                /** Format: date-time */
+                created_at: string;
+                jumlah_laporan_ulasan: number;
+                pelapor: {
+                    /** Format: uuid */
+                    id: string;
+                    nama_lengkap: string;
+                    nomor_induk: string;
+                };
+                buku: {
+                    id: string;
+                    judul: string;
+                    cover_url: string;
+                };
+                ulasan: {
+                    id: string;
+                    rating: number;
+                    komentar: string;
+                    disembunyikan: boolean;
+                };
+            }[];
+            pagination: components["schemas"]["PaginationMetadata"];
+        };
+        AdminUlasanListResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                rating: number;
+                komentar: string;
+                /** Format: date-time */
+                created_at: string;
+                disembunyikan: boolean;
+                /** Format: date-time */
+                dihapus_pada: string | null;
+                jumlah_laporan: number;
+                pembuat: {
+                    [key: string]: unknown;
+                };
+                buku: {
+                    [key: string]: unknown;
+                };
+            }[];
+            pagination: components["schemas"]["PaginationMetadata"];
+        };
+        AdminUlasanMutation: {
+            /** @enum {string} */
+            aksi: "ubah" | "sembunyikan" | "pulihkan" | "arsipkan" | "pulihkan_arsip";
+            ulasan_ids: string[];
+            rating?: number;
+            komentar?: string;
+            alasan?: string;
+        };
+        AdminUlasanDeleteRequest: {
+            ulasan_ids: string[];
+            alasan?: string;
+        };
+        AdminUlasanMutationResponse: {
+            /** @example true */
+            ok?: boolean;
+            jumlah_diproses?: number;
+            jumlah_dihapus?: number;
         };
         DendaAdminResponse: {
             data?: {
@@ -2435,6 +2628,181 @@ export interface operations {
             };
             401: components["responses"]["ProblemUnauthorized"];
             403: components["responses"]["ProblemForbidden"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    daftarLaporanUlasanAdmin: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                /** @description Kode laporan, pelapor, nomor induk, judul buku, atau teks ulasan */
+                q?: string;
+                status?: "semua" | "menunggu" | "selesai" | "ditolak";
+                /** @description Tanggal awal inklusif dalam format YYYY-MM-DD (Asia/Jakarta) */
+                dari?: string;
+                /** @description Tanggal akhir inklusif dalam format YYYY-MM-DD (Asia/Jakarta) */
+                sampai?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar laporan berhasil diambil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLaporanListResponse"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    statistik_admin: {
+        parameters: {
+            query?: {
+                /** @description Tanggal awal inklusif dengan format YYYY-MM-DD (default 29 hari sebelum tanggal saat ini) */
+                dari?: string;
+                /** @description Tanggal akhir inklusif dengan format YYYY-MM-DD */
+                sampai?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Statistik berhasil diambil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLaporanStatistikResponse"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    daftarUlasanAdmin: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                /** @description Mencari nama warga, nomor induk, judul buku, atau teks ulasan */
+                q?: string;
+                status?: "semua" | "tayang" | "tersembunyi" | "arsip";
+                rating?: number;
+                terlapor?: "0" | "1";
+                /** @description Tanggal awal inklusif dalam format YYYY-MM-DD (Asia/Jakarta) */
+                dari?: string;
+                /** @description Tanggal akhir inklusif dalam format YYYY-MM-DD (Asia/Jakarta) */
+                sampai?: string;
+                urutan?: "terbaru" | "terlama" | "rating_tertinggi" | "rating_terendah" | "laporan_terbanyak";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar ulasan berhasil diambil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUlasanListResponse"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    hapusUlasanAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUlasanDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Ulasan berhasil dihapus */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUlasanMutationResponse"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    ubahUlasanAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUlasanMutation"];
+            };
+        };
+        responses: {
+            /** @description Perubahan ulasan berhasil disimpan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUlasanMutationResponse"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            /** @description Sebagian ulasan tidak ditemukan */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Ulasan diarsipkan dan harus dipulihkan sebelum diedit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            422: components["responses"]["ProblemValidation"];
             500: components["responses"]["ProblemInternalError"];
         };
     };

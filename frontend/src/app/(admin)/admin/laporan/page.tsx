@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { BarChart3, Download, RefreshCw } from "lucide-react";
+import { BarChart3, Download, RefreshCw, Star } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RatingBintang } from "@/components/review/rating-bintang";
 
 interface LaporanResponse {
   periode: { dari: string; sampai: string };
@@ -83,53 +85,64 @@ interface LaporanResponse {
       nominal: number;
     }>;
   };
+  ulasan: {
+    total_ulasan_periode: number;
+    rata_rating: number;
+    total_tayang: number;
+    total_disembunyikan: number;
+    total_diarsipkan: number;
+    distribusi_rating: Array<{ rating: number; jumlah: number }>;
+  };
+  laporan_ulasan: {
+    menunggu: number;
+    selesai: number;
+    ditolak: number;
+    antrean_menunggu: number;
+  };
 }
 
 function toInputDate(date: Date) {
-  return date.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
 }
 
 export default function LaporanPage() {
   const [dari, setDari] = React.useState(() =>
-    toInputDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
+    toInputDate(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000))
   );
   const [sampai, setSampai] = React.useState(() => toInputDate(new Date()));
   const [laporan, setLaporan] = React.useState<LaporanResponse | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
 
   const loadLaporan = React.useCallback(async (fromDate: string, toDate: string) => {
     setIsLoading(true);
+    setError(null);
     try {
       const res = await fetch(
-        `/api/v1/admin/laporan?dari=${encodeURIComponent(fromDate)}&sampai=${encodeURIComponent(toDate)}`,
+        `/api/v1/admin/laporan/statistik?dari=${encodeURIComponent(fromDate)}&sampai=${encodeURIComponent(toDate)}`,
         { cache: "no-store" }
       );
-      if (res.ok) {
-        const data = await res.json();
-        setLaporan(data);
-      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.detail || "Laporan belum dapat dimuat.");
+      if (!data) throw new Error("Respons laporan kosong atau tidak dapat dibaca.");
+      setLaporan(data);
+    } catch (loadError) {
+      console.error("Admin laporan statistik GET error:", loadError);
+      setError(loadError instanceof Error ? loadError.message : "Laporan belum dapat dimuat.");
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
-    let cancelled = false;
-    fetch(
-      `/api/v1/admin/laporan?dari=${encodeURIComponent(dari)}&sampai=${encodeURIComponent(sampai)}`,
-      { cache: "no-store" }
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setLaporan(data);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [dari, sampai]);
+    const timer = window.setTimeout(() => void loadLaporan(dari, sampai), 0);
+    return () => window.clearTimeout(timer);
+  }, [dari, sampai, loadLaporan]);
 
   const handleExportCsv = () => {
     if (!laporan) return;
@@ -152,6 +165,12 @@ export default function LaporanPage() {
       ["Denda", "Nominal Belum Lunas", String(laporan.denda.belum_lunas_nominal)],
       ["Denda", "Kasus Lunas Periode", String(laporan.denda.lunas_count)],
       ["Denda", "Nominal Lunas Periode", String(laporan.denda.lunas_nominal)],
+      ["Ulasan", "Ulasan Periode", String(laporan.ulasan.total_ulasan_periode)],
+      ["Ulasan", "Rata-rata Rating", laporan.ulasan.rata_rating.toLocaleString("id-ID")],
+      ["Laporan Ulasan", "Antrean Menunggu Saat Ini", String(laporan.laporan_ulasan.antrean_menunggu)],
+      ["Laporan Ulasan", "Menunggu pada Periode", String(laporan.laporan_ulasan.menunggu)],
+      ["Laporan Ulasan", "Selesai", String(laporan.laporan_ulasan.selesai)],
+      ["Laporan Ulasan", "Ditolak", String(laporan.laporan_ulasan.ditolak)],
     ];
 
     const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -173,7 +192,10 @@ export default function LaporanPage() {
             <span>Laporan &amp; Statistik</span>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Ringkasan sirkulasi, kondisi koleksi, keanggotaan, dan denda berdasarkan data aktual.
+            Ringkasan operasional dan ulasan berdasarkan data aktual.{" "}
+            <Link href="/admin/ulasan" className="font-semibold text-primary hover:underline">
+              Buka Manajemen Ulasan
+            </Link>
           </p>
         </div>
 
@@ -224,7 +246,21 @@ export default function LaporanPage() {
         </div>
       </div>
 
-      {isLoading || !laporan ? (
+      {error ? (
+        <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+          <p className="text-sm font-semibold text-destructive">{error}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            onClick={() => loadLaporan(dari, sampai)}
+            disabled={isLoading}
+          >
+            Coba Lagi
+          </Button>
+        </div>
+      ) : isLoading || !laporan ? (
         <div className="py-12 flex justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
         </div>
@@ -235,6 +271,7 @@ export default function LaporanPage() {
             <TabsTrigger value="inventaris">Inventaris &amp; Koleksi</TabsTrigger>
             <TabsTrigger value="keanggotaan">Keanggotaan</TabsTrigger>
             <TabsTrigger value="denda">Denda &amp; Pembayaran</TabsTrigger>
+            <TabsTrigger value="ulasan">Ulasan</TabsTrigger>
           </TabsList>
 
           <TabsContent value="sirkulasi" className="space-y-4">
@@ -549,6 +586,120 @@ export default function LaporanPage() {
                   </table>
                 </div>
               )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="ulasan" className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="text-xs text-muted-foreground">Ulasan pada Periode</div>
+                <div className="text-2xl font-bold text-heading mt-1">
+                  {laporan.ulasan.total_ulasan_periode}
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="text-xs text-muted-foreground">Rata-rata Rating Periode</div>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="text-2xl font-bold text-heading">
+                    {laporan.ulasan.rata_rating.toLocaleString("id-ID", {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    })}
+                  </span>
+                  <RatingBintang nilai={laporan.ulasan.rata_rating} ukuran={16} />
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="text-xs text-muted-foreground">Ulasan Tayang</div>
+                <div className="text-2xl font-bold text-emerald-600 mt-1">
+                  {laporan.ulasan.total_tayang}
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="text-xs text-muted-foreground">Laporan Menunggu</div>
+                <div className="text-2xl font-bold text-amber-600 mt-1">
+                  {laporan.laporan_ulasan.antrean_menunggu}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <section
+                aria-labelledby="distribusi-rating-heading"
+                className="rounded-xl border border-border bg-card p-4 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 id="distribusi-rating-heading" className="text-sm font-bold text-heading">
+                      Distribusi Rating
+                    </h2>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Rating ulasan yang tayang pada periode terpilih.
+                    </p>
+                  </div>
+                  <Star className="h-5 w-5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                </div>
+                <div className="space-y-3">
+                  {laporan.ulasan.distribusi_rating.slice().reverse().map((item) => {
+                    const maksimum = Math.max(
+                      1,
+                      ...laporan.ulasan.distribusi_rating.map((nilai) => nilai.jumlah)
+                    );
+                    return (
+                      <div
+                        key={item.rating}
+                        className="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-3"
+                      >
+                        <span className="text-xs font-semibold text-heading">{item.rating} bintang</span>
+                        <div
+                          className="h-2.5 overflow-hidden rounded-full bg-muted"
+                          role="img"
+                          aria-label={`${item.jumlah} ulasan dengan rating ${item.rating}`}
+                        >
+                          <div
+                            className="h-full rounded-full bg-amber-400"
+                            style={{ width: `${(item.jumlah / maksimum) * 100}%` }}
+                          />
+                        </div>
+                        <span className="text-right text-xs tabular-nums text-muted-foreground">
+                          {item.jumlah}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
+                  <span>{laporan.ulasan.total_disembunyikan} disembunyikan</span>
+                  <span>{laporan.ulasan.total_diarsipkan} diarsipkan</span>
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-border bg-card p-4 space-y-4">
+                <div>
+                  <h2 className="text-sm font-bold text-heading">Status Laporan Ulasan</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Jumlah laporan yang diterima dalam rentang waktu ini; antrean menunggu menunjukkan total saat ini.
+                  </p>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  {[
+                    { label: "Menunggu", value: laporan.laporan_ulasan.menunggu, style: "text-amber-600" },
+                    { label: "Selesai", value: laporan.laporan_ulasan.selesai, style: "text-emerald-600" },
+                    { label: "Ditolak", value: laporan.laporan_ulasan.ditolak, style: "text-muted-foreground" },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-lg border border-border p-3">
+                      <p className="text-xs text-muted-foreground">{item.label}</p>
+                      <p className={`mt-1 text-xl font-bold ${item.style}`}>{item.value}</p>
+                    </div>
+                  ))}
+                </div>
+                <Link
+                  href="/admin/notifikasi"
+                  className="inline-flex min-h-10 items-center rounded-lg border border-border px-3 text-xs font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  Buka Pusat Notifikasi untuk meninjau laporan
+                </Link>
+              </section>
             </div>
           </TabsContent>
         </Tabs>

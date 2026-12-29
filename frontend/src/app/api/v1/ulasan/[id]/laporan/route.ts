@@ -5,6 +5,7 @@ import { ambilSesiAktif } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { ALASAN_LAPORAN_LABEL_MAP } from "@/lib/review-report";
+import { buatSnapshotUlasan } from "@/server/ulasan-snapshot";
 
 const laporSchema = z.object({
   alasan: z.enum([
@@ -60,15 +61,51 @@ export async function POST(
       );
     }
 
+    const penggunaPelapor = await prisma.pengguna.findUnique({
+      where: { id: sesi.pengguna.id },
+      select: { blokir_laporan_ulasan_hingga: true },
+    });
+    if (
+      penggunaPelapor?.blokir_laporan_ulasan_hingga &&
+      penggunaPelapor.blokir_laporan_ulasan_hingga > new Date()
+    ) {
+      return problemResponse(
+        403,
+        "REPORTING_RESTRICTED",
+        "Fitur Pelaporan Dibatasi",
+        `Anda dapat mengirim laporan ulasan kembali setelah ${penggunaPelapor.blokir_laporan_ulasan_hingga.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}.`
+      );
+    }
+
     const ulasan = await prisma.ulasan.findUnique({
       where: { id: ulasanId },
       include: {
-        buku: { select: { id: true, judul: true } },
-        pengguna: { select: { id: true, nama_lengkap: true } },
+        buku: {
+          select: {
+            id: true,
+            slug: true,
+            judul: true,
+            penulis: true,
+            isbn: true,
+            nomor_panggil: true,
+            cover_url: true,
+          },
+        },
+        pengguna: {
+          select: {
+            id: true,
+            nama_lengkap: true,
+            nomor_induk: true,
+            jabatan: true,
+            kelas: true,
+            jurusan: true,
+            foto_url: true,
+          },
+        },
       },
     });
 
-    if (!ulasan || ulasan.disembunyikan) {
+    if (!ulasan || ulasan.disembunyikan || ulasan.dihapus_pada) {
       return problemResponse(
         404,
         "REVIEW_NOT_FOUND",
@@ -136,6 +173,7 @@ export async function POST(
           alasan,
           deskripsi: deskripsi || null,
           status: "menunggu",
+          ulasan_snapshot: buatSnapshotUlasan(ulasan),
         },
       });
 
