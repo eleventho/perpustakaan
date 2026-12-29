@@ -9,6 +9,7 @@ import { Footer } from "@/components/layout/footer";
 import { BookCover } from "@/components/media/book-cover";
 import { BookCard } from "@/components/book/book-card";
 import { UserAvatar } from "@/components/media/user-avatar";
+import { RatingBintang } from "@/components/review/rating-bintang";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -461,11 +462,12 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   };
 
   // Kalkulasi Ringkasan Rating & Filter
-  const totalReviewsCount = reviews.length;
-  const averageRatingNum =
-    totalReviewsCount > 0
-      ? (reviews.reduce((acc, r) => acc + r.rating, 0) / totalReviewsCount).toFixed(1)
-      : "5.0";
+  const totalReviewsCount = book.jumlah_ulasan ?? reviews.length;
+  const averageRating = book.rating_rata
+    ?? (reviews.length > 0
+      ? reviews.reduce((acc, review) => acc + review.rating, 0) / reviews.length
+      : 0);
+  const averageRatingNum = averageRating.toFixed(1);
 
   const count5 = reviews.filter((r) => r.rating === 5).length;
   const count4 = reviews.filter((r) => r.rating === 4).length;
@@ -1018,13 +1020,13 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               <span className="text-4xl font-extrabold tracking-tight text-foreground font-mono">
                 {averageRatingNum} / 5,0
               </span>
-              <div className="flex items-center gap-1 text-amber-500">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <Star key={s} className="h-5 w-5 fill-amber-400 text-amber-500" />
-                ))}
-              </div>
+              <RatingBintang nilai={averageRating} ukuran={20} />
               <span className="text-xs text-muted-foreground">
-                Berdasarkan <strong>{totalReviewsCount * 35}</strong> ulasan
+                {totalReviewsCount > 0 ? (
+                  <>Berdasarkan <strong>{totalReviewsCount}</strong> ulasan</>
+                ) : (
+                  "Belum ada ulasan"
+                )}
               </span>
             </div>
 

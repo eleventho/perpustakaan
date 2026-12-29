@@ -65,6 +65,28 @@ describe("GET /api/v1/admin/ulasan", () => {
     });
   });
 
+  it("filters the review list by a warga account", async () => {
+    const penggunaId = "02c2caab-6ec6-4938-8c75-772afd0490d9";
+    const response = await GET(
+      new NextRequest(`https://bilik.test/api/v1/admin/ulasan?pengguna_id=${penggunaId}`)
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.findMany.mock.calls[0][0].where).toMatchObject({
+      pengguna_id: penggunaId,
+    });
+  });
+
+  it("rejects an invalid warga ID before querying reviews", async () => {
+    const response = await GET(
+      new NextRequest("https://bilik.test/api/v1/admin/ulasan?pengguna_id=invalid")
+    );
+
+    expect(response.status).toBe(422);
+    expect(mocks.findMany).not.toHaveBeenCalled();
+    expect(mocks.count).not.toHaveBeenCalled();
+  });
+
   it("rejects an invalid date range before querying reviews", async () => {
     const response = await GET(
       new NextRequest(

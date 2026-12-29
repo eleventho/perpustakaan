@@ -760,6 +760,45 @@ paths:
         '500':
           $ref: '#/components/responses/ProblemInternalError'
 
+  /admin/ulasan/warga:
+    get:
+      summary: Daftar Warga untuk Manajemen Ulasan
+      description: Mengambil semua akun warga aktif secara berpaginasi, termasuk akun yang belum memiliki ulasan.
+      operationId: daftarWargaManajemenUlasanAdmin
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: q
+          in: query
+          description: Nama, nomor induk, kelas, atau jurusan warga
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Daftar warga dan jumlah ulasan berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUlasanWargaListResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '500':
+          $ref: '#/components/responses/ProblemInternalError'
+
   /admin/ulasan:
     get:
       summary: Cari dan Filter Ulasan Warga
@@ -783,6 +822,12 @@ paths:
           description: Mencari nama warga, nomor induk, judul buku, atau teks ulasan
           schema:
             type: string
+        - name: pengguna_id
+          in: query
+          description: Membatasi hasil ke ulasan dari satu akun warga
+          schema:
+            type: string
+            format: uuid
         - name: status
           in: query
           schema:
@@ -3410,6 +3455,37 @@ components:
               buku:
                 type: object
                 additionalProperties: true
+        pagination:
+          $ref: '#/components/schemas/PaginationMetadata'
+
+    AdminUlasanWargaListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, nama_lengkap, nomor_induk, jabatan, kelas, jurusan, foto_url, jumlah_ulasan]
+            properties:
+              id:
+                type: string
+                format: uuid
+              nama_lengkap:
+                type: string
+              nomor_induk:
+                type: string
+              jabatan:
+                type: string
+              kelas:
+                type: string
+              jurusan:
+                type: string
+              foto_url:
+                type: [string, 'null']
+              jumlah_ulasan:
+                type: integer
+                minimum: 0
         pagination:
           $ref: '#/components/schemas/PaginationMetadata'
 

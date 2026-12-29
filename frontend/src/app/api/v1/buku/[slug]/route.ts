@@ -24,7 +24,7 @@ export async function GET(
           orderBy: { kode_barcode: "asc" },
         },
         ulasan: {
-          where: { disembunyikan: false },
+          where: { disembunyikan: false, dihapus_pada: null },
           include: {
             pengguna: {
               select: {

@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
     const rating = Number.isInteger(ratingValue) && ratingValue >= 1 && ratingValue <= 5
       ? ratingValue
       : undefined;
+    const penggunaId = params.get("pengguna_id");
     const hanyaTerlapor = params.get("terlapor") === "1";
     const dari = params.get("dari");
     const sampai = params.get("sampai");
@@ -74,6 +75,9 @@ export async function GET(request: NextRequest) {
 
     if (!["semua", "tayang", "tersembunyi", "arsip"].includes(status)) {
       return problemResponse(422, "VALIDATION_ERROR", "Filter Tidak Valid", "Status ulasan tidak dikenal.");
+    }
+    if (penggunaId && !z.string().uuid().safeParse(penggunaId).success) {
+      return problemResponse(422, "VALIDATION_ERROR", "Filter Tidak Valid", "ID warga tidak valid.");
     }
     if (!urutan.success) {
       return problemResponse(422, "VALIDATION_ERROR", "Pengurutan Tidak Valid", "Urutan ulasan tidak dikenal.");
@@ -94,6 +98,7 @@ export async function GET(request: NextRequest) {
                 : {}),
           }),
       ...(rating ? { rating } : {}),
+      ...(penggunaId ? { pengguna_id: penggunaId } : {}),
       ...(rentang.mulai || rentang.selesaiEksklusif
         ? {
             created_at: {

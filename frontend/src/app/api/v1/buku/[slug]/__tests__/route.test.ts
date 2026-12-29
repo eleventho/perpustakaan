@@ -66,6 +66,36 @@ describe("GET detail buku", () => {
       expect.objectContaining({ where: { slug: "laskar-pelangi" } })
     );
     expect((await response.json()).data.slug).toBe("laskar-pelangi");
+    expect(mocks.cariBuku).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          ulasan: {
+            where: { disembunyikan: false, dihapus_pada: null },
+            include: expect.any(Object),
+            orderBy: { created_at: "desc" },
+          },
+        }),
+      })
+    );
+  });
+
+  it("mengembalikan jumlah dan rata-rata rating dari ulasan yang tayang", async () => {
+    mocks.cariBuku.mockResolvedValue({
+      ...buku,
+      ulasan: [
+        { id: "ulasan-1", rating: 4, pengguna: { nama_lengkap: "Alya" }, created_at: new Date("2026-01-01") },
+        { id: "ulasan-2", rating: 2, pengguna: { nama_lengkap: "Bima" }, created_at: new Date("2026-01-02") },
+      ],
+    });
+
+    const response = await GET(
+      new NextRequest("https://bilik.test/api/v1/buku/laskar-pelangi"),
+      { params: Promise.resolve({ slug: "laskar-pelangi" }) }
+    );
+    const body = await response.json();
+
+    expect(body.data.jumlah_ulasan).toBe(2);
+    expect(body.data.rating_rata).toBe(3);
   });
 
   it("tetap menerima UUID lama untuk kompatibilitas tautan yang sudah ada", async () => {

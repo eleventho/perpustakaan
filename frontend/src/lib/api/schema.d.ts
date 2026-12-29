@@ -357,6 +357,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/ulasan/warga": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar Warga untuk Manajemen Ulasan
+         * @description Mengambil semua akun warga aktif secara berpaginasi, termasuk akun yang belum memiliki ulasan.
+         */
+        get: operations["daftarWargaManajemenUlasanAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/ulasan": {
         parameters: {
             query?: never;
@@ -1482,6 +1502,20 @@ export interface components {
                 buku: {
                     [key: string]: unknown;
                 };
+            }[];
+            pagination: components["schemas"]["PaginationMetadata"];
+        };
+        AdminUlasanWargaListResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                nama_lengkap: string;
+                nomor_induk: string;
+                jabatan: string;
+                kelas: string;
+                jurusan: string;
+                foto_url: string | null;
+                jumlah_ulasan: number;
             }[];
             pagination: components["schemas"]["PaginationMetadata"];
         };
@@ -2694,6 +2728,34 @@ export interface operations {
             500: components["responses"]["ProblemInternalError"];
         };
     };
+    daftarWargaManajemenUlasanAdmin: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                /** @description Nama, nomor induk, kelas, atau jurusan warga */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar warga dan jumlah ulasan berhasil diambil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUlasanWargaListResponse"];
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
     daftarUlasanAdmin: {
         parameters: {
             query?: {
@@ -2701,6 +2763,8 @@ export interface operations {
                 limit?: number;
                 /** @description Mencari nama warga, nomor induk, judul buku, atau teks ulasan */
                 q?: string;
+                /** @description Membatasi hasil ke ulasan dari satu akun warga */
+                pengguna_id?: string;
                 status?: "semua" | "tayang" | "tersembunyi" | "arsip";
                 rating?: number;
                 terlapor?: "0" | "1";
