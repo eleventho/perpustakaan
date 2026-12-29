@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
@@ -19,10 +20,9 @@ export async function GET(request: NextRequest) {
     const page = batasBilangan(params.get("page"), 1, 10000);
     const limit = batasBilangan(params.get("limit"), 20, 100);
     const pencarian = params.get("q")?.trim().slice(0, 100) ?? "";
-    const where = {
+    const where: Prisma.PenggunaWhereInput = {
       deleted_at: null,
-      peran: { has: "warga" as const },
-      NOT: { peran: { has: "admin" as const } },
+      peran: { hasSome: ["warga", "admin", "admin_master"] },
       ...(pencarian
         ? {
             OR: [

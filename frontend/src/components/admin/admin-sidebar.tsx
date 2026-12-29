@@ -78,13 +78,18 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    group: "DAFTAR",
+    group: "TRANSAKSI",
     items: [
       { label: "Antrean Buku", href: "/admin/reservasi", icon: Clock },
       { label: "Peminjaman Buku", href: "/admin/peminjaman", icon: BookMarked },
       { label: "Pengajuan Perpanjangan", href: "/admin/perpanjangan", icon: CalendarPlus },
       { label: "Transaksi", href: "/admin/transaksi", icon: History },
       { label: "Denda & Pelanggaran", href: "/admin/denda", icon: AlertTriangle },
+    ],
+  },
+  {
+    group: "DATA & KOLEKSI",
+    items: [
       { label: "Katalog Buku", href: "/admin/buku", icon: BookOpen },
       { label: "Eksemplar", href: "/admin/eksemplar", icon: Boxes },
       { label: "Data Warga", href: "/admin/pengguna", icon: Users },
@@ -369,7 +374,7 @@ export function AdminSidebar({
         aria-label="Sidebar Mode Admin"
         className={cn(
           "hidden lg:block sticky top-0 left-0 h-screen shrink-0 border-r border-border transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] z-30",
-          collapsed ? "w-[68px]" : "w-[260px]"
+          collapsed ? "w-17" : "w-65"
         )}
       >
         {renderNavContent()}
@@ -386,7 +391,7 @@ export function AdminSidebar({
       <aside
         aria-label="Sidebar Drawer Mobile"
         className={cn(
-          "fixed top-0 bottom-0 left-0 z-50 w-[270px] border-r border-border bg-card shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)] lg:hidden",
+          "fixed top-0 bottom-0 left-0 z-50 w-67.5 border-r border-border bg-card shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)] lg:hidden",
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
