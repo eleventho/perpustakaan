@@ -1,6 +1,6 @@
 # Workflow Admin & Admin Master
 
-Admin bekerja di **Workspace Admin** (`/admin`) dengan kendali penuh atas seluruh operasional perpustakaan (meja sirkulasi, katalog, eksemplar & barcode, denda, stock opname) serta manajemen sistem dan warga. Peran `pustakawan` telah digabungkan ke dalam peran `admin`.
+Admin bekerja di **Workspace Admin** (`/admin`) dengan kendali penuh atas seluruh operasional perpustakaan (meja sirkulasi, katalog, eksemplar & QR Code, denda, stock opname) serta manajemen sistem dan warga. Peran `pustakawan` telah digabungkan ke dalam peran `admin`.
 
 ---
 

@@ -14,6 +14,12 @@ import {
 import type { BookItem, CategoryItem } from "@/types/library";
 import { cn } from "@/lib/utils";
 import {
+  buildCatalogSearchParams,
+  parseCatalogPageResponse,
+  type CatalogSort,
+} from "@/lib/catalog-pagination";
+import { DDC_CLASSES, isValidDdcCode } from "@/lib/ddc";
+import {
   ChevronRight,
   RotateCcw,
   X,
@@ -33,6 +39,8 @@ interface CatalogExplorerProps {
   initialAuthor: string;
   initialAvailableOnly: boolean;
   initialSort: "relevan" | "terbaru" | "az" | "za";
+  initialDdcClass: string;
+  initialDdcCode: string;
 }
 
 export function CatalogExplorer({
@@ -46,6 +54,8 @@ export function CatalogExplorer({
   initialAuthor,
   initialAvailableOnly,
   initialSort,
+  initialDdcClass,
+  initialDdcCode,
 }: CatalogExplorerProps) {
   const router = useRouter();
   const [books, setBooks] = React.useState<BookItem[]>(initialBooks);
@@ -57,111 +67,151 @@ export function CatalogExplorer({
   const [selectedAuthor, setSelectedAuthor] = React.useState(initialAuthor);
   const [onlyAvailable, setOnlyAvailable] = React.useState(initialAvailableOnly);
   const [sortBy, setSortBy] = React.useState<"relevan" | "terbaru" | "az" | "za">(initialSort);
+  const [selectedDdcClass, setSelectedDdcClass] = React.useState(initialDdcClass);
+  const [selectedDdcCode, setSelectedDdcCode] = React.useState(initialDdcCode);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = React.useState(false);
   const [draftCategory, setDraftCategory] = React.useState(initialCategory);
   const [draftAuthor, setDraftAuthor] = React.useState(initialAuthor);
   const [draftAvailable, setDraftAvailable] = React.useState(initialAvailableOnly);
   const [draftSort, setDraftSort] = React.useState(initialSort);
+  const [draftDdcClass, setDraftDdcClass] = React.useState(initialDdcClass);
+  const [draftDdcCode, setDraftDdcCode] = React.useState(initialDdcCode);
+  const [ddcFilterError, setDdcFilterError] = React.useState<string | null>(null);
 
   const [isLoadingFilter, setIsLoadingFilter] = React.useState(false);
   const [isLoadingMore, setIsLoadingMore] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
   const loadMoreRef = React.useRef<HTMLDivElement | null>(null);
-  const inFlightRef = React.useRef(false);
+  const inFlightRef = React.useRef<string | null>(null);
+  const paginationGenerationRef = React.useRef(0);
+  const requestAbortRef = React.useRef<AbortController | null>(null);
   const filterDisclosureRef = React.useRef<HTMLDetailsElement | null>(null);
 
-  // Sinkronkan state ketika props dari Server Component berubah (mis. navigasi back/forward atau search navbar)
-  const [prevInitialKey, setPrevInitialKey] = React.useState(
-    `${initialQuery}|${initialCategory}|${initialAuthor}|${initialAvailableOnly}|${initialSort}|${initialTotal}`
+  React.useEffect(
+    () => () => {
+      requestAbortRef.current?.abort();
+    },
+    []
   );
-  const currentInitialKey = `${initialQuery}|${initialCategory}|${initialAuthor}|${initialAvailableOnly}|${initialSort}|${initialTotal}`;
-  if (currentInitialKey !== prevInitialKey) {
-    setPrevInitialKey(currentInitialKey);
-    setBooks(initialBooks);
-    setTotal(initialTotal);
-    setNextCursor(initialCursor);
-    setHasMore(initialHasMore);
-    setSelectedCategory(initialCategory);
-    setSelectedAuthor(initialAuthor);
-    setOnlyAvailable(initialAvailableOnly);
-    setSortBy(initialSort);
-    setDraftCategory(initialCategory);
-    setDraftAuthor(initialAuthor);
-    setDraftAvailable(initialAvailableOnly);
-    setDraftSort(initialSort);
-    setIsLoadingFilter(false);
-    setErrorMessage(null);
-  }
 
   const pushFilterUrl = React.useCallback(
     (next: {
       kategori?: string;
       penulis?: string;
       tersedia?: boolean;
-      sort?: string;
+      sort?: CatalogSort;
+      kelasDdc?: string;
+      kodeDdc?: string;
     }) => {
-      const params = new URLSearchParams();
-      if (initialQuery) params.set("q", initialQuery);
       const cat = next.kategori ?? selectedCategory;
       const auth = next.penulis ?? selectedAuthor;
       const avail = next.tersedia ?? onlyAvailable;
       const srt = next.sort ?? sortBy;
-
-      if (cat && cat !== "Semua") params.set("kategori", cat);
-      if (auth) params.set("penulis", auth);
-      if (avail) params.set("tersedia", "true");
-      if (srt && srt !== "relevan") params.set("sort", srt);
+      const ddcClass = next.kelasDdc ?? selectedDdcClass;
+      const ddcCode = next.kodeDdc ?? selectedDdcCode;
+      const params = buildCatalogSearchParams({
+        q: initialQuery,
+        kategori: cat,
+        penulis: auth,
+        tersedia: avail,
+        sort: srt,
+        kelasDdc: ddcClass,
+        kodeDdc: ddcCode,
+      });
 
       const qs = params.toString();
+      paginationGenerationRef.current += 1;
+      requestAbortRef.current?.abort();
+      requestAbortRef.current = null;
+      inFlightRef.current = null;
+      setIsLoadingMore(false);
       setIsLoadingFilter(true);
       router.push(qs ? `/pencarian?${qs}` : "/pencarian", { scroll: false });
     },
-    [initialQuery, selectedCategory, selectedAuthor, onlyAvailable, sortBy, router]
+    [
+      initialQuery,
+      selectedCategory,
+      selectedAuthor,
+      onlyAvailable,
+      sortBy,
+      selectedDdcClass,
+      selectedDdcCode,
+      router,
+    ]
   );
 
   const handleLoadMore = React.useCallback(async () => {
-    if (!hasMore || !nextCursor || inFlightRef.current) return;
-    inFlightRef.current = true;
+    if (!hasMore || !nextCursor) return;
+    const filters = {
+      q: initialQuery,
+      kategori: selectedCategory,
+      penulis: selectedAuthor,
+      tersedia: onlyAvailable,
+      sort: sortBy,
+      kelasDdc: selectedDdcClass,
+      kodeDdc: selectedDdcCode,
+    } satisfies Parameters<typeof buildCatalogSearchParams>[0];
+    const queryKey = buildCatalogSearchParams(filters).toString();
+    if (inFlightRef.current === queryKey) return;
+
+    const requestGeneration = paginationGenerationRef.current;
+    const controller = new AbortController();
+    requestAbortRef.current = controller;
+    inFlightRef.current = queryKey;
     setIsLoadingMore(true);
     setErrorMessage(null);
 
     try {
-      const params = new URLSearchParams();
-      if (initialQuery) params.set("q", initialQuery);
-      if (selectedCategory && selectedCategory !== "Semua") {
-        params.set("kategori", selectedCategory);
-      }
-      if (selectedAuthor) params.set("penulis", selectedAuthor);
-      if (onlyAvailable) params.set("tersedia", "true");
-      if (sortBy !== "relevan") params.set("sort", sortBy);
-      params.set("cursor", nextCursor);
-      params.set("limit", "12");
+      const params = buildCatalogSearchParams({
+        ...filters,
+        cursor: nextCursor,
+        limit: 12,
+      });
 
       const res = await fetch(`/api/v1/katalog?${params.toString()}`, {
         cache: "no-store",
+        signal: controller.signal,
       });
+      if (controller.signal.aborted || requestGeneration !== paginationGenerationRef.current) return;
       if (!res.ok) {
+        console.error("Katalog pagination merespons dengan status gagal:", res.status);
         setErrorMessage("Gagal memuat batch buku berikutnya. Silakan coba lagi.");
         return;
       }
 
-      const json = await res.json();
-      const incoming: BookItem[] = Array.isArray(json?.data) ? json.data : [];
+      const page = parseCatalogPageResponse(await res.json());
+      if (controller.signal.aborted || requestGeneration !== paginationGenerationRef.current) return;
       setBooks((prev) => {
         const existingIds = new Set(prev.map((b) => b.id));
-        const deduped = incoming.filter((b) => !existingIds.has(b.id));
+        const deduped = page.data.filter((b) => !existingIds.has(b.id));
         return [...prev, ...deduped];
       });
-      setNextCursor(json?.pagination?.next_cursor ?? null);
-      setHasMore(Boolean(json?.pagination?.has_more));
-    } catch {
+      setTotal(page.pagination.total);
+      setNextCursor(page.pagination.next_cursor);
+      setHasMore(page.pagination.has_more);
+    } catch (error) {
+      if (controller.signal.aborted || requestGeneration !== paginationGenerationRef.current) return;
+      console.error("Gagal memuat halaman katalog berikutnya:", error);
       setErrorMessage("Koneksi terputus saat memuat buku berikutnya.");
     } finally {
-      inFlightRef.current = false;
-      setIsLoadingMore(false);
+      if (inFlightRef.current === queryKey) {
+        inFlightRef.current = null;
+        if (!controller.signal.aborted) setIsLoadingMore(false);
+      }
+      if (requestAbortRef.current === controller) requestAbortRef.current = null;
     }
-  }, [hasMore, nextCursor, initialQuery, selectedCategory, selectedAuthor, onlyAvailable, sortBy]);
+  }, [
+    hasMore,
+    nextCursor,
+    initialQuery,
+    selectedCategory,
+    selectedAuthor,
+    onlyAvailable,
+    sortBy,
+    selectedDdcClass,
+    selectedDdcCode,
+  ]);
 
   React.useEffect(() => {
     if (!hasMore || !loadMoreRef.current) return;
@@ -181,33 +231,52 @@ export function CatalogExplorer({
     (selectedCategory !== "Semua" && selectedCategory !== "Semua Kategori") ||
     onlyAvailable ||
     Boolean(selectedAuthor) ||
+    Boolean(selectedDdcClass) ||
+    Boolean(selectedDdcCode) ||
     Boolean(initialQuery);
 
   const activeFilterCount =
     Number(selectedCategory !== "Semua" && selectedCategory !== "Semua Kategori") +
     Number(Boolean(selectedAuthor)) +
-    Number(onlyAvailable);
+    Number(onlyAvailable) +
+    Number(Boolean(selectedDdcClass || selectedDdcCode));
   const selectedCategoryName =
     categories.find((category) => category.slug === selectedCategory || category.nama === selectedCategory)?.nama ??
-    (selectedCategory === "Semua" || selectedCategory === "Semua Kategori" ? "Semua Kategori" : selectedCategory);
+    (selectedCategory === "Semua" || selectedCategory === "Semua Kategori"
+      ? "Semua Kategori"
+      : selectedCategory);
 
   const syncFilterDraft = () => {
     setDraftCategory(selectedCategory);
     setDraftAuthor(selectedAuthor);
     setDraftAvailable(onlyAvailable);
     setDraftSort(sortBy);
+    setDraftDdcClass(selectedDdcClass);
+    setDraftDdcCode(selectedDdcCode);
   };
 
   const applyFilterDraft = (closeDisclosure = false) => {
+    const ddcCode = draftDdcCode.trim();
+    if (ddcCode && !isValidDdcCode(ddcCode)) {
+      setDdcFilterError("Kode DDC harus berupa tiga digit dengan desimal opsional.");
+      return;
+    }
     setSelectedCategory(draftCategory);
     setSelectedAuthor(draftAuthor.trim());
     setOnlyAvailable(draftAvailable);
     setSortBy(draftSort);
+    const ddcClass = ddcCode ? ddcCode[0] : draftDdcClass;
+    setDdcFilterError(null);
+    setSelectedDdcClass(ddcClass);
+    setDraftDdcClass(ddcClass);
+    setSelectedDdcCode(ddcCode);
     pushFilterUrl({
       kategori: draftCategory,
       penulis: draftAuthor.trim(),
       tersedia: draftAvailable,
       sort: draftSort,
+      kelasDdc: ddcClass,
+      kodeDdc: ddcCode,
     });
     setIsMobileFilterOpen(false);
     if (closeDisclosure && filterDisclosureRef.current) {
@@ -216,6 +285,11 @@ export function CatalogExplorer({
   };
 
   const handleResetFilters = () => {
+    paginationGenerationRef.current += 1;
+    requestAbortRef.current?.abort();
+    requestAbortRef.current = null;
+    inFlightRef.current = null;
+    setIsLoadingMore(false);
     setSelectedCategory("Semua");
     setSelectedAuthor("");
     setOnlyAvailable(false);
@@ -224,6 +298,11 @@ export function CatalogExplorer({
     setDraftAuthor("");
     setDraftAvailable(false);
     setDraftSort("relevan");
+    setSelectedDdcClass("");
+    setSelectedDdcCode("");
+    setDraftDdcClass("");
+    setDraftDdcCode("");
+    setDdcFilterError(null);
     setIsMobileFilterOpen(false);
     router.push("/pencarian");
   };
@@ -255,7 +334,7 @@ export function CatalogExplorer({
             )}
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2 border-t border-border pt-4">
             <div className="text-xs font-semibold text-heading">Kategori</div>
             <div className="flex flex-col gap-1">
               <button
@@ -320,6 +399,64 @@ export function CatalogExplorer({
             </div>
           </form>
 
+          <div className="space-y-2 border-t border-border pt-4">
+            <label htmlFor="filter-ddc-class-sidebar" className="block text-xs font-semibold text-heading">
+              Kelas DDC terverifikasi
+            </label>
+            <select
+              id="filter-ddc-class-sidebar"
+              value={selectedDdcClass}
+              onChange={(event) => {
+                const nextClass = event.target.value;
+                const nextCode = selectedDdcCode.startsWith(nextClass) ? selectedDdcCode : "";
+                setDdcFilterError(null);
+                setSelectedDdcClass(nextClass);
+                setDraftDdcClass(nextClass);
+                setSelectedDdcCode(nextCode);
+                setDraftDdcCode(nextCode);
+                pushFilterUrl({ kelasDdc: nextClass, kodeDdc: nextCode });
+              }}
+              className="h-11 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <option value="">Semua kelas DDC</option>
+              {DDC_CLASSES.map((ddcClass) => (
+                <option key={ddcClass.value} value={ddcClass.value}>{ddcClass.label}</option>
+              ))}
+            </select>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const code = draftDdcCode.trim();
+                if (code && !isValidDdcCode(code)) {
+                  setDdcFilterError("Kode DDC harus berupa tiga digit dengan desimal opsional.");
+                  return;
+                }
+                const ddcClass = code ? code[0] : selectedDdcClass;
+                setDdcFilterError(null);
+                setSelectedDdcClass(ddcClass);
+                setDraftDdcClass(ddcClass);
+                setSelectedDdcCode(code);
+                pushFilterUrl({ kelasDdc: ddcClass, kodeDdc: code });
+              }}
+              className="flex gap-2"
+            >
+              <label htmlFor="filter-ddc-code-sidebar" className="sr-only">Kode DDC terverifikasi</label>
+              <input
+                id="filter-ddc-code-sidebar"
+                value={draftDdcCode}
+                onChange={(event) => setDraftDdcCode(event.target.value)}
+                placeholder="Kode persis, mis. 899.2213"
+                inputMode="decimal"
+                pattern="[0-9]{3}([.][0-9]{1,12})?"
+                className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              />
+              <Button type="submit" variant="outline" size="icon" aria-label="Terapkan filter kode DDC" className="h-11 w-11 shrink-0">
+                <Search className="h-4 w-4" />
+              </Button>
+            </form>
+            {ddcFilterError && <p role="alert" className="text-xs text-destructive">{ddcFilterError}</p>}
+          </div>
+
           <div className="border-t border-border pt-4 space-y-2">
             <label className="flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer">
               <input
@@ -344,6 +481,7 @@ export function CatalogExplorer({
               <button
                 type="button"
                 onClick={() => {
+                  syncFilterDraft();
                   setIsMobileFilterOpen(true);
                 }}
                 className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -383,7 +521,7 @@ export function CatalogExplorer({
                 </span>
               </summary>
               <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2 xl:grid-cols-1">
-                <div className="space-y-1.5">
+                <div className="order-last space-y-1.5">
                   <label htmlFor="filter-category-compact" className="text-xs font-semibold text-foreground">Kategori</label>
                   <select
                     id="filter-category-compact"
@@ -408,6 +546,38 @@ export function CatalogExplorer({
                     className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   />
                 </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="filter-ddc-class-compact" className="text-xs font-semibold text-foreground">Kelas DDC terverifikasi</label>
+                  <select
+                    id="filter-ddc-class-compact"
+                    value={draftDdcClass}
+                    onChange={(event) => {
+                      const nextClass = event.target.value;
+                      setDraftDdcClass(nextClass);
+                      setDdcFilterError(null);
+                      if (draftDdcCode && !draftDdcCode.startsWith(nextClass)) setDraftDdcCode("");
+                    }}
+                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <option value="">Semua kelas DDC</option>
+                    {DDC_CLASSES.map((ddcClass) => (
+                      <option key={ddcClass.value} value={ddcClass.value}>{ddcClass.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="filter-ddc-code-compact" className="text-xs font-semibold text-foreground">Kode DDC persis (opsional)</label>
+                  <input
+                    id="filter-ddc-code-compact"
+                    value={draftDdcCode}
+                    onChange={(event) => setDraftDdcCode(event.target.value)}
+                    inputMode="decimal"
+                    pattern="[0-9]{3}([.][0-9]{1,12})?"
+                    placeholder="Contoh: 899.2213"
+                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  />
+                </div>
+                {ddcFilterError && <p role="alert" className="text-xs text-destructive sm:col-span-2">{ddcFilterError}</p>}
                 <label className="flex min-h-11 items-center gap-2.5 text-sm text-foreground">
                   <input type="checkbox" checked={draftAvailable} onChange={(event) => setDraftAvailable(event.target.checked)} className="h-4 w-4 rounded border-border accent-primary" />
                   Hanya yang tersedia
@@ -571,7 +741,7 @@ export function CatalogExplorer({
           <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-4">
             <div className="space-y-1">
               <DialogTitle className="text-base">Filter Pencarian</DialogTitle>
-              <p className="text-xs text-muted-foreground">Pilih kategori, penulis, stok, dan urutan buku.</p>
+              <p className="text-xs text-muted-foreground">Atur kategori, penulis, DDC terverifikasi, ketersediaan, dan urutan buku.</p>
             </div>
             <DialogClose asChild>
               <button type="button" aria-label="Tutup filter" className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -607,6 +777,39 @@ export function CatalogExplorer({
                 className="h-12 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
             </div>
+
+            <div className="space-y-2">
+              <label htmlFor="filter-ddc-class-mobile" className="text-sm font-semibold text-foreground">Kelas DDC terverifikasi</label>
+              <select
+                id="filter-ddc-class-mobile"
+                value={draftDdcClass}
+                onChange={(event) => {
+                  const nextClass = event.target.value;
+                  setDraftDdcClass(nextClass);
+                  setDdcFilterError(null);
+                  if (draftDdcCode && !draftDdcCode.startsWith(nextClass)) setDraftDdcCode("");
+                }}
+                className="h-12 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <option value="">Semua kelas DDC</option>
+                {DDC_CLASSES.map((ddcClass) => (
+                  <option key={ddcClass.value} value={ddcClass.value}>{ddcClass.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="filter-ddc-code-mobile" className="text-sm font-semibold text-foreground">Kode DDC persis (opsional)</label>
+              <input
+                id="filter-ddc-code-mobile"
+                value={draftDdcCode}
+                onChange={(event) => setDraftDdcCode(event.target.value)}
+                inputMode="decimal"
+                pattern="[0-9]{3}([.][0-9]{1,12})?"
+                placeholder="Contoh: 899.2213"
+                className="h-12 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              />
+            </div>
+            {ddcFilterError && <p role="alert" className="text-xs text-destructive">{ddcFilterError}</p>}
 
             <div className="space-y-2">
               <label htmlFor="filter-sort-mobile" className="text-sm font-semibold text-foreground">Urutkan</label>

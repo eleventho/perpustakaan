@@ -146,6 +146,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/eksemplar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daftar eksemplar fisik untuk admin */
+        get: operations["daftar_eksemplar_admin"];
+        put?: never;
+        /** Tambah eksemplar memakai ID QR fisik */
+        post: operations["tambah_eksemplar_admin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/buku": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daftar metadata katalog untuk admin */
+        get: operations["daftar_buku_admin"];
+        put?: never;
+        /** Tambah metadata judul buku tanpa membuat eksemplar */
+        post: operations["tambah_buku_admin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/buku/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Arsipkan buku (aksi kompatibilitas)
+         * @description Gunakan POST /admin/buku/{id}/arsip untuk mengirim alasan arsip.
+         */
+        delete: operations["arsipkan_buku_kompatibilitas"];
+        options?: never;
+        head?: never;
+        /** Perbarui metadata katalog buku */
+        patch: operations["ubah_buku_admin"];
+        trace?: never;
+    };
+    "/admin/buku/{id}/arsip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Arsipkan buku beserta pembatalan reservasi aktif */
+        post: operations["arsipkan_buku_admin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/buku/{id}/pulihkan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pulihkan buku yang diarsipkan */
+        post: operations["pulihkan_buku_admin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/buku/{id}/hapus-permanen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hapus permanen buku yang sudah diarsipkan tanpa riwayat */
+        post: operations["hapus_permanen_buku_admin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/buku-tamu": {
         parameters: {
             query?: never;
@@ -162,28 +272,6 @@ export interface paths {
          *     yang sah untuk warga pada tanggal dan sesi WIB yang sama; tap berulang diabaikan.
          */
         post: operations["catat_kunjungan_buku_tamu"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/buku-tamu/kartu-nfc": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Menautkan token NDEF lama ke warga
-         * @description Endpoint kompatibilitas untuk kartu lama yang menyimpan token UUID NDEF.
-         *     Alur Buku Tamu saat ini memakai UID yang sudah tercatat pada data warga.
-         *     Token tidak dikembalikan dalam respons. Hanya Admin yang dapat menautkan kartu.
-         */
-        post: operations["tautkan_kartu_nfc_buku_tamu"];
         delete?: never;
         options?: never;
         head?: never;
@@ -582,7 +670,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cari Buku atau Barcode untuk Literasi */
+        /** Cari Buku atau QR Code untuk Literasi */
         get: operations["cari_buku_literasi"];
         put?: never;
         post?: never;
@@ -650,6 +738,34 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/lokasi-rak": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar Lokasi Rak
+         * @description Mengambil master lokasi rak beserta jumlah eksemplar aktif. Membutuhkan akses Admin.
+         */
+        get: operations["getLokasiRak"];
+        put?: never;
+        /**
+         * Menambahkan Lokasi Rak
+         * @description Membuat lokasi fisik baru. Rentang DDC hanya label papan dan tidak memindahkan eksemplar.
+         */
+        post: operations["createLokasiRak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Memperbarui Metadata Lokasi Rak
+         * @description Memperbarui minimal satu dari zona, label rentang DDC, atau status aktif tanpa mengubah lokasi eksemplar.
+         */
+        patch: operations["updateLokasiRak"];
         trace?: never;
     };
     "/admin/opname": {
@@ -742,8 +858,8 @@ export interface paths {
         put?: never;
         /**
          * Pindai Eksemplar Stock Opname
-         * @description Memvalidasi barcode terhadap snapshot sesi dan menyimpan kondisi tersedia atau rusak.
-         *     Barcode di luar snapshot dan pemindaian duplikat ditolak tanpa mengganti hasil yang telah tersimpan.
+         * @description Memvalidasi QR Code terhadap snapshot sesi dan menyimpan kondisi tersedia atau rusak.
+         *     QR Code di luar snapshot dan pemindaian duplikat ditolak tanpa mengganti hasil yang telah tersimpan.
          *     Respons berisi metadata buku serta jumlah verifikasi aktual dari sesi, bukan nilai simulasi klien.
          *     Endpoint menggunakan cookie HttpOnly dari verifikasi kode akses; kode tidak dikirim ulang pada setiap scan.
          */
@@ -1164,8 +1280,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Scan Barcode Eksemplar Buku Fisik
-         * @description Dipanggil saat admin melakukan scan barcode eksemplar fisik buku (`EXM-xxxx-xx`).
+         * Scan QR Code Eksemplar Buku Fisik
+         * @description Dipanggil saat admin melakukan scan QR Code eksemplar fisik buku (`EXM-xxxx-xx`).
          *     Memeriksa apakah eksemplar berstatus 'tersedia' untuk dipinjam langsung, atau berstatus 'direservasi' oleh warga tertentu.
          *     Jika seluruh stok umum kosong atau direservasi, sistem menampilkan notifikasi stok penuh dan menolak pengisian pinjam offline.
          */
@@ -1339,7 +1455,7 @@ export interface components {
              * @enum {string}
              */
             metode: "KunjunganKartuInput";
-            /** @description Nomor induk, UID RFID mentah dari reader atau Web NFC, atau token NDEF lama. */
+            /** @description Nomor induk atau UID RFID mentah dari reader USB HID. */
             identifier: string;
         };
         KunjunganManualInput: {
@@ -1351,14 +1467,6 @@ export interface components {
             pengguna_id: string;
         };
         KunjunganBukuTamuInput: components["schemas"]["KunjunganKartuInput"] | components["schemas"]["KunjunganManualInput"];
-        TautkanKartuNfcInput: {
-            pengguna_id: string;
-            /**
-             * Format: uuid
-             * @description Token UUID yang browser tulis ke record NDEF khusus BILIK. Token dapat dibaca dan disalin, jadi bukan bukti autentikasi.
-             */
-            token_nfc: string;
-        };
         LoginRequest: {
             /** @example 0061234567 */
             nomor_induk: string;
@@ -1647,8 +1755,11 @@ export interface components {
             slug?: string;
             judul?: string;
             penulis?: string;
-            isbn?: string;
+            isbn?: string | null;
+            /** @description Nomor panggil lokal; terpisah dari klasifikasi DDC. */
             nomor_panggil?: string;
+            /** @description Kode DDC terverifikasi; null jika belum diverifikasi. */
+            kode_ddc?: string | null;
             kategori_nama?: string;
             cover_url?: string | null;
             total_eksemplar?: number;
@@ -1662,6 +1773,27 @@ export interface components {
             tahun?: number;
             sinopsis?: string;
             eksemplar_dipinjam?: number;
+        };
+        LokasiRakInput: {
+            /** @example Rak B1 */
+            kode: string;
+            /** @example Lantai 1, sisi timur */
+            zona?: string | null;
+            /** @example 800-899 */
+            rentang_ddc?: string | null;
+        };
+        LokasiRakUpdate: {
+            kode: string;
+            zona?: string | null;
+            rentang_ddc?: string | null;
+            aktif?: boolean;
+        };
+        LokasiRak: {
+            kode: string;
+            zona?: string | null;
+            rentang_ddc?: string | null;
+            aktif: boolean;
+            jumlah_eksemplar?: number;
         };
         KatalogResponse: {
             data?: components["schemas"]["BukuRingkas"][];
@@ -2316,6 +2448,327 @@ export interface operations {
             500: components["responses"]["ProblemInternalError"];
         };
     };
+    daftar_eksemplar_admin: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                /** @description Cari kode QR, lokasi rak, atau judul. */
+                q?: string;
+                status?: "tersedia" | "direservasi" | "dipinjam" | "rusak" | "hilang";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar item fisik, jumlah status, dan master lokasi rak. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: string;
+                            kode_barcode: string;
+                            lokasi_rak: string;
+                            /** @enum {string} */
+                            status: "tersedia" | "direservasi" | "dipinjam" | "rusak" | "hilang";
+                            buku_id: string;
+                            judul_buku: string;
+                        }[];
+                        pagination: Record<string, never>;
+                        ringkasan: {
+                            [key: string]: number;
+                        };
+                        lokasi_rak: Record<string, never>[];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    tambah_eksemplar_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    buku_id: string;
+                    /** @description Nilai disimpan persis sebagaimana diberikan; spasi tepi tidak dinormalisasi. */
+                    kode_barcode: string;
+                    lokasi_rak: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Eksemplar dibuat menggunakan ID QR yang diberikan. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    daftar_buku_admin: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                q?: string;
+                status_ddc?: "belum_ditinjau" | "terverifikasi";
+                /** @description Filter lifecycle katalog; semua mencakup judul aktif dan arsip. */
+                status_arsip?: "semua" | "aktif" | "arsip";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Halaman metadata buku beserta status arsip dan jumlah eksemplar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: string;
+                            judul: string;
+                            isbn: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
+                            total_eksemplar: number;
+                            eksemplar_tersedia: number;
+                        }[];
+                        kategori: {
+                            id: string;
+                            nama: string;
+                            slug: string;
+                        }[];
+                        pagination: {
+                            page: number;
+                            limit: number;
+                            total: number;
+                            total_pages: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    tambah_buku_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    judul: string;
+                    penulis: string;
+                    penerbit: string;
+                    tahun_terbit: number;
+                    /** @description ISBN-10/13 dengan check digit */
+                    isbn?: string | null;
+                    nomor_panggil?: string | null;
+                    kode_ddc?: string | null;
+                    /** @enum {string} */
+                    status_ddc?: "belum_ditinjau" | "terverifikasi";
+                    sumber_kode_ddc?: string | null;
+                    sinopsis: string;
+                    cover_url: string;
+                    kategori_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Metadata judul tersimpan; eksemplar didaftarkan terpisah memakai QR fisik. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    arsipkan_buku_kompatibilitas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Buku diarsipkan dan reservasi aktif dibatalkan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    ubah_buku_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    judul?: string;
+                    penulis?: string;
+                    penerbit?: string;
+                    tahun_terbit?: number;
+                    /** @description ISBN-10/13 dengan check digit */
+                    isbn?: string | null;
+                    nomor_panggil?: string | null;
+                    kode_ddc?: string | null;
+                    /** @enum {string} */
+                    status_ddc?: "belum_ditinjau" | "terverifikasi";
+                    sumber_kode_ddc?: string | null;
+                    sinopsis?: string;
+                    cover_url?: string;
+                    kategori_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Metadata berhasil diperbarui tanpa mengubah Eksemplar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    arsipkan_buku_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    alasan?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Buku diarsipkan; reservasi aktif dibatalkan dengan notifikasi kepada pemohon. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    pulihkan_buku_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Buku kembali aktif; reservasi lama tidak diaktifkan kembali. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
+    hapus_permanen_buku_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Buku dihapus permanen setelah semua blocker relasi/riwayat dipastikan tidak ada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+            404: components["responses"]["ProblemNotFound"];
+            409: components["responses"]["ProblemConflict"];
+            500: components["responses"]["ProblemInternalError"];
+        };
+    };
     daftar_kunjungan_buku_tamu: {
         parameters: {
             query?: {
@@ -2351,11 +2804,8 @@ export interface operations {
                             total_warga_hari_ini?: number;
                             total_periode?: number;
                         };
-                        /** @description Hasil pencarian warga; nilai UID dan token kartu tidak disertakan. */
-                        anggota?: {
-                            /** @description Menandakan warga memiliki UID RFID atau token NDEF lama pada data. */
-                            kartu_nfc_tertaut: boolean;
-                        }[];
+                        /** @description Hasil pencarian warga untuk input manual. */
+                        anggota?: unknown[];
                     };
                 };
             };
@@ -2400,43 +2850,6 @@ export interface operations {
             404: components["responses"]["ProblemNotFound"];
             409: components["responses"]["ProblemConflict"];
             422: components["responses"]["ProblemValidation"];
-        };
-    };
-    tautkan_kartu_nfc_buku_tamu: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TautkanKartuNfcInput"];
-            };
-        };
-        responses: {
-            /** @description Token kartu berhasil ditautkan ke warga */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            id: string;
-                            nama_lengkap: string;
-                            nomor_induk: string;
-                            kartu_diganti: boolean;
-                        };
-                    };
-                };
-            };
-            401: components["responses"]["ProblemUnauthorized"];
-            403: components["responses"]["ProblemForbidden"];
-            404: components["responses"]["ProblemNotFound"];
-            409: components["responses"]["ProblemConflict"];
-            422: components["responses"]["ProblemValidation"];
-            500: components["responses"]["ProblemInternalError"];
         };
     };
     getMe: {
@@ -3577,14 +3990,18 @@ export interface operations {
                 q?: string;
                 /** @description Slug kategori buku (misal teknologi-sija, keislaman) */
                 kategori?: string;
+                /** @description Kelas utama DDC, satu digit 0 sampai 9; hanya mencakup kode yang terverifikasi */
+                kelas_ddc?: string;
+                /** @description Awalan kode DDC terverifikasi, misalnya 800 atau 899.2213 */
+                kode_ddc?: string;
                 /** @description Filter berdasarkan penulis */
                 penulis?: string;
                 /** @description Batasi pada buku dengan eksemplar tersedia jika bernilai true */
                 tersedia?: boolean;
-                /** @description Daftar ID buku yang dipisahkan koma untuk dikecualikan */
+                /** @description Daftar maksimal 50 ID buku yang dipisahkan koma untuk dikecualikan */
                 exclude?: string;
                 sort?: "relevan" | "az" | "za" | "terbaru";
-                /** @description ID buku terakhir pada halaman sebelumnya */
+                /** @description UUID buku terakhir pada halaman sebelumnya */
                 cursor?: string;
                 limit?: number;
             };
@@ -3602,6 +4019,7 @@ export interface operations {
                     "application/json": components["schemas"]["KatalogResponse"];
                 };
             };
+            400: components["responses"]["ProblemValidation"];
         };
     };
     getBukuBySlug: {
@@ -3624,6 +4042,87 @@ export interface operations {
                 };
             };
             404: components["responses"]["ProblemNotFound"];
+        };
+    };
+    getLokasiRak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LokasiRak"][];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            403: components["responses"]["ProblemForbidden"];
+        };
+    };
+    createLokasiRak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LokasiRakInput"];
+            };
+        };
+        responses: {
+            /** @description Lokasi rak berhasil dibuat */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["LokasiRak"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            409: components["responses"]["ProblemConflict"];
+            422: components["responses"]["ProblemValidation"];
+        };
+    };
+    updateLokasiRak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LokasiRakUpdate"];
+            };
+        };
+        responses: {
+            /** @description Metadata lokasi rak berhasil diperbarui */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["LokasiRak"];
+                    };
+                };
+            };
+            401: components["responses"]["ProblemUnauthorized"];
+            404: components["responses"]["ProblemNotFound"];
+            422: components["responses"]["ProblemValidation"];
         };
     };
     daftarSesiOpname: {

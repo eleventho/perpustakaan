@@ -60,7 +60,7 @@ export default function RiwayatTransaksiPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama peminjam, buku, atau barcode..."
+            placeholder="Cari nama peminjam, buku, atau QR Code..."
             className="w-full rounded-lg border border-border bg-background pl-9 pr-4 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
@@ -70,7 +70,7 @@ export default function RiwayatTransaksiPage() {
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
                 <th className="py-3 px-4">Peminjam</th>
-                <th className="py-3 px-4">Buku &amp; Barcode</th>
+                <th className="py-3 px-4">Buku &amp; QR Code</th>
                 <th className="py-3 px-4">Tgl Pinjam</th>
                 <th className="py-3 px-4">Jatuh Tempo</th>
                 <th className="py-3 px-4">Denda</th>

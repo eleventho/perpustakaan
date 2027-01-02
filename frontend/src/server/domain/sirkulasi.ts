@@ -67,7 +67,7 @@ export async function konfirmasiPeminjaman(
         title: "Eksemplar Tidak Ditemukan",
         status: 404,
         code: "NOT_FOUND",
-        detail: "Barcode eksemplar tidak terdaftar di basis data perpustakaan.",
+        detail: "QR Code eksemplar tidak terdaftar di basis data perpustakaan.",
       });
     }
 

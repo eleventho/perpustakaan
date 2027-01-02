@@ -5,8 +5,9 @@ export interface BookItem {
   penulis: string;
   penerbit?: string;
   tahun?: number;
-  isbn?: string;
+  isbn?: string | null;
   nomor_panggil?: string;
+  kode_ddc?: string | null;
   sinopsis?: string;
   kategori_id: string;
   kategori_nama: string;

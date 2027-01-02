@@ -200,7 +200,7 @@ export default function DetailPeminjamanPage() {
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                    {item.kategori_nama}
+                    Tema: {item.kategori_nama}
                   </span>
                   <h2 className="text-base sm:text-lg font-bold text-heading leading-snug">
                     {item.judul}

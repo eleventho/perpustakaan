@@ -23,8 +23,16 @@ interface EksemplarRow {
   nomor_panggil: string;
 }
 
+interface RackOption {
+  kode: string;
+  zona: string | null;
+  rentang_ddc: string | null;
+  aktif: boolean;
+}
+
 export default function EksemplarPage() {
   const [items, setItems] = React.useState<EksemplarRow[]>([]);
+  const [rackOptions, setRackOptions] = React.useState<RackOption[]>([]);
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("semua");
   const [page, setPage] = React.useState(1);
@@ -56,6 +64,7 @@ export default function EksemplarPage() {
       if (!res.ok) throw new Error("Respons daftar eksemplar gagal dimuat.");
       const data = await res.json();
       setItems(Array.isArray(data.data) ? data.data : []);
+      setRackOptions(Array.isArray(data.lokasi_rak) ? data.lokasi_rak : []);
       setTotalPages(Math.max(Number(data.pagination?.total_pages) || 1, 1));
       setTotalItems(Number(data.pagination?.total) || 0);
       setSummary(data.ringkasan || {});
@@ -112,6 +121,30 @@ export default function EksemplarPage() {
     }
   };
 
+  const handleLocationChange = async (item: EksemplarRow, nextLocation: string) => {
+    if (updatingId !== null || nextLocation === item.lokasi_rak) return;
+    setUpdatingId(item.id);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/v1/admin/eksemplar", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, lokasi_rak: nextLocation }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ type: "error", message: data?.detail || "Gagal mengubah lokasi rak." });
+        return;
+      }
+      await loadEksemplar(page, search, statusFilter);
+      setFeedback({ type: "success", message: `Lokasi ${item.kode_barcode} berhasil diperbarui.` });
+    } catch {
+      setFeedback({ type: "error", message: "Terjadi kesalahan jaringan saat memperbarui lokasi rak." });
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const filtered = items;
 
   const totalAvailable = summary.tersedia ?? 0;
@@ -144,32 +177,41 @@ export default function EksemplarPage() {
 
   const handleBulkStatus = async (status: "tersedia" | "rusak" | "hilang") => {
     if (isBulkUpdating || selectedIds.size === 0) return;
+    const selectedCount = selectedIds.size;
     setIsBulkUpdating(true);
     setFeedback(null);
     let failed = 0;
-    for (const id of selectedIds) {
-      const res = await fetch("/api/v1/admin/eksemplar", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status }),
+    try {
+      for (const id of selectedIds) {
+        try {
+          const res = await fetch("/api/v1/admin/eksemplar", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id, status }),
+          });
+          if (!res.ok) failed += 1;
+        } catch (error) {
+          console.error(`Gagal memperbarui status eksemplar ${id}:`, error);
+          failed += 1;
+        }
+      }
+      await loadEksemplar(page, search, statusFilter);
+      setSelectedIds(new Set());
+      setFeedback({
+        type: failed ? "error" : "success",
+        message: failed
+          ? `${failed} dari ${selectedCount} eksemplar gagal diperbarui.`
+          : `Kondisi ${selectedCount} eksemplar berhasil diperbarui.`,
       });
-      if (!res.ok) failed += 1;
+    } finally {
+      setIsBulkUpdating(false);
     }
-    await loadEksemplar(page, search, statusFilter);
-    setSelectedIds(new Set());
-    setFeedback({
-      type: failed ? "error" : "success",
-      message: failed
-        ? `${failed} eksemplar gagal diperbarui.`
-        : `Kondisi ${selectedIds.size} eksemplar berhasil diperbarui.`,
-    });
-    setIsBulkUpdating(false);
   };
 
   const exportSelected = () => {
     const rows = items.filter((item) => selectedIds.has(item.id));
     const csv = [
-      ["barcode", "judul", "lokasi", "status"].join(","),
+      ["QR Code", "judul", "lokasi", "status"].join(","),
       ...rows.map((item) =>
         [item.kode_barcode, item.judul_buku, item.lokasi_rak, item.status]
           .map((value) => `"${String(value).replaceAll('"', '""')}"`)
@@ -217,6 +259,7 @@ export default function EksemplarPage() {
       <div className="rounded-xl border border-border bg-card p-4 space-y-4">
         {feedback && (
           <div
+            role={feedback.type === "error" ? "alert" : "status"}
             className={
               feedback.type === "success"
                 ? "rounded-lg border border-success-fg/30 bg-success-bg px-3 py-2 text-xs text-success-fg"
@@ -226,37 +269,43 @@ export default function EksemplarPage() {
             {feedback.message}
           </div>
         )}
-        <div className="flex flex-col sm:flex-row gap-3 justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={search}
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-end">
+          <label htmlFor="admin-copy-search" className="space-y-1.5 text-xs font-medium text-foreground">
+            <span>Cari eksemplar</span>
+            <span className="relative block">
+              <Search aria-hidden="true" className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+              <input
+                id="admin-copy-search"
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="QR Code, judul buku, atau rak"
+                className="min-h-11 w-full rounded-lg border border-border bg-background py-2 pl-9 pr-4 text-xs"
+              />
+            </span>
+          </label>
+          <label htmlFor="admin-copy-status" className="space-y-1.5 text-xs font-medium text-foreground">
+            <span>Status</span>
+            <select
+              id="admin-copy-status"
+              value={statusFilter}
               onChange={(e) => {
-                setSearch(e.target.value);
+                setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              placeholder="Cari barcode, judul buku, atau rak..."
-              aria-label="Cari barcode, judul buku, atau rak"
-              className="w-full rounded-lg border border-border bg-background pl-9 pr-4 py-2 text-xs"
-            />
-          </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter status eksemplar"
-            className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
-          >
-            <option value="semua">Semua Status</option>
-            <option value="tersedia">Tersedia</option>
-            <option value="direservasi">Direservasi</option>
-            <option value="dipinjam">Dipinjam</option>
-            <option value="rusak">Rusak</option>
-            <option value="hilang">Hilang</option>
-          </select>
+              className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-xs"
+            >
+              <option value="semua">Semua status</option>
+              <option value="tersedia">Tersedia</option>
+              <option value="direservasi">Direservasi</option>
+              <option value="dipinjam">Dipinjam</option>
+              <option value="rusak">Rusak</option>
+              <option value="hilang">Hilang</option>
+            </select>
+          </label>
         </div>
 
         <BulkActionToolbar
@@ -265,25 +314,33 @@ export default function EksemplarPage() {
           onExport={exportSelected}
           onClear={() => setSelectedIds(new Set())}
         >
-          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkStatus("tersedia")} className="h-8">
+          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkStatus("tersedia")} className="min-h-11">
             Jadikan Tersedia
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkStatus("rusak")} className="h-8">
+          <Button type="button" size="sm" variant="outline" disabled={isBulkUpdating} onClick={() => handleBulkStatus("rusak")} className="min-h-11">
             Tandai Rusak
           </Button>
         </BulkActionToolbar>
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div
+          role="region"
+          aria-label="Daftar eksemplar fisik"
+          tabIndex={0}
+          className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
           <table className="w-full text-left text-xs border-collapse">
+            <caption className="sr-only">Daftar eksemplar fisik</caption>
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
-                <th className="w-10 py-3 px-4">
-                  <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Pilih semua eksemplar yang ditampilkan" className="h-4 w-4" />
+                <th scope="col" className="w-12 py-3 px-2">
+                  <label className="flex min-h-11 min-w-11 items-center justify-center">
+                    <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Pilih semua eksemplar yang ditampilkan" className="h-4 w-4" />
+                  </label>
                 </th>
-                <th className="py-3 px-4">Barcode</th>
-                <th className="py-3 px-4">Judul Buku</th>
-                <th className="py-3 px-4">Lokasi Rak</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Ubah Kondisi</th>
+                <th scope="col" className="py-3 px-4">QR Code</th>
+                <th scope="col" className="py-3 px-4">Judul Buku</th>
+                <th scope="col" className="py-3 px-4">Lokasi Rak</th>
+                <th scope="col" className="py-3 px-4">Status</th>
+                <th scope="col" className="py-3 px-4 text-right">Ubah Kondisi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border bg-card">
@@ -313,16 +370,42 @@ export default function EksemplarPage() {
                     item.status === "hilang";
                   return (
                     <tr key={item.id} className="hover:bg-muted/40">
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-2">
                         {canEditCondition ? (
-                          <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => toggleSelected(item.id)} aria-label={`Pilih eksemplar ${item.kode_barcode}`} className="h-4 w-4" />
+                          <label className="flex min-h-11 min-w-11 items-center justify-center">
+                            <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => toggleSelected(item.id)} aria-label={`Pilih eksemplar ${item.kode_barcode}`} className="h-4 w-4" />
+                          </label>
                         ) : null}
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-foreground">
                         {item.kode_barcode}
                       </td>
                       <td className="py-3 px-4 font-semibold text-heading">{item.judul_buku}</td>
-                      <td className="py-3 px-4 text-muted-foreground">{item.lokasi_rak}</td>
+                      <td className="py-3 px-4">
+                        {item.status === "tersedia" || item.status === "rusak" ? (
+                          <select
+                            aria-label={`Ubah lokasi rak ${item.kode_barcode}`}
+                            aria-busy={updatingId === item.id}
+                            value={item.lokasi_rak}
+                            disabled={updatingId !== null || rackOptions.length === 0}
+                            onChange={(event) => void handleLocationChange(item, event.target.value)}
+                            className="min-h-11 max-w-56 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground disabled:opacity-50"
+                          >
+                            {rackOptions
+                              .filter((rack) => rack.aktif || rack.kode === item.lokasi_rak)
+                              .map((rack) => (
+                                <option key={rack.kode} value={rack.kode}>
+                                  {rack.kode}
+                                  {rack.zona ? ` · ${rack.zona}` : ""}
+                                  {rack.rentang_ddc ? ` · DDC ${rack.rentang_ddc}` : ""}
+                                  {!rack.aktif ? " · nonaktif" : ""}
+                                </option>
+                              ))}
+                          </select>
+                        ) : (
+                          <span className="text-muted-foreground">{item.lokasi_rak}</span>
+                        )}
+                      </td>
                       <td className="py-3 px-4">
                         <Badge variant="outline" className="capitalize text-[11px]">
                           {item.status}
@@ -333,7 +416,7 @@ export default function EksemplarPage() {
                           <div className="flex items-center justify-end gap-2">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button type="button" variant="ghost" size="icon" aria-label={`Aksi eksemplar ${item.kode_barcode}`} className="h-8 w-8">
+                                <Button type="button" variant="ghost" size="icon" aria-label={`Aksi eksemplar ${item.kode_barcode}`} className="h-11 w-11">
                                   <MoreHorizontal className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>
@@ -354,7 +437,7 @@ export default function EksemplarPage() {
                                   e.target.value as "tersedia" | "rusak" | "hilang"
                                 )
                               }
-                              className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground disabled:opacity-50"
+                              className="min-h-11 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground disabled:opacity-50"
                             >
                               <option value="tersedia">Normal / Tersedia</option>
                               <option value="rusak">Rusak</option>

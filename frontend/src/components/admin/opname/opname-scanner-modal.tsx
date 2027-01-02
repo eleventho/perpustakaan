@@ -193,7 +193,7 @@ export function OpnameScannerModal({
         if (!dapatGunakanPemindaiOpname()) {
           setCameraState("error");
           setCameraError(
-            "Buka sesi ini melalui aplikasi BILIK yang terpasang di ponsel untuk menggunakan kamera."
+            "Buka sesi ini melalui aplikasi BILIK yang terpasang untuk menggunakan kamera."
           );
           return;
         }
@@ -213,14 +213,6 @@ export function OpnameScannerModal({
         scanner = new Html5QrcodeConstructor(readerId, {
           formatsToSupport: [
             Html5QrcodeSupportedFormats.QR_CODE,
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.CODE_39,
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.EAN_8,
-            Html5QrcodeSupportedFormats.UPC_A,
-            Html5QrcodeSupportedFormats.UPC_E,
-            Html5QrcodeSupportedFormats.CODABAR,
-            Html5QrcodeSupportedFormats.ITF,
           ],
           verbose: false,
         });
@@ -260,7 +252,7 @@ export function OpnameScannerModal({
                   title: result.title || "QR tidak dikenali",
                   detail:
                     result.detail ||
-                    "Barcode tidak cocok dengan eksemplar pada sesi ini. Pastikan label inventaris yang dipindai benar.",
+                    "QR Code tidak cocok dengan eksemplar pada sesi ini. Pastikan label inventaris yang dipindai benar.",
                 });
                 setHasilDiperluas(false);
                 beriUmpanBalikPindai(false);
@@ -271,7 +263,7 @@ export function OpnameScannerModal({
                 setFeedback({
                   title: "Pemindaian gagal",
                   detail:
-                    "Hasil barcode belum dapat diverifikasi. Coba pindai kembali.",
+                    "Hasil QR Code belum dapat diverifikasi. Coba pindai kembali.",
                 });
                 setHasilDiperluas(false);
                 beriUmpanBalikPindai(false);
@@ -451,10 +443,10 @@ export function OpnameScannerModal({
         className="bg-foreground fixed inset-0 top-0 left-0 z-[95] flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 text-white shadow-none sm:rounded-none sm:p-0"
       >
         <DialogTitle className="sr-only">
-          Pemindai QR dan Barcode Stock Opname
+          Pemindai QR Code Stock Opname
         </DialogTitle>
         <DialogDescription className="sr-only">
-          Kamera memindai barcode eksemplar dan memvalidasi hasilnya ke server.
+          Kamera memindai QR Code eksemplar dan memvalidasi hasilnya ke server.
         </DialogDescription>
 
         <header className="pointer-events-none absolute inset-x-0 top-0 z-20 grid grid-cols-[44px_1fr_44px] items-start gap-3 px-[max(1rem,env(safe-area-inset-left))] pt-[max(1rem,env(safe-area-inset-top))]">
@@ -582,7 +574,7 @@ export function OpnameScannerModal({
                 )}
               >
                 {isProcessing
-                  ? "Memvalidasi barcode..."
+                  ? "Memvalidasi QR Code..."
                   : feedback
                     ? feedback.title
                     : cameraState === "starting"

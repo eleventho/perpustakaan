@@ -25,7 +25,7 @@ import {
 
 const konfirmasiSchema = z.object({
   pengguna_id: z.string().min(1),
-  kode_barcode: z.string().trim().min(1),
+  kode_barcode: z.string().min(1),
   durasi_hari: durasiHariKonfirmasiSchema,
 });
 
@@ -63,11 +63,11 @@ export async function POST(request: NextRequest) {
       }
 
       const eksemplarAwal = await tx.eksemplar.findFirst({
-        where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
+        where: { kode_barcode: { equals: kode_barcode }, deleted_at: null },
         select: { id: true, buku_id: true },
       });
       if (!eksemplarAwal) {
-        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
+        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `QR Code ${kode_barcode} tidak terdaftar.` } };
       }
 
       kedaluwarsaDiproses = await prosesPengajuanKedaluwarsaMenjelangAksi(
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
         return { error: { status: 404, code: "USER_NOT_FOUND", title: "Warga Tidak Ditemukan", detail: "Data anggota tidak ditemukan." } };
       }
       if (!eksemplar) {
-        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
+        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `QR Code ${kode_barcode} tidak terdaftar.` } };
       }
 
       await kunciBukuSirkulasi(tx, eksemplar.buku_id);
@@ -264,7 +264,7 @@ export async function POST(request: NextRequest) {
         409,
         "CONCURRENT_REQUEST",
         "Data Sirkulasi Berubah",
-        "Data baru saja berubah. Muat ulang halaman dan pastikan identitas anggota serta barcode, lalu coba kembali."
+        "Data baru saja berubah. Muat ulang halaman dan pastikan identitas anggota serta QR Code, lalu coba kembali."
       );
     }
     console.error("Konfirmasi pinjam error:", err);

@@ -20,7 +20,7 @@ interface DataUlasanUntukSnapshot {
     slug: string;
     judul: string;
     penulis: string;
-    isbn: string;
+    isbn: string | null;
     nomor_panggil: string | null;
     cover_url: string;
   };
@@ -47,7 +47,7 @@ export interface SnapshotUlasan {
     slug: string;
     judul: string;
     penulis: string;
-    isbn: string;
+    isbn: string | null;
     nomor_panggil: string | null;
     cover_url: string;
   };
@@ -125,7 +125,7 @@ export function bacaSnapshotUlasan(value: Prisma.JsonValue | null): SnapshotUlas
     !isString(buku.slug) ||
     !isString(buku.judul) ||
     !isString(buku.penulis) ||
-    !isString(buku.isbn) ||
+    !isStringOrNull(buku.isbn) ||
     !isStringOrNull(buku.nomor_panggil) ||
     !isString(buku.cover_url)
   ) {

@@ -4,6 +4,7 @@ import * as React from "react";
 import { Eye, EyeOff, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { KontrolNotifikasiPerangkat } from "@/components/notifications/kontrol-notifikasi-perangkat";
 import { useAuth } from "@/lib/auth-context";
 import {
   PREFERENSI_NOTIFIKASI_DEFAULT,
@@ -199,6 +200,7 @@ export function TabPengaturanAkun({
         <h2 id="notifikasi-heading" className="hidden text-xl font-bold tracking-tight text-heading lg:block">
           Notifikasi
         </h2>
+        <KontrolNotifikasiPerangkat />
         <form
           onSubmit={simpanPreferensi}
           aria-labelledby="notifikasi-email-heading"

@@ -41,8 +41,8 @@ export async function POST(request: NextRequest) {
     const { buku_id, durasi_hari } = parsed.data;
     const penggunaId = sesi.pengguna.id;
     const [buku, kebijakan] = await Promise.all([
-      prisma.buku.findUnique({
-        where: { id: buku_id },
+      prisma.buku.findFirst({
+        where: { id: buku_id, archived_at: null },
         select: { id: true, judul: true },
       }),
       prisma.kebijakanSistem.findUnique({
@@ -115,6 +115,13 @@ export async function POST(request: NextRequest) {
       }
 
       await kunciBukuSirkulasi(tx, buku_id);
+      const bukuAktif = await tx.buku.findFirst({
+        where: { id: buku_id, archived_at: null },
+        select: { id: true },
+      });
+      if (!bukuAktif) {
+        return { error: { status: 404, code: "BOOK_NOT_FOUND", title: "Buku Tidak Ditemukan", detail: "Koleksi buku tidak ditemukan." } };
+      }
 
       const batasJam = kebijakan?.batas_pengambilan_jam ?? 24;
       const eksemplarTersedia = await tx.eksemplar.findFirst({

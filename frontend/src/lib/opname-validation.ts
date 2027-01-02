@@ -24,8 +24,18 @@ export const verifikasiKodeAksesSchema = z.object({
 });
 
 export const pindaiOpnameSchema = z.object({
-  kode_barcode: z.string().trim().min(1, "Barcode eksemplar wajib diisi."),
+  kode_barcode: z.string().min(1, "QR Code eksemplar wajib diisi."),
   kondisi: z.enum(["tersedia", "rusak"]),
+});
+
+export const batalkanVerifikasiOpnameSchema = z.object({
+  detail_ids: z
+    .array(z.string().uuid())
+    .min(1, "Pilih minimal satu eksemplar terverifikasi.")
+    .max(1000, "Pembatalan dibatasi maksimal 1.000 eksemplar sekaligus.")
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: "Daftar eksemplar tidak boleh berulang.",
+    }),
 });
 
 export const selesaiOpnameSchema = z.object({
@@ -82,10 +92,6 @@ export function normalizeOpnameStatus(status: string): OpnameStatus {
   return "berlangsung";
 }
 
-export function normalizeBarcode(raw: string): string {
-  return raw.trim().toUpperCase();
-}
-
 export function isLikelyIsbn(raw: string): boolean {
   const compact = raw.replace(/[-\s]/g, "").toUpperCase();
   if (/^97[89]\d{10}$/.test(compact)) return true;
@@ -94,9 +100,8 @@ export function isLikelyIsbn(raw: string): boolean {
 }
 
 export function isBilikInventoryBarcode(raw: string): boolean {
-  const normalized = normalizeBarcode(raw);
-  if (!normalized || isLikelyIsbn(normalized)) return false;
-  return /^[A-Z]{2,6}-\d{2,}(?:-[A-Z0-9]+)*$/.test(normalized);
+  if (!raw || isLikelyIsbn(raw)) return false;
+  return /^[A-Za-z]{2,6}-\d{2,}(?:-[A-Za-z0-9]+)*$/.test(raw);
 }
 
 export const OPNAME_STATUS_LABEL: Record<OpnameStatus, string> = {

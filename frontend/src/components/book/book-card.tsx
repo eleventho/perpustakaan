@@ -48,7 +48,6 @@ export function BookCard({
     : typeof book.rating === "number"
       ? book.rating
       : 0;
-
   const isCompact = layout === "horizontal";
 
   const handleFavoriteClick = async (e: React.MouseEvent) => {
@@ -188,7 +187,7 @@ export function BookCard({
         {/* Baris 3: Badge Kategori */}
         <div>
           <span className="inline-block rounded-md bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary truncate max-w-full">
-            {book.kategori_nama}
+            Tema: {book.kategori_nama}
           </span>
         </div>
       </div>

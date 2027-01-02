@@ -97,11 +97,11 @@ Tamu, kecuali kunjungan fisiknya juga dicatat.
 6. Jika anggota tidak ditemukan, sistem menolak pencatatan dan tidak mengubah
    kehadiran.
 
-Implementasi mencocokkan hasil pembaca dengan `nomor_induk`, `uid_rfid`, atau
-token NDEF lama. Web NFC memakai serial number kartu jika browser
-menyediakannya. UID yang tidak terdaftar ditolak tanpa meminta Admin
-memasangkan kartu dari Buku Tamu. Warga hanya dapat dicatat satu kali pada
-setiap sesi tanggal yang sama. Tap pertama yang sah dipertahankan.
+Implementasi mencocokkan hasil reader USB HID dengan `nomor_induk` atau
+`uid_rfid`. UID yang tidak terdaftar ditolak; Admin tidak memasangkan kartu dari
+Buku Tamu. Web NFC dan token NDEF lama tidak digunakan. Warga hanya dapat
+dicatat satu kali pada setiap sesi tanggal yang sama. Tap pertama yang sah
+dipertahankan.
 
 ### 4.2 Pencatatan manual
 
@@ -278,4 +278,4 @@ dan agenda lintas Admin. Jangan menjalankan seed untuk mengaktifkan fitur.
 - [FullCalendar Event Object](https://fullcalendar.io/docs/event-object) dan [Event Parsing](https://fullcalendar.io/docs/event-parsing), sebagai referensi pemodelan agenda dan tanggal acara.
 - [Dokumentasi tanggal dan waktu PostgreSQL](https://www.postgresql.org/docs/current/datatype-datetime.html), sebagai referensi pembedaan tanggal kalender dan timestamp kunjungan.
 - [Spesifikasi teknis backend](spesifikasi-backend.md), untuk kondisi implementasi Buku Tamu yang sudah ada.
-- [Integrasi perangkat RFID dan Barcode](integrasi-perangkat-rfid-dan-barcode.md), untuk alur pembaca kartu saat ini dan kebutuhan pemetaan UID jika hasil reader berbeda dari nomor induk.
+- [Integrasi perangkat RFID dan QR Code](integrasi-perangkat-rfid-dan-qr-code.md), untuk alur pembaca kartu saat ini dan kebutuhan pemetaan UID jika hasil reader berbeda dari nomor induk.

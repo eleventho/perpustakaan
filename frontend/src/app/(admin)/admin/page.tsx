@@ -244,7 +244,7 @@ export default function AdminDashboardPage() {
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-foreground truncate">{b.judul}</p>
                       <p className="text-[11px] text-muted-foreground truncate">
-                        {b.penulis} · {b.kategori_nama}
+                        {b.penulis} · Tema: {b.kategori_nama}
                       </p>
                     </div>
                     <Badge variant="secondary" className="text-[11px] shrink-0">

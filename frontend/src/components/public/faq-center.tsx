@@ -81,7 +81,7 @@ const FAQ_ITEMS: FaqItem[] = [
     kategoriLabel: "Cara Pinjam",
     pertanyaan: "Bagaimana cara meminjam buku melalui BILIK?",
     jawaban:
-      "Masuk dengan akun warga Anda, pilih buku yang berstatus Tersedia di katalog, lalu tekan tombol Ajukan Peminjaman. Setelah pengajuan dibuat, datang ke Meja Sirkulasi sebelum tenggat yang tercantum di Profil dengan membawa kartu identitas/NIS untuk pemindaian barcode eksemplar oleh Admin.",
+      "Masuk dengan akun warga Anda, pilih buku yang berstatus Tersedia di katalog, lalu tekan tombol Ajukan Peminjaman. Setelah pengajuan dibuat, datang ke Meja Sirkulasi sebelum tenggat yang tercantum di Profil dengan membawa kartu identitas/NIS untuk pemindaian QR Code eksemplar oleh Admin.",
   },
   {
     id: "faq-2",

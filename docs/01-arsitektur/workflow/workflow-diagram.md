@@ -107,10 +107,10 @@ flowchart TB
         A_Switch --> A_Dash
 
         subgraph A_MODUL ["Modul Sidebar Admin"]
-            M_Sirkulasi["Meja Sirkulasi<br/>- Klaim Pengajuan Online<br/>  Scan Kartu + Barcode BK-xxxx<br/>- Pinjam Langsung Offline<br/>  Scan Kartu + Barcode Tersedia<br/>- Pengembalian Buku Fisik<br/>  Pilih Kondisi: Baik/Rusak/Hilang<br/>- Denda Rp500 saat terlambat, lalu tiap 24 jam"]:::adminAksi
+            M_Sirkulasi["Meja Sirkulasi<br/>- Klaim Pengajuan Online<br/>  Scan Kartu + QR Code BK-xxxx<br/>- Pinjam Langsung Offline<br/>  Scan Kartu + QR Code Tersedia<br/>- Pengembalian Buku Fisik<br/>  Pilih Kondisi: Baik/Rusak/Hilang<br/>- Denda Rp500 saat terlambat, lalu tiap 24 jam"]:::adminAksi
             M_Perpanjangan["Konfirmasi Perpanjangan<br/>- Lihat Alasan Warga<br/>- Setujui / Ubah Hari via Stepper<br/>- Tolak dengan Alasan + Commit"]:::adminAksi
-            M_Katalog["Koleksi & Eksemplar<br/>- CRUD Master Buku & Kategori<br/>- CRUD Eksemplar Fisik<br/>- Cetak Label Barcode BK-xxxx"]:::adminAksi
-            M_Opname["Stock Opname Fast-Scan<br/>- Buat Sesi Baru<br/>- Pindai Barcode Beruntun<br/>- Tinjau Selisih / Diff<br/>- Commit Opname + Pesan"]:::adminAksi
+            M_Katalog["Koleksi & Eksemplar<br/>- CRUD Master Buku & Kategori<br/>- CRUD Eksemplar Fisik<br/>- Pindai QR Code ID eksemplar"]:::adminAksi
+            M_Opname["Stock Opname Fast-Scan<br/>- Buat Sesi Baru<br/>- Pindai QR Code Beruntun<br/>- Tinjau Selisih / Diff<br/>- Commit Opname + Pesan"]:::adminAksi
             M_Denda["Denda & Pelunasan<br/>- Konfirmasi Lunas Tunai<br/>- Koreksi Nominal Tunggal/Batch<br/>- Pembebasan Denda + Commit"]:::adminAksi
             M_Anggota["Keanggotaan & Blokir<br/>- CRUD Akun Warga<br/>- Buka Blokir Permanen<br/>- Soft Delete Lulus/Pindah<br/>- Hard Delete Salah Buat"]:::adminAksi
             M_Kebijakan["Pengaturan Kebijakan Sistem<br/>- Tarif Denda per 24 Jam<br/>- Durasi Pinjam Default<br/>- Kuota Maks Buku Aktif<br/>- Batas Pengambilan 24 Jam<br/>- Kapasitas Antrean FIFO"]:::adminAksi
@@ -160,7 +160,7 @@ flowchart TB
     %% RELASI LINTAS ZONA: Interaksi Fisik Warga <-> Meja Admin
     %% ============================================================
     W_Ajuan == "Warga Datang ke Perpustakaan<br/>Tunjukkan Kartu Anggota + Buku Fisik" ==> M_Sirkulasi
-    M_Sirkulasi == "Admin Scan Kartu & Barcode<br/>Ubah Status: direservasi -> dipinjam" ==> DB_Pinjam
+    M_Sirkulasi == "Admin Scan Kartu & QR Code<br/>Ubah Status: direservasi -> dipinjam" ==> DB_Pinjam
     W_PinjamanSaya == "Warga Kembalikan Buku Fisik" ==> M_Sirkulasi
     M_Sirkulasi == "Admin Proses Kembali<br/>Cek Denda + Trigger FIFO jika Baik" ==> DB_FIFO
 
@@ -217,4 +217,4 @@ flowchart TB
 2. **Setiap mutasi sensitif oleh Admin wajib menyertakan `pesan_commit`** dan dicatat ke `log_audit` yang bersifat *immutable* (dilindungi `REVOKE UPDATE, DELETE` + trigger DB).
 3. **Transaksi lintas tabel wajib atomik** (`BEGIN ... COMMIT / ROLLBACK`) dengan penguncian `FOR UPDATE SKIP LOCKED` untuk alokasi eksemplar dan promosi antrean FIFO.
 4. **Kegagalan email tidak boleh membatalkan transaksi bisnis utama.** Simpan ke `antrean_email` lalu proses asinkron.
-5. **Referensi detail per endpoint, validasi SQL, dan error code:** Lihat [workflow-peran-backend.md](workflow-peran-backend.md).
+5. **Referensi detail per endpoint, validasi SQL, dan error code:** Lihat [workflow-peran-backend.md](../workflow-peran-backend.md).

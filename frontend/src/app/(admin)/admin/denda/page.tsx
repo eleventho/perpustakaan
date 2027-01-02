@@ -462,7 +462,7 @@ export default function DendaAdminPage() {
                   </label>
                 </th>
                 <th scope="col" className="py-3 px-4">Warga</th>
-                <th scope="col" className="py-3 px-4">Buku &amp; Barcode</th>
+                <th scope="col" className="py-3 px-4">Buku &amp; QR Code</th>
                 <th scope="col" className="py-3 px-4">Keterlambatan</th>
                 <th scope="col" className="py-3 px-4">Nominal</th>
                 <th scope="col" className="py-3 px-4">Status</th>
@@ -591,7 +591,7 @@ export default function DendaAdminPage() {
                 { label: "Nomor induk", value: detailDenda.nomor_induk },
                 { label: "Keterangan warga", value: detailDenda.keterangan_warga },
                 { label: "Judul buku", value: detailDenda.judul_buku },
-                { label: "Barcode", value: detailDenda.kode_barcode },
+                { label: "QR Code", value: detailDenda.kode_barcode },
                 {
                   label: "Keterlambatan",
                   value: `${detailDenda.jumlah_hari_terlambat} periode`,

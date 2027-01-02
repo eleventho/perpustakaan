@@ -215,7 +215,7 @@ function DaftarPeminjamanContent() {
     const rows = pinjaman.filter((item) => selectedIds.has(item.id));
     eksporCsv(
       [
-        ["kode_pinjaman", "peminjam", "nomor_induk", "buku", "barcode", "status"],
+        ["kode_pinjaman", "peminjam", "nomor_induk", "buku", "QR Code", "status"],
         ...rows.map((item) => [
           item.kode_pinjaman,
           item.nama_peminjam,
@@ -298,7 +298,7 @@ function DaftarPeminjamanContent() {
         { label: "Nomor induk", value: detailTarget.row.nomor_induk },
         { label: "Keterangan warga", value: detailTarget.row.keterangan_warga },
         { label: "Judul buku", value: detailTarget.row.judul_buku },
-        { label: "Barcode eksemplar", value: detailTarget.row.kode_barcode },
+        { label: "QR Code eksemplar", value: detailTarget.row.kode_barcode },
         { label: "Tanggal pinjam", value: formatTanggal(detailTarget.row.tanggal_pinjam) },
         { label: "Jatuh tempo", value: formatTanggal(detailTarget.row.tanggal_jatuh_tempo) },
         { label: "Tanggal kembali", value: formatTanggal(detailTarget.row.tanggal_kembali) },
@@ -313,7 +313,7 @@ function DaftarPeminjamanContent() {
           { label: "Nomor induk", value: detailTarget.row.nomor_induk },
           { label: "Keterangan warga", value: detailTarget.row.keterangan_warga },
           { label: "Judul buku", value: detailTarget.row.judul_buku },
-          { label: "Barcode eksemplar", value: detailTarget.row.kode_barcode || "Belum dialokasikan" },
+          { label: "QR Code eksemplar", value: detailTarget.row.kode_barcode || "Belum dialokasikan" },
           { label: "Waktu pengajuan", value: formatTanggal(detailTarget.row.created_at) },
           { label: "Batas pengambilan", value: formatTanggal(detailTarget.row.waktu_tenggat) },
           { label: "Alasan penolakan atau pembatalan", value: detailTarget.row.alasan_batal || "Tidak ada" },
@@ -347,11 +347,11 @@ function DaftarPeminjamanContent() {
                 setSelectedIds(new Set());
                 setSelectedPengajuanIds(new Set());
               }}
-              placeholder="Cari peminjam, buku, atau barcode..."
+              placeholder="Cari peminjam, buku, atau QR Code..."
               className="min-h-11 w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             />
             <label htmlFor="cari-peminjaman" className="sr-only">
-              Cari peminjam, buku, atau barcode
+              Cari peminjam, buku, atau QR Code
             </label>
           </div>
           <div className="flex flex-col gap-1.5 sm:w-52">
@@ -435,7 +435,7 @@ function DaftarPeminjamanContent() {
                       </label>
                     </th>
                     <th className="px-4 py-3">Warga</th>
-                    <th className="px-4 py-3">Buku &amp; barcode</th>
+                    <th className="px-4 py-3">Buku &amp; QR Code</th>
                     <th className="px-4 py-3">Batas pengambilan</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Aksi</th>
@@ -568,7 +568,7 @@ function DaftarPeminjamanContent() {
                       </label>
                     </th>
                     <th className="px-4 py-3">Peminjam</th>
-                    <th className="px-4 py-3">Buku &amp; barcode</th>
+                    <th className="px-4 py-3">Buku &amp; QR Code</th>
                     <th className="px-4 py-3">Tgl pinjam</th>
                     <th className="px-4 py-3">Jatuh tempo</th>
                     <th className="px-4 py-3">Status</th>

@@ -1,0 +1,65 @@
+metadata:
+  generated: "2027-01-02"
+  source_spec: "docs/07-perencanaan-modernisasi-katalog/10-kebutuhan-implementasi-v1.md"
+  target_plan: "docs/07-perencanaan-modernisasi-katalog/04-plan.md"
+
+summary:
+  total_requirements: 12
+  covered_requirements: 12
+  missing_requirements: 0
+  coverage_percentage: 100.0
+
+requirements:
+  - req_id: "REQ-001"
+    req_description: "ID Eksemplar mengikuti nilai QR fisik secara persis; create Buku tidak membuat item."
+    plan_mapping:
+      items: ["1.1", "5.1"]
+  - req_id: "REQ-002"
+    req_description: "ISBN opsional; ISBN yang diisi divalidasi dengan check digit."
+    plan_mapping:
+      items: ["6.1"]
+  - req_id: "REQ-003"
+    req_description: "Buku Arsip dapat dipulihkan dan tersembunyi dari alur warga."
+    plan_mapping:
+      items: ["2.1", "4.1", "5.1"]
+  - req_id: "REQ-004"
+    req_description: "Reservasi aktif dibatalkan dengan alasan dan notifikasi saat pengarsipan."
+    plan_mapping:
+      items: ["2.1"]
+  - req_id: "REQ-005"
+    req_description: "Hapus permanen dibedakan dari arsip dan diblokir bila ada riwayat."
+    plan_mapping:
+      items: ["2.1"]
+  - req_id: "REQ-006"
+    req_description: "Filter warga konsisten; filter DDC publik hanya memakai klasifikasi terverifikasi."
+    plan_mapping:
+      items: ["4.1"]
+  - req_id: "REQ-007"
+    req_description: "Ranking relevansi pencarian deterministik dengan pagination stabil."
+    plan_mapping:
+      items: ["4.1"]
+  - req_id: "REQ-008"
+    req_description: "Terpopuler menggunakan pinjaman 90 hari dan mensyaratkan stok tersedia."
+    plan_mapping:
+      items: ["4.1"]
+  - req_id: "REQ-009"
+    req_description: "Katalog Buku, Eksemplar, dan Lokasi Rak tetap memiliki tanggung jawab terpisah."
+    plan_mapping:
+      items: ["5.1"]
+  - req_id: "REQ-010"
+    req_description: "Stock opname tidak dirombak; resolver scan tetap exact-match."
+    plan_mapping:
+      items: ["1.1"]
+  - req_id: "REQ-011"
+    req_description: "Relasi sirkulasi, denda, ulasan, favorit, dan literasi tetap terjaga."
+    plan_mapping:
+      items: ["1.1", "2.1", "4.1"]
+  - req_id: "REQ-012"
+    req_description: "OpenAPI dan generated schema cocok dengan implementasi serta kompatibel."
+    plan_mapping:
+      items: ["3.1"]
+
+missing_requirements: []
+orphan_plan_items: []
+validation:
+  passed: true

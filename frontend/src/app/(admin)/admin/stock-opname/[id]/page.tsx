@@ -7,6 +7,8 @@ import {
   Ban,
   CheckCircle2,
   ChevronDown,
+  MoreHorizontal,
+  RotateCcw,
   ScanLine,
   Search,
 } from "lucide-react";
@@ -50,6 +52,8 @@ type FilterMode =
   | "terverifikasi"
   | "rusak"
   | "hilang";
+
+const MAX_BULK_VERIFICATION_CANCELLATION = 1000;
 
 type OpnameDetailLoadResult =
   | { kind: "found"; data: OpnameSesiDetail }
@@ -108,6 +112,13 @@ export default function StockOpnameDetailPage({
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const [filterMode, setFilterMode] = React.useState<FilterMode>("semua");
+  const [selectedVerificationIds, setSelectedVerificationIds] = React.useState<
+    string[]
+  >([]);
+  const [pendingVerificationCancellation, setPendingVerificationCancellation] =
+    React.useState<string[] | null>(null);
+  const [isCancellingVerification, setIsCancellingVerification] =
+    React.useState(false);
 
   const [aksesDiperlukan, setAksesDiperlukan] = React.useState(false);
   const [aksesDibuka, setAksesDibuka] = React.useState(false);
@@ -182,6 +193,13 @@ export default function StockOpnameDetailPage({
         return;
       }
       setSesi(result.data);
+      setSelectedVerificationIds((selected) =>
+        selected.filter((selectedId) =>
+          result.data.detail.some(
+            (row) => row.id === selectedId && row.sudah_dipindai
+          )
+        )
+      );
       setAksesDibuka(true);
       setAksesDiperlukan(false);
       setNotFoundError(false);
@@ -288,7 +306,7 @@ export default function StockOpnameDetailPage({
     if (!dapatGunakanPemindaiOpname()) {
       toast({
         message:
-          "Untuk memindai barcode, pasang BILIK di ponsel lalu buka dari ikon aplikasinya.",
+          "Untuk memindai QR Code, buka BILIK dari ikon aplikasi yang sudah terpasang.",
         variant: "info",
       });
       return;
@@ -326,7 +344,7 @@ export default function StockOpnameDetailPage({
             title: json?.title || "QR Tidak Dikenali",
             detail:
               json?.detail ||
-              "Kode yang dipindai bukan barcode eksemplar BILIK. Pastikan kamu memindai label barcode inventaris, bukan barcode ISBN buku.",
+              "Kode yang dipindai bukan QR Code eksemplar BILIK. Pastikan kamu memindai QR Code inventaris eksemplar, bukan ISBN buku.",
           };
           setLastError(errInfo);
           return { ok: false, ...errInfo };
@@ -519,6 +537,62 @@ export default function StockOpnameDetailPage({
     });
   }, [sesi, searchQuery, filterMode]);
 
+  const selectedVisibleIds = selectedVerificationIds.filter((selectedId) =>
+    filteredDetail.some((row) => row.id === selectedId && row.sudah_dipindai)
+  );
+
+  const handleCancelVerification = async () => {
+    if (!pendingVerificationCancellation?.length || isCancellingVerification) {
+      return;
+    }
+    setIsCancellingVerification(true);
+    try {
+      const response = await fetch(
+        `/api/v1/admin/opname/${id}/batalkan-verifikasi`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            detail_ids: pendingVerificationCancellation,
+          }),
+        }
+      );
+      const json = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast({
+          message:
+            json?.detail || "Gagal membatalkan hasil verifikasi eksemplar.",
+          variant: "error",
+        });
+        if (response.status === 409) await loadDetail();
+        return;
+      }
+
+      const jumlah = json?.data?.jumlah_dibatalkan;
+      if (typeof jumlah !== "number") {
+        toast({
+          message: "Respons pembatalan verifikasi dari server tidak valid.",
+          variant: "error",
+        });
+        return;
+      }
+      setPendingVerificationCancellation(null);
+      setSelectedVerificationIds([]);
+      toast({
+        message: `Verifikasi ${jumlah} eksemplar dibatalkan.`,
+        variant: "success",
+      });
+      await loadDetail();
+    } catch {
+      toast({
+        message: "Koneksi ke server gagal saat membatalkan verifikasi.",
+        variant: "error",
+      });
+    } finally {
+      setIsCancellingVerification(false);
+    }
+  };
+
   if (isLoading && !sesi) {
     return (
       <div className="space-y-4">
@@ -633,6 +707,17 @@ export default function StockOpnameDetailPage({
   const isActive = sesi.status === "berlangsung";
   const isFinalized =
     sesi.status === "menunggu_konfirmasi" || sesi.status === "dikonfirmasi";
+  const canCancelVerification =
+    filterMode === "terverifikasi" &&
+    (isActive || sesi.status === "menunggu_konfirmasi");
+  const visibleVerifiedIds = filteredDetail
+    .filter((row) => row.sudah_dipindai)
+    .map((row) => row.id);
+  const allVisibleVerifiedSelected =
+    visibleVerifiedIds.length > 0 &&
+    visibleVerifiedIds.every((detailId) =>
+      selectedVisibleIds.includes(detailId)
+    );
   const needsAccessUnlock =
     isActive &&
     (aksesDiperlukan || (sesi.punya_kode_akses && !aksesDibuka));
@@ -717,7 +802,7 @@ export default function StockOpnameDetailPage({
                   <Button
                     type="button"
                     disabled={needsAccessUnlock}
-                    className="min-h-[44px] gap-2 font-semibold"
+                    className="min-h-11 gap-2 font-semibold"
                   >
                     <ScanLine className="h-4 w-4" />
                     <span>Scan QR</span>
@@ -744,7 +829,7 @@ export default function StockOpnameDetailPage({
                 type="button"
                 variant="outline"
                 onClick={() => setIsFinishOpen(true)}
-                className="min-h-[44px] font-semibold"
+                className="min-h-11 font-semibold"
               >
                 Selesaikan Sesi
               </Button>
@@ -753,7 +838,7 @@ export default function StockOpnameDetailPage({
                 type="button"
                 variant="ghost"
                 onClick={() => setIsCancelOpen(true)}
-                className="min-h-[44px] text-destructive hover:bg-danger-bg hover:text-danger-fg gap-1.5"
+                className="min-h-11 text-destructive hover:bg-danger-bg hover:text-danger-fg gap-1.5"
               >
                 <Ban className="h-4 w-4" />
                 <span>Batalkan</span>
@@ -765,7 +850,7 @@ export default function StockOpnameDetailPage({
             <Button
               type="button"
               onClick={() => setIsConfirmOpen(true)}
-              className="min-h-[44px] gap-1.5 font-semibold"
+              className="min-h-11 gap-1.5 font-semibold"
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>Konfirmasi Hasil</span>
@@ -880,8 +965,11 @@ export default function StockOpnameDetailPage({
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari barcode, judul buku, atau admin..."
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setSelectedVerificationIds([]);
+            }}
+            placeholder="Cari QR Code, judul buku, atau admin..."
             className="w-full min-h-11 rounded-lg border border-border bg-card pl-9 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
@@ -899,7 +987,10 @@ export default function StockOpnameDetailPage({
             <button
               key={item.id}
               type="button"
-              onClick={() => setFilterMode(item.id)}
+              onClick={() => {
+                setFilterMode(item.id);
+                setSelectedVerificationIds([]);
+              }}
               className={cn(
                 "min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer",
                 filterMode === item.id
@@ -912,6 +1003,27 @@ export default function StockOpnameDetailPage({
           ))}
         </div>
       </div>
+
+      {canCancelVerification && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            {selectedVisibleIds.length} eksemplar dipilih
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={selectedVisibleIds.length === 0}
+            onClick={() =>
+              setPendingVerificationCancellation(selectedVisibleIds)
+            }
+            className="min-h-9 gap-1.5"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Batalkan verifikasi
+          </Button>
+        </div>
+      )}
 
       {/* Tabel Snapshot Eksemplar */}
       <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
@@ -927,20 +1039,50 @@ export default function StockOpnameDetailPage({
             </caption>
             <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
               <tr>
-                <th scope="col" className="py-3 px-4 whitespace-nowrap">Barcode</th>
+                {canCancelVerification && (
+                  <th scope="col" className="w-10 py-3 px-3">
+                    <input
+                      type="checkbox"
+                      aria-label="Pilih semua eksemplar terverifikasi yang terlihat"
+                      checked={allVisibleVerifiedSelected}
+                      disabled={
+                        visibleVerifiedIds.length >
+                        MAX_BULK_VERIFICATION_CANCELLATION
+                      }
+                      onChange={(event) =>
+                        setSelectedVerificationIds(
+                          event.target.checked ? visibleVerifiedIds : []
+                        )
+                      }
+                      title={
+                        visibleVerifiedIds.length >
+                        MAX_BULK_VERIFICATION_CANCELLATION
+                          ? "Pilih maksimal 1.000 eksemplar per aksi"
+                          : undefined
+                      }
+                      className="h-4 w-4 cursor-pointer accent-primary"
+                    />
+                  </th>
+                )}
+                <th scope="col" className="py-3 px-4 whitespace-nowrap">QR Code</th>
                 <th scope="col" className="py-3 px-4">Judul Buku</th>
                 <th scope="col" className="py-3 px-4 whitespace-nowrap">Status Awal</th>
                 <th scope="col" className="py-3 px-4 whitespace-nowrap">Hasil Pemeriksaan</th>
                 <th scope="col" className="py-3 px-4 whitespace-nowrap">Status Verifikasi</th>
                 <th scope="col" className="py-3 px-4 whitespace-nowrap">Admin Pemeriksa</th>
                 <th scope="col" className="py-3 px-4 whitespace-nowrap">Waktu Verifikasi</th>
+                {canCancelVerification && (
+                  <th scope="col" className="w-12 py-3 px-3 text-right">
+                    <span className="sr-only">Aksi</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {filteredDetail.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={7 + (canCancelVerification ? 2 : 0)}
                     className="py-10 px-4 text-center text-muted-foreground"
                   >
                     Tidak ada eksemplar yang cocok dengan filter saat ini.
@@ -955,6 +1097,39 @@ export default function StockOpnameDetailPage({
                       row.sudah_dipindai ? "bg-primary-soft/30" : "hover:bg-muted/30"
                     )}
                   >
+                    {canCancelVerification && (
+                      <td className="py-3 px-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih ${row.kode_barcode}`}
+                          checked={selectedVisibleIds.includes(row.id)}
+                          onChange={(event) =>
+                            {
+                              if (
+                                event.target.checked &&
+                                selectedVisibleIds.length >=
+                                  MAX_BULK_VERIFICATION_CANCELLATION
+                              ) {
+                                toast({
+                                  message:
+                                    "Maksimal 1.000 eksemplar dapat dipilih per aksi.",
+                                  variant: "info",
+                                });
+                                return;
+                              }
+                              setSelectedVerificationIds((selected) =>
+                                event.target.checked
+                                  ? [...selected, row.id]
+                                  : selected.filter(
+                                      (selectedId) => selectedId !== row.id
+                                    )
+                              );
+                            }
+                          }
+                          className="h-4 w-4 cursor-pointer accent-primary"
+                        />
+                      </td>
+                    )}
                     <td className="py-3 px-4 font-mono font-bold text-heading whitespace-nowrap">
                       {row.kode_barcode}
                     </td>
@@ -997,6 +1172,34 @@ export default function StockOpnameDetailPage({
                           })
                         : "-"}
                     </td>
+                    {canCancelVerification && (
+                      <td className="py-2 px-3 text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              aria-label={`Aksi untuk ${row.kode_barcode}`}
+                              className="h-9 w-9"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onClick={() =>
+                                setPendingVerificationCancellation([row.id])
+                              }
+                              className="min-h-10 cursor-pointer"
+                            >
+                              <RotateCcw className="mr-2 h-4 w-4" />
+                              Batalkan verifikasi
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -1070,7 +1273,7 @@ export default function StockOpnameDetailPage({
               variant="outline"
               disabled={isFinishing}
               onClick={() => setIsFinishOpen(false)}
-              className="min-h-[44px]"
+              className="min-h-11"
             >
               Batal
             </Button>
@@ -1083,9 +1286,58 @@ export default function StockOpnameDetailPage({
               loading={isFinishing}
               loadingText="Menyelesaikan..."
               onClick={handleFinishSession}
-              className="min-h-[44px] font-semibold"
+              className="min-h-11 font-semibold"
             >
               Ya, Selesaikan Sesi
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={pendingVerificationCancellation !== null}
+        onOpenChange={(open) => {
+          if (!isCancellingVerification && !open) {
+            setPendingVerificationCancellation(null);
+          }
+        }}
+      >
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Batalkan hasil verifikasi?</DialogTitle>
+            <DialogDescription className="leading-relaxed">
+              {pendingVerificationCancellation?.length === 1
+                ? `Yakin ingin membatalkan hasil verifikasi ${
+                    sesi.detail.find(
+                      (row) => row.id === pendingVerificationCancellation[0]
+                    )?.kode_barcode ?? "eksemplar ini"
+                  }?`
+                : `Yakin ingin membatalkan hasil verifikasi ${
+                    pendingVerificationCancellation?.length ?? 0
+                  } eksemplar?`}
+              {" "}Eksemplar akan kembali menjadi belum terverifikasi.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isCancellingVerification}
+              onClick={() => setPendingVerificationCancellation(null)}
+              className="min-h-11"
+            >
+              Tidak
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isCancellingVerification}
+              loading={isCancellingVerification}
+              loadingText="Membatalkan..."
+              onClick={handleCancelVerification}
+              className="min-h-11 font-semibold"
+            >
+              Ya, Batalkan
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1148,7 +1400,7 @@ export default function StockOpnameDetailPage({
               variant="outline"
               disabled={isCancelling}
               onClick={() => setIsCancelOpen(false)}
-              className="min-h-[44px]"
+              className="min-h-11"
             >
               Kembali
             </Button>
@@ -1162,7 +1414,7 @@ export default function StockOpnameDetailPage({
               loading={isCancelling}
               loadingText="Membatalkan..."
               onClick={handleCancelSession}
-              className="min-h-[44px] font-semibold"
+              className="min-h-11 font-semibold"
             >
               Ya, Batalkan Sesi
             </Button>

@@ -1,0 +1,64 @@
+metadata:
+  generated: "2027-01-02"
+  source_plan: "docs/07-perencanaan-modernisasi-katalog/04-plan.md"
+  target_tasks: "Task checklist embedded in docs/07-perencanaan-modernisasi-katalog/04-plan.md"
+
+summary:
+  total_plan_items: 6
+  covered_plan_items: 6
+  missing_plan_items: 0
+  coverage_percentage: 100.0
+  total_tasks_generated: 15
+  completed_tasks: 15
+  orphan_tasks: 0
+
+plan_mappings:
+  - plan_item: "1.1"
+    task_ids: ["T001", "T002", "T003", "T015"]
+  - plan_item: "2.1"
+    task_ids: ["T004", "T005", "T006", "T008", "T012", "T015"]
+  - plan_item: "3.1"
+    task_ids: ["T014", "T015"]
+  - plan_item: "4.1"
+    task_ids: ["T008", "T009", "T010", "T011", "T015"]
+  - plan_item: "5.1"
+    task_ids: ["T003", "T011", "T012", "T013", "T015"]
+  - plan_item: "6.1"
+    task_ids: ["T004", "T007", "T015"]
+
+task_status:
+  - task_id: "T001"
+    status: "done"
+  - task_id: "T002"
+    status: "done"
+  - task_id: "T003"
+    status: "done"
+  - task_id: "T004"
+    status: "done"
+  - task_id: "T005"
+    status: "done"
+  - task_id: "T006"
+    status: "done"
+  - task_id: "T007"
+    status: "done"
+  - task_id: "T008"
+    status: "done"
+  - task_id: "T009"
+    status: "done"
+  - task_id: "T010"
+    status: "done"
+  - task_id: "T011"
+    status: "done"
+  - task_id: "T012"
+    status: "done"
+  - task_id: "T013"
+    status: "done"
+  - task_id: "T014"
+    status: "done"
+  - task_id: "T015"
+    status: "done"
+
+missing_plan_items: []
+orphan_tasks: []
+validation:
+  passed: true

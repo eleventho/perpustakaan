@@ -2,7 +2,7 @@
 
 **Status:** Spesifikasi perilaku. Belum semua alur pemindaian otomatis tersambung ke halaman dan API masing-masing.
 
-Dokumen ini menjelaskan bagaimana hasil pemindaian kartu warga dan barcode eksemplar diproses sesuai kegiatan yang sedang aktif. Dokumen ini melengkapi kontrak di [README API](./README.md), aturan bisnis di [Aturan Bisnis](../01-arsitektur/aturan-bisnis.md), serta batas otorisasi dan transaksi di [Spesifikasi Backend](../01-arsitektur/spesifikasi-backend.md).
+Dokumen ini menjelaskan bagaimana hasil pemindaian kartu warga dan QR Code eksemplar diproses sesuai kegiatan yang sedang aktif. Dokumen ini melengkapi kontrak di [README API](./README.md), aturan bisnis di [Aturan Bisnis](../01-arsitektur/aturan-bisnis.md), serta batas otorisasi dan transaksi di [Spesifikasi Backend](../01-arsitektur/spesifikasi-backend.md).
 
 Isi dokumen membedakan:
 
@@ -26,7 +26,7 @@ Reader -> Browser BILIK -> endpoint sesuai kegiatan aktif -> pemeriksaan databas
 Prinsip yang wajib dipertahankan:
 
 1. **Konteks aktif menentukan arti scan.** Reader yang sama dapat dipakai untuk meminjam buku, mengembalikan buku, mencatat bacaan, buku tamu, atau stock opname. Nilai scan saja tidak cukup untuk memilih proses.
-2. **Konteks ditentukan oleh halaman, tab, sesi, dan dialog aktif.** Contohnya, barcode pada tab peminjaman diperiksa sebagai calon pinjaman, sedangkan barcode pada dialog bacaan dicari sebagai buku yang dibaca.
+2. **Konteks ditentukan oleh halaman, tab, sesi, dan dialog aktif.** Contohnya, QR Code pada tab peminjaman diperiksa sebagai calon pinjaman, sedangkan QR Code pada dialog bacaan dicari sebagai buku yang dibaca.
 3. **Tidak ada pemrosesan lintas halaman secara diam-diam.** Jika tidak ada kegiatan pemindaian yang sedang aktif, scan diabaikan atau UI menampilkan pemberitahuan singkat untuk membuka halaman yang sesuai. Scan di halaman lain tidak otomatis diperlakukan sebagai pengajuan pinjam.
 4. **Kolom manual tetap menjadi pilihan cadangan.** Input manual dan input reader memakai pemeriksaan API yang sama. Keduanya tidak boleh menghasilkan aturan bisnis berbeda.
 5. **Frontend menangkap input dan menampilkan hasil.** Browser tetap menjadi penghubung perangkat reader ke API. Pencocokan database, izin, kelayakan, status transaksi, dan mutasi dijalankan atau dipastikan ulang oleh backend.
@@ -39,8 +39,8 @@ Prinsip yang wajib dipertahankan:
 Perilaku API tidak bergantung pada jenis reader, tetapi cara browser menerima nilainya bergantung pada perangkat:
 
 - Reader USB yang bertindak seperti keyboard mengirim rangkaian karakter. Integrasi menangkap satu hasil lengkap, misalnya berdasarkan akhiran yang dikirim reader, lalu mengirimkannya otomatis ke API.
-- Reader NFC melalui Web NFC mengirim UID kartu atau data NDEF yang dikenali. Akses browser dapat memerlukan izin pengguna, koneksi aman, dan dukungan perangkat.
-- Kamera untuk Stock Opname mengirim barcode melalui pemindai kamera yang sudah tersedia pada halaman sesi.
+- RFID Reader USB HID mengirim UID kartu; BILIK mencocokkannya dengan data warga tanpa meminta izin perangkat.
+- Kamera untuk Stock Opname mengirim QR Code melalui pemindai kamera yang sudah tersedia pada halaman sesi.
 - Kolom manual tetap dapat digunakan jika reader tidak tersedia atau tidak terbaca.
 
 Jika perangkat tidak dapat mengirim nilai lengkap atau tidak mengirim penanda akhir scan, integrasi reader harus menentukan cara menangkap satu hasil dengan aman. Jangan menebak batas scan dengan mengirim setiap karakter ke backend.
@@ -54,7 +54,7 @@ Urutan konteks yang digunakan:
 3. Jika sesi yang dibutuhkan belum aktif, sudah selesai, atau aksesnya tidak sah, backend menolak pemrosesan.
 4. Jika tidak ada konteks pemindaian yang sesuai, jangan meneruskan scan ke operasi lain.
 
-| Konteks aktif | Kartu warga | Barcode eksemplar |
+| Konteks aktif | Kartu warga | QR Code eksemplar |
 |---|---|---|
 | Sirkulasi, tab Peminjaman | Cari warga, periksa kelayakan, lalu tampilkan identitas atau alasan penolakan | Periksa eksemplar untuk warga yang sudah dipilih |
 | Sirkulasi, tab Pengembalian | Tidak digunakan untuk mengidentifikasi pengembalian | Cari pinjaman aktif, peminjam, jatuh tempo, dan denda berjalan |
@@ -64,7 +64,7 @@ Urutan konteks yang digunakan:
 | Sesi Stock Opname yang aksesnya dibuka | Tidak digunakan | Cocokkan snapshot sesi dan catat hasil pindai |
 | Halaman atau dialog tanpa konteks scan | Tidak diproses | Tidak diproses |
 
-Kartu dan barcode tidak boleh diarahkan hanya berdasarkan bentuk teksnya. Contohnya, barcode `BK-...` pada Sirkulasi dan pada dialog Pekan Literasi memiliki tujuan yang berbeda. Halaman, tab, dan dialog yang aktif menentukan endpoint yang dipanggil.
+Kartu dan QR Code tidak boleh diarahkan hanya berdasarkan bentuk teksnya. Contohnya, QR Code `BK-...` pada Sirkulasi dan pada dialog Pekan Literasi memiliki tujuan yang berbeda. Halaman, tab, dan dialog yang aktif menentukan endpoint yang dipanggil.
 
 ## 3. Sirkulasi: Peminjaman
 
@@ -72,7 +72,7 @@ Alur petugas yang dituju:
 
 ```text
 Tap kartu warga -> identitas dan kelayakan muncul
-Scan barcode eksemplar -> status dan kecocokan muncul
+Scan QR Code eksemplar -> status dan kecocokan muncul
 Konfirmasi Peminjaman -> backend memeriksa ulang dan mencatat transaksi
 ```
 
@@ -95,23 +95,23 @@ Kondisi pemeriksaan:
 
 Pemeriksaan mengikuti aturan satu buku aktif per warga dan syarat bebas denda serta tidak diblokir pada [Aturan Bisnis](../01-arsitektur/aturan-bisnis.md). Pengajuan `menunggu` masih merupakan antrean, bukan pengajuan siap diambil.
 
-### 3.2 Scan barcode eksemplar
+### 3.2 Scan QR Code eksemplar
 
-Barcode diperiksa terhadap satu eksemplar fisik, bukan hanya judul buku.
+QR Code diperiksa terhadap satu eksemplar fisik, bukan hanya judul buku.
 
 | Kondisi eksemplar | Hasil |
 |---|---|
-| Barcode tidak terdaftar atau eksemplar sudah dihapus | Tampilkan bahwa barcode tidak ditemukan |
+| QR Code tidak terdaftar atau eksemplar sudah dihapus | Tampilkan bahwa QR Code tidak ditemukan |
 | Status `tersedia`, warga layak, dan tidak ada prioritas FIFO yang harus dilayani lebih dahulu | Tampilkan judul, penulis, lokasi, dan status siap diproses |
-| Status `direservasi` untuk pengajuan `siap_diambil` warga yang sedang dilayani | Cocokkan ID pengajuan, pemilik reservasi, dan barcode. Hanya eksemplar yang dialokasikan itu yang dapat diklaim |
+| Status `direservasi` untuk pengajuan `siap_diambil` warga yang sedang dilayani | Cocokkan ID pengajuan, pemilik reservasi, dan QR Code. Hanya eksemplar yang dialokasikan itu yang dapat diklaim |
 | Status `direservasi` untuk warga lain | Tolak peminjaman eksemplar tersebut. Jangan mengubah input warga atau alokasi milik pemilik reservasi |
-| Warga memiliki pengajuan siap diambil, tetapi memindai barcode eksemplar lain | Tolak sebagai barcode yang tidak cocok dengan pengajuan |
+| Warga memiliki pengajuan siap diambil, tetapi memindai QR Code eksemplar lain | Tolak sebagai QR Code yang tidak cocok dengan pengajuan |
 | Status `dipinjam` | Tolak karena eksemplar sedang dipinjam |
 | Status `rusak` atau `hilang` | Tolak karena eksemplar tidak dapat dipinjam |
 | Ada sesi Stock Opname berstatus `berlangsung` atau `menunggu_konfirmasi` | Tahan transaksi peminjaman sampai sesi dituntaskan |
-| Barcode belum menerima respons backend | Tampilkan status pemeriksaan berlangsung atau gagal koneksi. Jangan menganggap eksemplar tersedia |
+| QR Code belum menerima respons backend | Tampilkan status pemeriksaan berlangsung atau gagal koneksi. Jangan menganggap eksemplar tersedia |
 
-Jika warga memiliki pengajuan `siap_diambil`, identitas eksemplar dan durasi permintaan dapat ditampilkan otomatis. Petugas tetap memindai barcode fisik untuk memastikan buku yang diserahkan sama dengan eksemplar yang dialokasikan.
+Jika warga memiliki pengajuan `siap_diambil`, identitas eksemplar dan durasi permintaan dapat ditampilkan otomatis. Petugas tetap memindai QR Code fisik untuk memastikan buku yang diserahkan sama dengan eksemplar yang dialokasikan.
 
 Jika warga hanya memiliki antrean `menunggu`, belum ada eksemplar yang dapat diserahkan. UI menampilkan bahwa warga masih menunggu giliran. Eksemplar yang tersedia harus mengikuti promosi FIFO, bukan melewati antrean.
 
@@ -121,7 +121,7 @@ Jika warga hanya memiliki antrean `menunggu`, belum ada eksemplar yang dapat dis
 - Petugas dapat menyetujui durasi tersebut atau mengubahnya dalam batas kebijakan 1 sampai 30 hari.
 - Untuk peminjaman langsung tanpa pengajuan, gunakan durasi standar dari kebijakan sistem. Nilai awal/fallback sistem adalah 7 hari.
 - Jatuh tempo dihitung dari waktu serah terima dengan durasi yang disetujui, bukan dari waktu scan.
-- Tombol konfirmasi hanya aktif jika identitas, kelayakan, barcode, dan aturan alokasi sudah cocok.
+- Tombol konfirmasi hanya aktif jika identitas, kelayakan, QR Code, dan aturan alokasi sudah cocok.
 
 Saat konfirmasi, backend memeriksa ulang akun, denda, pinjaman aktif, pengajuan, antrean FIFO, status eksemplar, dan sesi Stock Opname dalam transaksi. Jika berhasil, backend:
 
@@ -138,16 +138,16 @@ Jika pemeriksaan final gagal, transaksi tidak boleh menyisakan pinjaman atau per
 Alur yang dituju:
 
 ```text
-Scan barcode -> backend menemukan pinjaman aktif dan menghitung ringkasan
+Scan QR Code -> backend menemukan pinjaman aktif dan menghitung ringkasan
 Pilih kondisi fisik -> Konfirmasi Pengembalian
 Backend memeriksa ulang pinjaman dan menyimpan pengembalian
 ```
 
-Kartu warga tidak wajib dipindai untuk pengembalian. Barcode eksemplar mengidentifikasi pinjaman aktif dan backend menampilkan nama peminjam sebagai pemeriksaan petugas.
+Kartu warga tidak wajib dipindai untuk pengembalian. QR Code eksemplar mengidentifikasi pinjaman aktif dan backend menampilkan nama peminjam sebagai pemeriksaan petugas.
 
 | Kondisi | Hasil |
 |---|---|
-| Barcode tidak terdaftar | Tampilkan bahwa eksemplar tidak ditemukan |
+| QR Code tidak terdaftar | Tampilkan bahwa eksemplar tidak ditemukan |
 | Eksemplar tidak memiliki pinjaman `aktif` atau `terlambat` | Tampilkan bahwa eksemplar tidak sedang dipinjam. Jangan membuat catatan pengembalian |
 | Pinjaman aktif ditemukan | Tampilkan buku, peminjam, nomor induk, tanggal jatuh tempo, dan ringkasan keterlambatan |
 | Belum melewati jatuh tempo | Perkiraan denda Rp0 |
@@ -155,7 +155,7 @@ Kartu warga tidak wajib dipindai untuk pengembalian. Barcode eksemplar mengident
 | Data pinjaman berubah sebelum konfirmasi | Tolak sebagai konflik. Petugas scan ulang untuk memuat status terbaru |
 | API atau koneksi gagal | Jangan menampilkan keberhasilan dan jangan menghapus hasil scan yang masih perlu ditinjau |
 
-Petugas memilih kondisi fisik `baik`, `rusak`, atau `hilang`. Kondisi tidak dapat ditentukan dari barcode saja.
+Petugas memilih kondisi fisik `baik`, `rusak`, atau `hilang`. Kondisi tidak dapat ditentukan dari QR Code saja.
 
 Saat konfirmasi, backend mengunci alur sirkulasi dan memeriksa ulang pinjaman aktif. Jika berhasil, backend:
 
@@ -182,13 +182,13 @@ Konteks Pekan Literasi hanya aktif pada sesi yang sedang dibuka dan memiliki aks
 
 Identitas kartu yang dipakai untuk pencocokan harus memiliki pemetaan warga yang disetujui backend. Jangan menganggap semua UID RFID otomatis sama dengan nomor induk.
 
-### 5.2 Scan barcode buku pada dialog bacaan
+### 5.2 Scan QR Code buku pada dialog bacaan
 
-1. Ketika dialog bacaan aktif, barcode buku dikirim ke endpoint pencarian buku Pekan Literasi.
-2. Jika barcode cocok dengan satu eksemplar katalog, isi `buku_id`, judul, dan penulis dari database.
-3. Jika barcode tidak cocok, tampilkan bahwa label tidak ditemukan. Jangan mengisi data katalog yang ditebak.
+1. Ketika dialog bacaan aktif, QR Code buku dikirim ke endpoint pencarian buku Pekan Literasi.
+2. Jika QR Code cocok dengan satu eksemplar katalog, isi `buku_id`, judul, dan penulis dari database.
+3. Jika QR Code tidak cocok, tampilkan bahwa label tidak ditemukan. Jangan mengisi data katalog yang ditebak.
 4. Buku di luar katalog tetap boleh dicatat manual sesuai ketentuan layar, dengan `buku_id` kosong dan judul serta penulis yang diisi petugas.
-5. Scan barcode hanya mengisi atau memilih data formulir. Catatan bacaan baru disimpan setelah petugas melengkapi halaman dan menekan simpan.
+5. Scan QR Code hanya mengisi atau memilih data formulir. Catatan bacaan baru disimpan setelah petugas melengkapi halaman dan menekan simpan.
 6. Rentang halaman harus berupa bilangan positif dan halaman sampai harus sama atau lebih besar dari halaman awal.
 7. Jika scan mengganti pilihan buku yang sebelumnya dipilih, hapus `buku_id` lama sebelum mengisi hasil baru agar relasi buku tidak salah.
 
@@ -217,9 +217,9 @@ Konteks Stock Opname aktif hanya di detail sesi yang sedang berlangsung dan sete
 |---|---|
 | Akses sesi belum dibuka atau sudah dicabut | Tolak scan dan minta admin membuka akses sesi kembali |
 | Sesi bukan `berlangsung` | Tolak penambahan hasil scan |
-| Barcode tidak ada pada snapshot sesi | Tolak dan jelaskan bahwa barcode tidak termasuk inventaris sesi |
-| Barcode sudah dipindai pada sesi yang sama | Tolak duplikat tanpa menggandakan jumlah hasil |
-| Barcode valid dan belum dipindai | Simpan hasil pemeriksaan pada snapshot sesi dan tampilkan metadata eksemplar |
+| QR Code tidak ada pada snapshot sesi | Tolak dan jelaskan bahwa QR Code tidak termasuk inventaris sesi |
+| QR Code sudah dipindai pada sesi yang sama | Tolak duplikat tanpa menggandakan jumlah hasil |
+| QR Code valid dan belum dipindai | Simpan hasil pemeriksaan pada snapshot sesi dan tampilkan metadata eksemplar |
 | Scan berhasil, tetapi sesi belum dikonfirmasi | Jangan ubah inventaris aktif |
 | Eksemplar tidak dipindai saat sesi diselesaikan | Tampilkan sebagai temuan `hilang`; dampak inventaris menunggu konfirmasi admin |
 
@@ -234,9 +234,9 @@ Semua kondisi gagal harus menghasilkan pesan singkat dan dapat ditindaklanjuti, 
 - kartu tidak terdaftar;
 - warga tidak termasuk peserta sesi;
 - warga memiliki denda belum lunas atau sedang diblokir;
-- barcode tidak ditemukan;
+- QR Code tidak ditemukan;
 - eksemplar sedang dipinjam, rusak, hilang, atau direservasi untuk warga lain;
-- barcode tidak cocok dengan pengajuan warga;
+- QR Code tidak cocok dengan pengajuan warga;
 - sesi atau akses PIN sudah tidak aktif;
 - hasil scan sudah tercatat;
 - koneksi ke backend gagal.
@@ -253,27 +253,32 @@ Ketentuan implementasi:
 
 ## 9. Kondisi Implementasi Saat Ini
 
-Tabel berikut membedakan kemampuan yang sudah ditemukan dari integrasi otomatis yang masih menjadi target.
+Reader HID diproses di latar belakang sesuai fitur dan tab aktif. Hasilnya
+ditampilkan sebagai umpan balik singkat dengan detail pembacaan; input manual
+tetap tersedia untuk fitur yang mendukungnya.
 
-| Kegiatan | Yang sudah tersedia | Yang masih perlu disambungkan |
+| Kegiatan | Pembaca dan pemrosesan |
 |---|---|---|
-| Sirkulasi peminjaman | Pencarian warga manual, pemeriksaan barcode, durasi, konfirmasi transaksi, pemeriksaan backend, dan pencatatan audit/notifikasi | Reader kartu otomatis di Sirkulasi, pengiriman scan tanpa klik kolom atau tombol verifikasi, respons kelayakan segera setelah scan, dan pengisian eksemplar pengajuan pada alur biasa |
-| Sirkulasi pengembalian | Pencarian pinjaman aktif dari barcode, pilihan kondisi, konfirmasi pengembalian, denda, promosi antrean, notifikasi, dan audit | Pengiriman hasil reader langsung ke API tanpa submit manual dan penyajian ringkasan hasil scan sebelum konfirmasi |
-| Pekan Literasi | API pemeriksaan peserta berdasarkan nomor induk, validasi sesi/PIN, pencarian buku, dan pengisian otomatis judul/penulis bila barcode cocok | Pemindaian kartu otomatis tanpa bergantung pada kolom aktif serta pengiriman barcode buku dari reader tanpa mengharuskan kolom judul difokuskan |
-| Buku Tamu | Pembacaan NFC/UID, pencocokan kartu, pencatatan kunjungan, dan deduplikasi | Pastikan format UID dan cara reader di lokasi sesuai perangkat fisik yang digunakan |
-| Stock Opname | Pemindaian kamera per sesi, verifikasi terhadap snapshot, penolakan duplikat, dan konfirmasi perubahan inventaris | Integrasi reader barcode eksternal mengikuti konteks sesi yang sama jika perangkat tersebut akan digunakan |
+| Sirkulasi peminjaman | RFID mencari warga dan kelayakannya; QR Code mencari eksemplar atau memuat pengajuan. Admin tetap mengonfirmasi transaksi. Input manual tetap tersedia. |
+| Sirkulasi pengembalian | RFID mencari warga; QR Code mencari pinjaman aktif. Jika ada beberapa pinjaman, Admin memilih eksemplar. Input kode manual dan konfirmasi tetap tersedia. |
+| Pekan Literasi | RFID mencari peserta; QR Code mencari buku. Input peserta manual tetap tersedia. |
+| Buku Tamu | RFID mencocokkan warga dan mencatat kunjungan dengan deduplikasi. Pencatatan manual tetap tersedia. |
+| Stock Opname | Kamera ponsel/tablet membaca QR pada sesi aktif. Tidak menerima input RFID atau reader QR Code HID. |
 
 Endpoint yang sudah digunakan oleh fitur terkait:
 
 | Kegiatan | Endpoint saat ini | Catatan |
 |---|---|---|
-| Data dan lookup Sirkulasi | `GET /api/v1/admin/sirkulasi` | Mendukung daftar/pencarian warga, lookup barcode, dan pemuatan data pengajuan |
+| Data dan lookup Sirkulasi | `GET /api/v1/admin/sirkulasi` | Mendukung daftar/pencarian warga, lookup QR Code, dan pemuatan data pengajuan |
 | Konfirmasi peminjaman | `POST /api/v1/admin/sirkulasi/konfirmasi-pinjam` | Mutasi final. Backend memeriksa ulang aturan sebelum mencatat pinjaman |
 | Konfirmasi pengembalian | `POST /api/v1/admin/sirkulasi/pengembalian` | Mutasi final, menghitung denda dan memperbarui eksemplar/pinjaman |
 | Pemeriksaan peserta Literasi | `GET /api/v1/admin/literasi/{slug}/peserta?nomor_induk={nomor_induk}` | Memerlukan sesi aktif dan akses PIN yang valid |
-| Pencarian buku Literasi | `GET /api/v1/admin/literasi/buku?q={kata_kunci}` | Mendukung pencarian judul, penulis, dan barcode katalog |
+| Pencarian buku Literasi | `GET /api/v1/admin/literasi/buku?q={kata_kunci}` | Mendukung pencarian judul, penulis, dan QR Code katalog |
 | Simpan bacaan Literasi | `PATCH /api/v1/admin/literasi/{slug}/peserta` | Memerlukan sesi aktif, akses, peserta, buku atau input manual, dan rentang halaman valid |
 | Pencatatan Buku Tamu | `POST /api/v1/admin/buku-tamu` | Mendukung metode kartu dan input manual |
-| Pencatatan scan Stock Opname | `POST /api/v1/admin/opname/{id}/pindai` | Memerlukan akses sesi dan barcode yang ada pada snapshot |
+| Pencatatan scan Stock Opname | `POST /api/v1/admin/opname/{id}/pindai` | Memerlukan akses sesi dan QR Code yang ada pada snapshot |
 
-Pemetaan otomatis dari reader ke konteks di atas adalah perilaku yang dituju, bukan klaim bahwa semua halaman sudah tersambung. Perubahan endpoint atau payload baru harus diperbarui juga di `openapi.yaml` dan diuji dengan kondisi berhasil, tidak ditemukan, tidak berwenang, konflik, scan duplikat, dan kegagalan koneksi.
+Pemetaan otomatis dari reader ke konteks di atas telah tersambung. Perubahan
+endpoint atau payload baru harus diperbarui juga di `openapi.yaml` dan diuji
+dengan kondisi berhasil, tidak ditemukan, tidak berwenang, konflik, scan
+duplikat, dan kegagalan koneksi.

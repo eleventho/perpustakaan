@@ -34,6 +34,11 @@ enum StatusEksemplar {
   hilang
 }
 
+enum StatusVerifikasiDdc {
+  belum_ditinjau
+  terverifikasi
+}
+
 enum JenisReservasi {
   pengajuan
   antre
@@ -135,6 +140,7 @@ model Pengguna {
   id                           String       @id @default(uuid())
   nomor_induk                  String       @unique
   uid_rfid                     String?      @unique
+  /// Legacy data retained for existing databases; no active NFC flow reads or writes this field.
   token_nfc                    String?      @unique
   nama_lengkap                 String
   email                        String?      @unique
@@ -216,19 +222,38 @@ model Kategori {
   @@map("kategori")
 }
 
+model LokasiRak {
+  kode        String   @id
+  zona        String?
+  rentang_ddc String?
+  aktif       Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @default(now()) @updatedAt
+
+  eksemplar Eksemplar[]
+
+  @@index([aktif, kode])
+  @@map("lokasi_rak")
+}
+
 model Buku {
-  id            String   @id @default(uuid())
-  slug          String   @unique
-  judul         String
-  penulis       String
-  penerbit      String
-  tahun_terbit  Int
-  isbn          String   @unique
-  nomor_panggil String?
-  sinopsis      String
-  cover_url     String
-  kategori_id   String
-  created_at    DateTime @default(now())
+  id                    String              @id @default(uuid())
+  slug                  String              @unique
+  judul                 String
+  penulis               String
+  penerbit              String
+  tahun_terbit          Int
+  isbn                  String?             @unique
+  nomor_panggil         String?
+  kode_ddc              String?
+  status_ddc            StatusVerifikasiDdc @default(belum_ditinjau)
+  sumber_kode_ddc       String?
+  ddc_diverifikasi_pada DateTime?
+  archived_at           DateTime?
+  sinopsis              String
+  cover_url             String
+  kategori_id           String
+  created_at            DateTime            @default(now())
 
   kategori        Kategori          @relation(fields: [kategori_id], references: [id])
   eksemplar       Eksemplar[]
@@ -237,6 +262,8 @@ model Buku {
   ulasan          Ulasan[]
   bacaan_literasi PesertaLiterasi[]
 
+  @@index([kode_ddc])
+  @@index([archived_at])
   @@map("buku")
 }
 
@@ -244,12 +271,13 @@ model Eksemplar {
   id           String          @id @default(uuid())
   buku_id      String
   kode_barcode String          @unique
-  lokasi_rak   String          @default("Rak A1")
+  lokasi_rak   String          @default("Belum ditentukan")
   status       StatusEksemplar @default(tersedia)
   deleted_at   DateTime?
   created_at   DateTime        @default(now())
 
   buku          Buku           @relation(fields: [buku_id], references: [id])
+  rak           LokasiRak      @relation(fields: [lokasi_rak], references: [kode], onDelete: Restrict, onUpdate: Cascade)
   reservasi     Reservasi[]
   pinjaman      Pinjaman[]
   opname_detail OpnameDetail[]
@@ -362,14 +390,14 @@ model Favorit {
 }
 
 model Ulasan {
-  id            String   @id @default(uuid())
+  id            String    @id @default(uuid())
   pengguna_id   String
   buku_id       String
   rating        Int
   komentar      String
-  disembunyikan Boolean  @default(false)
+  disembunyikan Boolean   @default(false)
   dihapus_pada  DateTime?
-  created_at    DateTime @default(now())
+  created_at    DateTime  @default(now())
 
   pengguna Pengguna        @relation(fields: [pengguna_id], references: [id], onDelete: Cascade)
   buku     Buku            @relation(fields: [buku_id], references: [id], onDelete: Cascade)
@@ -381,17 +409,17 @@ model Ulasan {
 }
 
 model LaporanUlasan {
-  id            String              @id @default(uuid())
-  ulasan_id     String?
-  pelapor_id    String
-  alasan        AlasanLaporanUlasan
-  deskripsi     String?
-  status        StatusLaporanUlasan @default(menunggu)
-  catatan_admin String?
-  diproses_oleh String?
+  id              String              @id @default(uuid())
+  ulasan_id       String?
+  pelapor_id      String
+  alasan          AlasanLaporanUlasan
+  deskripsi       String?
+  status          StatusLaporanUlasan @default(menunggu)
+  catatan_admin   String?
+  diproses_oleh   String?
   ulasan_snapshot Json?
-  created_at    DateTime            @default(now())
-  updated_at    DateTime            @updatedAt
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
 
   ulasan  Ulasan?  @relation(fields: [ulasan_id], references: [id], onDelete: SetNull)
   pelapor Pengguna @relation("PelaporUlasan", fields: [pelapor_id], references: [id], onDelete: Cascade)

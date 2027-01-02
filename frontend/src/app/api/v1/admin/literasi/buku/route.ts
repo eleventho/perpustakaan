@@ -13,7 +13,8 @@ export async function GET(request: NextRequest) {
       hasil = "tidak_berwenang";
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
-    const q = (request.nextUrl.searchParams.get("q") || "").trim().slice(0, 100);
+    const rawQuery = request.nextUrl.searchParams.get("q") || "";
+    const q = rawQuery.trim().slice(0, 100);
     if (q.length < 2) {
       hasil = "berhasil";
       return NextResponse.json({ data: [] });
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
         OR: [
           { judul: { contains: q, mode: "insensitive" } },
           { penulis: { contains: q, mode: "insensitive" } },
-          { eksemplar: { some: { kode_barcode: { equals: q, mode: "insensitive" }, deleted_at: null } } },
+          { eksemplar: { some: { kode_barcode: { equals: rawQuery }, deleted_at: null } } },
         ],
       },
       select: {
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
         judul: true,
         penulis: true,
         eksemplar: {
-          where: { kode_barcode: { equals: q, mode: "insensitive" }, deleted_at: null },
+          where: { kode_barcode: { equals: rawQuery }, deleted_at: null },
           select: { kode_barcode: true },
           take: 1,
         },

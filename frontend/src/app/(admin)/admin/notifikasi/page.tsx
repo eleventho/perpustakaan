@@ -295,7 +295,7 @@ export default function AdminNotifikasiPage() {
             aria-selected={activeTab === "sirkulasi"}
             onClick={() => setActiveTab("sirkulasi")}
             className={cn(
-              "relative inline-flex min-h-[42px] shrink-0 items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer select-none",
+              "relative inline-flex min-h-10.5 shrink-0 items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer select-none",
               activeTab === "sirkulasi"
                 ? "z-10 -mb-px rounded-t-2xl border border-b-0 border-border bg-card text-primary shadow-[0_-2px_8px_-4px_rgba(15,23,42,0.08)]"
                 : "mb-1 rounded-t-xl border border-transparent text-muted-foreground hover:bg-muted/70 hover:text-heading"
@@ -316,7 +316,7 @@ export default function AdminNotifikasiPage() {
             aria-selected={activeTab === "laporan"}
             onClick={() => setActiveTab("laporan")}
             className={cn(
-              "relative inline-flex min-h-[42px] shrink-0 items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer select-none",
+              "relative inline-flex min-h-10.5 shrink-0 items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer select-none",
               activeTab === "laporan"
                 ? "z-10 -mb-px rounded-t-2xl border border-b-0 border-border bg-card text-primary shadow-[0_-2px_8px_-4px_rgba(15,23,42,0.08)]"
                 : "mb-1 rounded-t-xl border border-transparent text-muted-foreground hover:bg-muted/70 hover:text-heading"

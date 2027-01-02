@@ -9,13 +9,13 @@ Dokumen ini menggabungkan seluruh panduan operasional harian (Meja Sirkulasi, St
 
 ## 1. Meja Sirkulasi (`/admin/sirkulasi`)
 1. **Klaim Pengajuan Daring (`reservasi_online`):**
-   - Pindai/pilih kartu anggota warga dan pindai barcode fisik buku (`BK-xxxx`).
-   - Pastikan barcode cocok dengan eksemplar yang direservasi untuk warga tersebut. Jika sistem menolak (`EKSEMPLAR_DIRESERVASI_ORANG_LAIN`), ambil unit lain yang `tersedia`.
+   - Pindai/pilih kartu anggota warga dan pindai QR Code fisik buku (`BK-xxxx`).
+   - Pastikan QR Code cocok dengan eksemplar yang direservasi untuk warga tersebut. Jika sistem menolak (`EKSEMPLAR_DIRESERVASI_ORANG_LAIN`), ambil unit lain yang `tersedia`.
 2. **Peminjaman Langsung (`langsung_offline`):**
-   - Pindai kartu anggota + barcode fisik buku berstatus `tersedia`.
+   - Pindai kartu anggota + QR Code fisik buku berstatus `tersedia`.
    - Sistem otomatis memvalidasi bebas denda, tidak diblokir, dan kuota maksimal 1 buku aktif.
 3. **Pengembalian Buku:**
-   - Pindai barcode buku dan pilih kondisi fisik (`baik`, `rusak`, `hilang`).
+   - Pindai QR Code buku dan pilih kondisi fisik (`baik`, `rusak`, `hilang`).
    - Jika melewati jatuh tempo, denda pertama sesuai tarif kebijakan dikenakan saat itu juga, lalu bertambah dengan tarif yang sama setiap 24 jam sampai buku dikembalikan.
 4. **Konfirmasi Perpanjangan:**
    - Buka daftar ajuan perpanjangan, tinjau alasan warga, setujui sesuai ajuan atau ubah jumlah hari dengan stepper `-`/`+`, atau tolak dengan alasan wajib + `pesan_commit`.
@@ -24,7 +24,7 @@ Dokumen ini menggabungkan seluruh panduan operasional harian (Meja Sirkulasi, St
 
 ## 2. Stock Opname *Fast-Scan & Commit* (`/admin/opname`)
 1. Buat sesi opname baru (`semua` atau per `kategori`).
-2. Gunakan mode *Fast-Scan* untuk memindai barcode seluruh buku di rak secara beruntun.
+2. Gunakan mode *Fast-Scan* untuk memindai QR Code seluruh buku di rak secara beruntun.
 3. Tinjau daftar selisih (*Diff*): **Sesuai**, **Rusak/Salah Lokasi**, dan **Hilang**.
 4. Klik **Commit Opname** dan isi `pesan_commit` (misal: `"Opname akhir semester ganjil 2026"`) untuk memperbarui status eksemplar secara atomik.
 

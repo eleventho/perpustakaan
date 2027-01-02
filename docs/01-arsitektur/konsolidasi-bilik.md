@@ -60,7 +60,7 @@ katalog buku atau aplikasi administrasi. Platform ini menggabungkan:
 -   Workspace Admin untuk mengelola seluruh fungsi operasional dan
     administrasi sistem.
 -   Sirkulasi buku fisik yang terhubung dengan pengajuan online melalui
-    identitas eksemplar/barcode.
+    identitas eksemplar/QR Code.
 -   Pencatatan aktivitas/audit untuk tindakan operasional dan
     administratif.
 -   Notifikasi dalam aplikasi untuk warga dan Admin. Push PWA tersedia setelah
@@ -297,7 +297,7 @@ Fitur berikut tetap menjadi bagian dari konsep BILIK:
 
 Ketersediaan pada tingkat judul perlu dibedakan dari ketersediaan pada
 tingkat eksemplar. Satu judul dapat mempunyai beberapa eksemplar dengan
-barcode dan kondisi yang berbeda.
+QR Code dan kondisi yang berbeda.
 
 ------------------------------------------------------------------------
 
@@ -306,7 +306,7 @@ barcode dan kondisi yang berbeda.
 ## 7.1 Prinsip alokasi eksemplar
 
 Pengajuan online dialokasikan ke **eksemplar spesifik**, bukan hanya
-judul buku secara umum. Setiap eksemplar mempunyai kode unik/barcode
+judul buku secara umum. Setiap eksemplar mempunyai kode unik/QR Code
 yang ditempelkan pada buku fisik, misalnya `BK-00047`.
 
 Ketika warga mengajukan judul tertentu: 1. Sistem memeriksa kelayakan
@@ -395,7 +395,7 @@ ke dua anggota.
 Konfirmasi peminjaman fisik membutuhkan dua validasi:
 
 1.  **Validasi anggota** --- scan kartu anggota.
-2.  **Validasi eksemplar** --- scan barcode buku fisik.
+2.  **Validasi eksemplar** --- scan QR Code buku fisik.
 
 Kedua validasi harus cocok dengan transaksi/alokasi yang akan diproses.
 Setelah validasi berhasil dan aturan kelayakan terpenuhi, petugas dapat
@@ -411,8 +411,8 @@ Contoh Akbar mengajukan Laskar Pelangi dengan eksemplar `BK-00047`.
 4.  Sistem otomatis menampilkan detail eksemplar yang dialokasikan,
     yaitu BK-00047.
 5.  Petugas mengambil/mencocokkan buku fisik di luar sistem.
-6.  Petugas scan barcode BK-00047 sebagai validasi akhir.
-7.  Jika barcode cocok dan syarat lain terpenuhi, tombol konfirmasi
+6.  Petugas scan QR Code BK-00047 sebagai validasi akhir.
+7.  Jika QR Code cocok dan syarat lain terpenuhi, tombol konfirmasi
     aktif.
 8.  Petugas mengonfirmasi serah terima.
 9.  Sistem membuat/mengaktifkan transaksi peminjaman dan menetapkan
@@ -438,7 +438,7 @@ Contoh pesan: "Buku ini sedang dalam pengajuan Akbar."
 
 Pembahasan menyebutkan bahwa anggota dapat datang dan meminjam melalui
 prosedur sirkulasi di meja, di luar pengajuan online. Untuk skenario
-ini, petugas memindai kartu anggota dan barcode buku. Sistem tetap
+ini, petugas memindai kartu anggota dan QR Code buku. Sistem tetap
 memeriksa ketersediaan, alokasi aktif, kelayakan anggota, dan aturan
 peminjaman.
 
@@ -552,7 +552,7 @@ frontend saja tidak cukup.
 
 Pustakawan harus dapat melakukan CRUD terhadap seluruh data master buku
 dan data terkait operasional koleksi, termasuk: - Data buku. -
-Kategori. - Eksemplar. - Barcode. - Status dan kondisi eksemplar. - Data
+Kategori. - Eksemplar. - QR Code. - Status dan kondisi eksemplar. - Data
 terkait inventaris sesuai permission.
 
 Admin memiliki kewenangan yang sama dan lebih luas.
@@ -567,8 +567,8 @@ dicatat sesuai kebijakan audit.
 
 ## 12.3 Opname
 
-Admin membuat sesi dengan snapshot eksemplar, lalu memindai barcode satu
-per satu menggunakan kamera perangkat. Backend memvalidasi barcode dan
+Admin membuat sesi dengan snapshot eksemplar, lalu memindai QR Code satu
+per satu menggunakan kamera perangkat. Backend memvalidasi QR Code dan
 menyimpan kondisi temuan. Eksemplar yang tidak dipindai ditandai hilang
 ketika sesi diselesaikan. Hasil tetap menunggu konfirmasi Admin sebelum
 mengubah inventaris, dan seluruh perubahan dicatat pada audit.
@@ -731,16 +731,13 @@ kedaluwarsa dihapus dari daftar perangkat. Saat keluar, langganan pada perangkat
 tersebut dilepas. Isi notifikasi OS tidak memuat rincian transaksi agar data
 pribadi tidak tampil pada layar kunci.
 
-Pada penggunaan pertama PWA terpasang, BILIK menampilkan panel izin perangkat
-setelah pengguna masuk. Panel ini memuat notifikasi, kamera, dan NFC.
-Browser hanya menampilkan permintaan izin sistem setelah pengguna menekan
-tombol pada tiap fitur. Kamera dihentikan segera setelah izin diperiksa; scan
-NFC dihentikan setelah browser menyelesaikan permintaan izinnya. Menolak atau
-menunda izin tidak mengganggu penggunaan aplikasi. Pengaturan notifikasi tetap
-tersedia pada halaman notifikasi, sedangkan kamera dan NFC diminta kembali saat
-fiturnya digunakan. Web Push yang tidak didukung tetap menggunakan notifikasi
-in-app. Browser atau perangkat tanpa Web NFC, termasuk Safari di iPhone,
-menampilkan status tidak didukung dan tidak mencoba meminta izin NFC.
+Pada penggunaan pertama PWA terpasang, BILIK dapat meminta izin notifikasi
+sebelum pengguna masuk; langganan push dikaitkan ke akun setelah login. Izin
+kamera hanya ditawarkan setelah peran diketahui dan hanya untuk Admin di ponsel
+atau tablet yang didukung. Warga dan komputer tidak diminta izin kamera. Tidak
+ada permintaan atau alur Web NFC. Menolak atau menunda izin tidak mengganggu
+penggunaan aplikasi. Web Push yang tidak didukung tetap menggunakan notifikasi
+in-app.
 
 Status antrean email belum digunakan karena kanal email belum diimplementasikan.
 Saat aktif, kegagalan email tidak boleh membatalkan transaksi bisnis dan
@@ -788,7 +785,7 @@ Daftar ini adalah rancangan awal, bukan daftar permission final.
 
 -   Backend memvalidasi permission pada setiap endpoint/tindakan.
 -   Menyembunyikan tombol frontend bukan kontrol keamanan yang cukup.
--   Validasi barcode, status alokasi, kelayakan anggota, dan denda
+-   Validasi QR Code, status alokasi, kelayakan anggota, dan denda
     dilakukan di server.
 -   Operasi alokasi dan promosi antrean dibuat aman terhadap race
     condition.
@@ -900,8 +897,8 @@ anggota lain.
 
 -   Scan kartu anggota menemukan identitas dan pengajuan aktif.
 -   Eksemplar pengajuan otomatis tampil.
--   Scan barcode yang cocok melengkapi validasi.
--   Scan barcode eksemplar milik pengajuan orang lain ditolak.
+-   Scan QR Code yang cocok melengkapi validasi.
+-   Scan QR Code eksemplar milik pengajuan orang lain ditolak.
 -   Peminjaman tidak aktif sebelum petugas mengonfirmasi serah terima.
 -   Pembatalan menyimpan alasan dan melepaskan alokasi.
 -   Eksemplar rusak tidak dipromosikan sebagai tersedia.
@@ -1009,7 +1006,7 @@ Apakah push notification akan masuk tahap berikutnya.
 ## 20.5 Opname dan inventaris
 
 1. Admin memulai sesi dengan snapshot seluruh eksemplar. Periode pelaksanaan ditetapkan oleh kebijakan perpustakaan, bukan oleh pembatasan teknis aplikasi.
-2. Petugas memindai barcode eksemplar satu per satu melalui kamera. Backend menolak barcode yang tidak termasuk snapshot dan pemindaian duplikat.
+2. Petugas memindai QR Code eksemplar satu per satu melalui kamera. Backend menolak QR Code yang tidak termasuk snapshot dan pemindaian duplikat.
 3. Jika pinjaman aktif masih ada, sesi ditolak dan reservasi tidak dibatalkan. Jika pinjaman aktif nol, pengajuan peminjaman dan antrean yang masih aktif dibatalkan dan warga terkait menerima notifikasi.
 4. Temuan pemindaian dicatat sebagai tersedia atau rusak. Eksemplar yang tidak dipindai ditandai hilang saat sesi diselesaikan.
 5. Penyelesaian sesi mengubah status menjadi `menunggu_konfirmasi`; hasil belum mengubah inventaris utama. Admin mengonfirmasi hasil untuk menerapkan perubahan secara atomik, atau membatalkan sesi tanpa mengubah inventaris.
@@ -1062,7 +1059,7 @@ tenant tidak perlu menghambat penyelesaian workflow inti.
   Eksemplar                           Satu unit fisik dari suatu judul
                                       buku
 
-  Barcode                             Kode unik yang mengidentifikasi
+  QR Code                             Kode unik yang mengidentifikasi
                                       eksemplar fisik
 
   Alokasi                             Pengikatan eksemplar tertentu untuk

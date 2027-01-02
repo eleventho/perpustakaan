@@ -16,7 +16,7 @@ import {
 } from "@/server/pengingat-pengajuan";
 
 const kembaliSchema = z.object({
-  kode_barcode: z.string().trim().min(1),
+  kode_barcode: z.string().min(1),
   kondisi: z.enum(["baik", "rusak", "hilang"]).default("baik"),
 });
 
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = kembaliSchema.safeParse(body);
     if (!parsed.success) {
-      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "Barcode eksemplar wajib diisi.");
+      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "QR Code eksemplar wajib diisi.");
     }
 
     const { kode_barcode, kondisi } = parsed.data;
@@ -38,11 +38,11 @@ export async function POST(request: NextRequest) {
     let kedaluwarsaDiproses: HasilKedaluwarsa[] = [];
     const hasilTransaksi = await prisma.$transaction(async (tx) => {
       const eksemplar = await tx.eksemplar.findFirst({
-        where: { kode_barcode: { equals: kode_barcode, mode: "insensitive" }, deleted_at: null },
+        where: { kode_barcode: { equals: kode_barcode }, deleted_at: null },
         include: { buku: true },
       });
       if (!eksemplar) {
-        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `Barcode ${kode_barcode} tidak terdaftar.` } };
+        return { error: { status: 404, code: "COPY_NOT_FOUND", title: "Eksemplar Tidak Ditemukan", detail: `QR Code ${kode_barcode} tidak terdaftar.` } };
       }
 
       kedaluwarsaDiproses = await prosesPengajuanKedaluwarsaMenjelangAksi(

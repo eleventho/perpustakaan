@@ -51,7 +51,39 @@ npm --prefix frontend run db:up
 
 Pastikan `DATABASE_URL` menunjuk ke database yang benar dan buat cadangan sebelum menjalankan perubahan pada database produksi. Migrasi mempertahankan UUID buku; URL publik memakai slug, sedangkan relasi dan transaksi tetap memakai UUID.
 
-### Pemetaan UID Kartu NFC
+### Klasifikasi DDC buku
+
+`buku.kode_ddc` menyimpan nomor Dewey Decimal Classification secara terpisah
+dari `buku.nomor_panggil`, yang tetap merupakan label panggil lokal.
+`buku.status_ddc` mencatat apakah kode sudah ditinjau, sedangkan
+`buku.sumber_kode_ddc` dan `buku.ddc_diverifikasi_pada` menyimpan bukti serta
+waktu verifikasi. Perubahan kode setelah verifikasi mengembalikan status ke
+`belum_ditinjau`; pengelompokan dan filter DDC publik hanya memakai kode
+berstatus `terverifikasi`.
+
+`eksemplar.lokasi_rak` tetap menyimpan kode lokasi yang dipakai sistem lama,
+tetapi kini direlasikan ke tabel `lokasi_rak`. Migrasi mengisi tabel tersebut
+dari semua nilai lokasi eksemplar yang ada sehingga data dan snapshot Stock
+Opname tidak perlu dipetakan ulang. Eksemplar baru memakai lokasi
+`Belum ditentukan` sampai petugas memilih rak fisik. `lokasi_rak.rentang_ddc`
+hanya label papan rak dan tidak mengklasifikasikan atau memindahkan buku.
+
+Terapkan kedua migrasi aditif berikut pada database target sebelum menjalankan
+aplikasi dengan client Prisma yang diperbarui:
+
+```powershell
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f frontend/prisma/migrations/202612310001_buku_kode_ddc/migration.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f frontend/prisma/migrations/202701010001_ddc_verification_and_shelf_locations/migration.sql
+npm --prefix frontend run db:generate
+```
+
+Pastikan kedua URL database menunjuk ke target yang benar dan buat cadangan
+sebelum migrasi produksi. Jangan mengisi kode dari kategori atau memisahkan
+`nomor_panggil` otomatis. Pertahankan kode DDC lama untuk ditinjau, tetapi
+jangan perlakukan sebagai klasifikasi terverifikasi. Kategori tetap merupakan
+pengelompokan tematik, bukan pengganti kelas DDC.
+
+### Pemetaan UID RFID
 
 Kolom `pengguna.uid_rfid` menyimpan UID kartu dalam format heksadesimal huruf
 besar tanpa spasi. Migrasi berikut menambahkan kolom tersebut:
@@ -84,7 +116,7 @@ Sesuai [Spesifikasi Teknis Backend](spesifikasi-backend.md) dan [Standar Penamaa
 
 ## 3. Menanam Data Seed Pengujian (`seed.js`)
 
-Untuk mengisi database dengan master buku, eksemplar ber-barcode, admin, dan persona pengujian aturan sirkulasi:
+Untuk mengisi database dengan master buku, eksemplar ber-QR Code, admin, dan persona pengujian aturan sirkulasi:
 ```powershell
 npm --prefix frontend run db:seed
 ```

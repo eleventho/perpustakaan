@@ -139,7 +139,7 @@ Nilai token di bawah ini adalah acuan mutlak yang terdaftar pada `frontend/src/a
 2. Putuskan apakah warna indigo, biru, dan ungu pada ringkasan atau kondisi koleksi merupakan kategori visual yang memang dibutuhkan. Jika ya, tetapkan peran dan tokennya; jika tidak, petakan ke token semantik yang sesuai.
 3. Putuskan apakah tema gelap didukung. Jika didukung, tetapkan nilai token untuk tema gelap dan pastikan kelas `dark:` memiliki aturan tema yang aktif. Jika tidak, hapus kelas tema gelap yang tidak terpakai setelah dampaknya ditinjau.
 4. Selaraskan `scripts/check-contrast.ts` dengan token aktif agar pemeriksaan kontras menguji pasangan warna yang benar-benar digunakan UI, termasuk tema gelap hanya jika tema tersebut diputuskan untuk didukung.
-5. Perbarui `docs/03-desain/DESIGN_SYSTEM.md`: beberapa catatan migrasi masih berstatus `PENDING MIGRATION` untuk nilai yang sudah diterapkan pada `globals.css`. Pastikan dokumentasi dan implementasi menyatakan status yang sama.
+5. Perbarui `docs/03-desain/00-design-system.md`: beberapa catatan migrasi masih berstatus `PENDING MIGRATION` untuk nilai yang sudah diterapkan pada `globals.css`. Pastikan dokumentasi dan implementasi menyatakan status yang sama.
 
 ### Batas Standardisasi
 

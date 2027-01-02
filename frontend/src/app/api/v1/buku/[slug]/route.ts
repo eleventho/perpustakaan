@@ -13,10 +13,13 @@ export async function GET(
     const sesi = await ambilSesiAktif();
     const userId = sesi?.pengguna.id ?? null;
 
-    const buku = await prisma.buku.findUnique({
-      where: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pengenalBuku)
-        ? { id: pengenalBuku }
-        : { slug: pengenalBuku },
+    const buku = await prisma.buku.findFirst({
+      where: {
+        archived_at: null,
+        ...(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pengenalBuku)
+          ? { id: pengenalBuku }
+          : { slug: pengenalBuku }),
+      },
       include: {
         kategori: true,
         eksemplar: {
@@ -82,6 +85,7 @@ export async function GET(
         tahun: buku.tahun_terbit,
         isbn: buku.isbn,
         nomor_panggil: buku.nomor_panggil ?? "-",
+        kode_ddc: buku.status_ddc === "terverifikasi" ? buku.kode_ddc : null,
         sinopsis: buku.sinopsis,
         kategori_id: buku.kategori_id,
         kategori_nama: buku.kategori.nama,

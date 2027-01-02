@@ -5,7 +5,7 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 ## 1. Sumber Kontrak & Standar Format
 
 - **Spesifikasi OpenAPI:** Lihat [`openapi.yaml`](openapi.yaml).
-- **Routing hasil pemindaian:** Lihat [Spesifikasi Alur Pemindaian Kontekstual](./alur-pemindaian-kontekstual.md) untuk alur kartu dan barcode pada Sirkulasi, Pekan Literasi, Buku Tamu, dan Stock Opname. Dokumen tersebut membedakan perilaku target dari integrasi yang sudah tersedia.
+- **Routing hasil pemindaian:** Lihat [Spesifikasi Alur Pemindaian Kontekstual](./alur-pemindaian-kontekstual.md) untuk alur kartu dan QR Code pada Sirkulasi, Pekan Literasi, Buku Tamu, dan Stock Opname. Dokumen tersebut membedakan perilaku target dari integrasi yang sudah tersedia.
 - **Bahasa Payload & Enum:** Wajib menggunakan **100% Bahasa Indonesia (`snake_case`)** sesuai [Standar Penamaan & Bahasa](../01-arsitektur/penamaan-dan-bahasa.md) (contoh: `status: "direservasi"`, `kode_reservasi`, `pesan_commit`).
 - **Klasifikasi Warga:** Payload pengguna memisahkan `jabatan`, `kelas`, dan `jurusan`. Jabatan `siswa` wajib mengisi kelas dan jurusan; jabatan `guru` atau `staf` menggunakan `-` untuk keduanya.
 - **Format Error Standar (RFC 7807 / RFC 9457):**
@@ -41,8 +41,19 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 - Pengecualian publik hanya endpoint kategori katalog (`GET /api/v1/katalog/kategori`), dengan `max-age=60`, `s-maxage=300`, dan `stale-while-revalidate=300`.
 - Cache server internal katalog menggunakan TTL 60 detik untuk halaman pertama tanpa filter; kategori menggunakan TTL 300 detik. Cache dibatalkan setelah perubahan buku, eksemplar, antrean yang memengaruhi ketersediaan, atau rating ulasan.
 - Sitemap memakai revalidasi 3600 detik. Ini bukan kebijakan cache untuk respons API.
-- Daftar yang tumbuh menggunakan parameter `page` dan `limit` (limit dibatasi server) dengan objek `pagination`; riwayat pinjaman memakai `riwayat_page` dan `riwayat_limit`; katalog memakai `cursor` dan `limit`. UI harus menggunakan metadata pagination dari API, bukan mengambil seluruh tabel lalu memotongnya di browser.
+- Daftar yang tumbuh menggunakan parameter `page` dan `limit` (limit dibatasi server) dengan objek `pagination`; riwayat pinjaman memakai `riwayat_page` dan `riwayat_limit`; katalog memakai `cursor` UUID dan `limit` bilangan bulat 1–48 (default 12). Katalog mengembalikan `total`, `next_cursor`, dan `has_more`; setiap halaman lanjutan harus mengirim ulang seluruh filter aktif. UI harus menggunakan metadata pagination dari API, bukan mengambil seluruh tabel lalu memotongnya di browser.
+- Endpoint katalog membatasi `exclude` hingga 50 ID dan menolak `cursor`, `sort`, `limit`, atau filter DDC yang tidak valid dengan respons `application/problem+json` berstatus 400.
 - Halaman publik detail buku memakai slug judul di `/buku/{slug}`. API detail tetap menerima UUID lama untuk kompatibilitas; ID internal dan payload transaksi tetap memakai UUID.
+
+### Katalog OPAC dan klasifikasi DDC
+
+- `GET /api/v1/katalog` menerima `kelas_ddc` (satu digit `0`–`9`) dan `kode_ddc` (awalan tiga digit dengan pecahan desimal opsional); keduanya tetap dipertahankan bersama filter lain pada setiap permintaan cursor.
+- Daftar admin `GET /api/v1/admin/buku` menerima filter opsional `status_ddc=belum_ditinjau|terverifikasi`; filter diterapkan sebelum pagination sehingga jumlah dan halaman tetap sinkron.
+- `buku.kode_ddc` menyimpan klasifikasi DDC terpisah dari `buku.nomor_panggil`, yaitu label panggil lokal. Kode lama tetap disimpan tetapi berstatus `belum_ditinjau`; hanya kode `terverifikasi` yang dapat dipakai filter/pengelompokan publik. Verifikasi mensyaratkan sumber katalog dan waktu pemeriksaan.
+- Katalog publik hanya mengirimkan `kode_ddc` terverifikasi. Kartu buku menampilkan kategori tematik, bukan nomor DDC; beranda menampilkan nama kelas tanpa angka klasifikasi. Detail buku menampilkan lokasi semua eksemplar yang tersedia.
+- Admin mengelola zona melalui `GET/POST/PATCH /api/v1/admin/lokasi-rak`. Lokasi eksemplar dapat dipilih di `/admin/eksemplar`; lokasi yang nonaktif tidak dapat dipakai untuk penempatan baru, dan eksemplar yang sedang dipinjam/direservasi tidak dapat dipindahkan.
+- `lokasi_rak.rentang_ddc` adalah label manual untuk panduan papan rak, bukan aturan klasifikasi otomatis. Lokasi lama tetap dipertahankan; salinan baru dimulai pada `Belum ditentukan` sampai lokasi fisiknya dipastikan.
+- Gunakan kelas DDC umum 000–900 dari Dewey Decimal Classification. Jangan menyamakan kategori tematik dengan kelas DDC. Rujukan struktur DDC dan rekaman klasifikasi MARC adalah OCLC DDC dan MARC 21 Field 082.
 
 ## 4. Buku Tamu dan Kalender Operasional
 
@@ -56,16 +67,14 @@ Dokumentasi ini menjadi acuan kontrak REST API antara Frontend dan Backend BILIK
 | `DELETE` | `/api/v1/admin/kalender-operasional/kunjungan` | Admin | Menghapus 1 sampai 100 catatan kunjungan dalam satu transaksi dan mencatat data lama ke Audit Log |
 | `GET` | `/api/v1/admin/buku-tamu` | Admin | Membaca riwayat aktif berpaginasi dengan filter sesi atau mencari warga untuk input manual |
 | `POST` | `/api/v1/admin/buku-tamu` | Admin | Mencatat tap kartu atau kunjungan manual |
-| `POST` | `/api/v1/admin/buku-tamu/kartu-nfc` | Admin | Endpoint kompatibilitas untuk token NDEF pada kartu lama |
 
 Tanggal operasional dan batas sesi memakai `Asia/Jakarta`. Sesi pagi berakhir
 tepat sebelum pukul 12.00; sesi siang dimulai pada pukul 12.00. Backend hanya
 menyimpan tap pertama yang sah untuk warga pada tanggal dan sesi yang sama.
 Pencatatan baru hanya diizinkan pada hari berjalan dan mulai 25 Desember 2026.
-Pemindaian kartu mencocokkan nomor induk atau UID kartu (`uid_rfid`) yang sudah
-terdaftar di basis data. Browser Web NFC yang mendukungnya membaca UID melalui
-`NDEFReadingEvent.serialNumber`; token NDEF lama tetap diterima untuk
-kompatibilitas. UID yang tidak dikenal ditolak sebagai kartu tidak terdaftar.
+Pemindaian kartu melalui reader USB HID mencocokkan nomor induk atau UID kartu
+(`uid_rfid`) yang sudah terdaftar di basis data. UID yang tidak dikenal ditolak
+sebagai kartu tidak terdaftar.
 
 Status tanggal lampau tanpa kunjungan hanya dianggap final setelah penanda
 `hari_tanpa_kunjungan` dibuat oleh scheduler harian. Roster historis memakai
@@ -86,7 +95,7 @@ mengubah pengajuan peminjaman, antrean, perpanjangan, jatuh tempo, atau denda.
 | `GET` | `/api/v1/admin/literasi/{slug}/peserta?nomor_induk={nomor_induk}` | Admin | Memerlukan cookie akses sesi aktif untuk mencocokkan kartu peserta |
 | `PATCH` | `/api/v1/admin/literasi/{slug}/peserta` | Admin | Memerlukan cookie akses sesi aktif untuk mengubah catatan bacaan kiosk |
 | `GET` | `/api/v1/admin/literasi/{slug}/peserta/{pesertaId}` | Admin | Membaca jejak audit peserta; sesi aktif memerlukan cookie akses |
-| `GET` | `/api/v1/admin/literasi/buku?q={kata_kunci}` | Admin | Mencari judul, penulis, atau barcode katalog |
+| `GET` | `/api/v1/admin/literasi/buku?q={kata_kunci}` | Admin | Mencari judul, penulis, atau QR Code katalog |
 | `GET` | `/api/v1/profil/literasi?page={halaman}&limit={jumlah}` | Warga | Melihat sesi dan bacaan milik akun sendiri secara berpaginasi |
 | `PATCH` | `/api/v1/profil/literasi/{pesertaId}` | Guru atau staf | Mengisi atau mengubah bacaan mandiri selama sesi aktif |
 
@@ -121,7 +130,7 @@ berstatus `dibebaskan`.
 | `GET` | `/api/v1/admin/laporan/statistik?dari={tanggal}&sampai={tanggal}` | Admin | Mengambil statistik operasional, ulasan, rating, dan laporan pada rentang tanggal `YYYY-MM-DD` |
 
 Halaman Manajemen Ulasan berada di `/admin/ulasan` dan terpisah dari
-Laporan & Statistik. Rating ulasan warga tetap bilangan bulat 1?5; rata-rata
+Laporan & Statistik. Rating ulasan warga tetap bilangan bulat 1–5; rata-rata
 dan distribusi statistik dihitung dari ulasan yang tayang dalam periode yang
 dipilih. Semua waktu batas periode menggunakan `Asia/Jakarta`.
 Endpoint daftar memakai `page` mulai 1 dan `limit` default 20, maksimum 100.
@@ -146,17 +155,17 @@ tetap menghitung seluruh antrean dan tidak terpengaruh filter.
 | `POST` | `/api/v1/admin/opname` | Admin | Membuat snapshot sesi; bila tidak ada pinjaman aktif, membatalkan pengajuan dan antrean aktif serta mengirim notifikasi |
 | `GET` | `/api/v1/admin/opname/{id}` | Admin | Detail snapshot; sesi berlangsung memerlukan cookie akses terverifikasi |
 | `POST` | `/api/v1/admin/opname/{id}/akses` | Admin | Memvalidasi kode, lalu menerbitkan cookie saat `aksi=buka` atau mencabutnya saat `aksi=keluar` |
-| `POST` | `/api/v1/admin/opname/{id}/pindai` | Admin | Memerlukan cookie akses; memvalidasi barcode dan menyimpan kondisi eksemplar |
+| `POST` | `/api/v1/admin/opname/{id}/pindai` | Admin | Memerlukan cookie akses; memvalidasi QR Code dan menyimpan kondisi eksemplar |
 | `POST` | `/api/v1/admin/opname/{id}/selesai` | Admin | Memvalidasi kode di backend, mengakhiri pemindaian, lalu mencabut cookie |
 | `POST` | `/api/v1/admin/opname/{id}/konfirmasi` | Admin | Memvalidasi kode di backend, menerapkan hasil ke inventaris, dan mencatat audit |
 | `POST` | `/api/v1/admin/opname/{id}/batal` | Admin | Memvalidasi kode di backend dan membatalkan sesi tanpa mengubah inventaris |
 
-Respons pemindaian menyertakan sampul, judul, penulis, barcode, kondisi, dan
-jumlah verifikasi tersimpan di sesi. Pemindaian duplikat atau barcode di luar
+Respons pemindaian menyertakan sampul, judul, penulis, QR Code, kondisi, dan
+jumlah verifikasi tersimpan di sesi. Pemindaian duplikat atau QR Code di luar
 snapshot ditolak. Selama sesi berlangsung atau menunggu konfirmasi, backend
 menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean.
 Manifest PWA menyediakan metadata aplikasi; scanner tetap membutuhkan
-koneksi server karena backend memvalidasi setiap barcode.
+koneksi server karena backend memvalidasi setiap QR Code.
 
 Kode akses tidak disimpan di `sessionStorage` dan tidak dikirim ulang pada tiap scan. Cakupan akses aktif dicatat di basis data pada sesi login; cookie akses sesi ditandatangani terhadap token sesi admin, pengguna, dan ID sesi, serta memakai `HttpOnly`, `SameSite=Lax`, dan masa berlaku terbatas. Sesi yang tidak lagi berlangsung dapat ditinggalkan tanpa kode. Sesi historis yang belum memiliki hash kode akses tetap dapat dibaca admin yang sudah login; bila sesi tanpa hash masih berstatus aktif, perpindahan konteks atau logout ditolak sampai sesi ditutup dari Workspace Admin. Semua sesi baru wajib memakai kode yang diverifikasi backend.
 

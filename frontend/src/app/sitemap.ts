@@ -14,6 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const books = await prisma.buku.findMany({
+      where: { archived_at: null },
       select: { slug: true, created_at: true },
       orderBy: { created_at: "desc" },
       take: 500,

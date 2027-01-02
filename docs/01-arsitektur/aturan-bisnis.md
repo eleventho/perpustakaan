@@ -28,14 +28,14 @@
 ## 2. Alokasi Eksemplar Fisik & Meja Sirkulasi
 
 1. **Identitas Eksemplar Fisik Tunggal:**
-   - Setiap unit fisik buku memiliki label barcode unik (`BK-xxxx`).
+   - Setiap unit fisik buku memiliki label QR Code unik (`BK-xxxx`).
    - Pengajuan peminjaman online **selalu mengunci 1 eksemplar fisik spesifik**, bukan sekadar judul abstrak.
    - Status eksemplar: `tersedia`, `direservasi`, `dipinjam`, `rusak`, `hilang`.
 2. **Dua Jalur Peminjaman di Meja Sirkulasi:**
-   - **Jalur Klaim Pengajuan Online (`reservasi_online`):** Warga datang dalam batas 24 jam. Petugas melakukan **2 validasi wajib**: scan/identifikasi kartu anggota dan scan barcode buku fisik `BK-xxxx` yang dialokasikan.
-   - **Jalur Peminjaman Langsung (`langsung_offline`):** Warga mengambil buku langsung di rak dan membawanya ke meja petugas. Petugas memindai kartu anggota + barcode buku. Jika warga layak dan buku berstatus `tersedia`, transaksi langsung disahkan tanpa syarat berbelit.
+   - **Jalur Klaim Pengajuan Online (`reservasi_online`):** Warga datang dalam batas 24 jam. Petugas melakukan **2 validasi wajib**: scan/identifikasi kartu anggota dan scan QR Code buku fisik `BK-xxxx` yang dialokasikan.
+   - **Jalur Peminjaman Langsung (`langsung_offline`):** Warga mengambil buku langsung di rak dan membawanya ke meja petugas. Petugas memindai kartu anggota + QR Code buku. Jika warga layak dan buku berstatus `tersedia`, transaksi langsung disahkan tanpa syarat berbelit.
 3. **Proteksi Tabrakan Eksemplar:**
-   - Jika petugas memindai barcode eksemplar yang berstatus `direservasi` milik warga A untuk transaksi warga B, sistem **wajib menolak mutlak** transaksi tersebut dengan pesan:
+   - Jika petugas memindai QR Code eksemplar yang berstatus `direservasi` milik warga A untuk transaksi warga B, sistem **wajib menolak mutlak** transaksi tersebut dengan pesan:
      *"Eksemplar buku tidak dapat dipinjam. Buku ini sedang dialokasikan untuk pengajuan peminjaman warga lain. Silakan pilih eksemplar buku lain yang tersedia."*
    - Input kolom buku wajib tetap kosong dan alokasi milik warga A tetap aman.
 
@@ -118,8 +118,8 @@
 
 1. Admin hanya dapat memulai sesi ketika tidak ada pinjaman berstatus `aktif` atau `terlambat`. Jika masih ada, backend menolak pembuatan sesi dan tidak membatalkan reservasi.
 2. Jika pinjaman aktif berjumlah nol, backend membatalkan pengajuan berstatus `menunggu` atau `siap_diambil` serta antrean berstatus `menunggu` dalam transaksi yang sama dengan pembuatan sesi. Setiap warga terdampak menerima notifikasi berisi alasan dan informasi bahwa pengajuan atau antrean dapat dibuat kembali setelah sesi selesai.
-3. Sesi menyimpan snapshot eksemplar, termasuk barcode, judul, penulis, sampul, lokasi rak, dan status awal. Pemindaian hanya memvalidasi eksemplar yang tercatat pada snapshot.
-4. Status pemindaian `tersedia` atau `rusak` berasal dari respons backend. Barcode tidak valid dan duplikat ditolak tanpa mengubah hasil sesi. Eksemplar yang belum dipindai ditandai `hilang` saat sesi diselesaikan, tetapi perubahan inventaris menunggu konfirmasi Admin.
+3. Sesi menyimpan snapshot eksemplar, termasuk QR Code, judul, penulis, sampul, lokasi rak, dan status awal. Pemindaian hanya memvalidasi eksemplar yang tercatat pada snapshot.
+4. Status pemindaian `tersedia` atau `rusak` berasal dari respons backend. QR Code tidak valid dan duplikat ditolak tanpa mengubah hasil sesi. Eksemplar yang belum dipindai ditandai `hilang` saat sesi diselesaikan, tetapi perubahan inventaris menunggu konfirmasi Admin.
 5. Backend menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean selama sesi berstatus `berlangsung` atau `menunggu_konfirmasi`. Setelah sesi dibatalkan atau hasilnya dikonfirmasi, transaksi baru dapat diproses kembali.
 6. Konfirmasi menerapkan hasil ke inventaris dalam satu transaksi dan mencatat audit. Pembatalan sesi tidak mengubah status inventaris.
 7. Kode akses sesi untuk setiap sesi baru divalidasi di backend. Setelah admin membuka sesi aktif, server menerbitkan cookie `HttpOnly` yang terikat pada sesi login dan sesi opname. Cookie digunakan untuk detail dan pemindaian tanpa mengirim kode pada setiap scan. Menyelesaikan, mengonfirmasi, atau membatalkan sesi baru tetap meminta kode dan memvalidasinya di backend. Sesi historis tanpa hash kode akses tetap dapat digunakan oleh admin yang sudah login agar tidak terkunci setelah migrasi. Sesi yang sudah tidak aktif dapat dilihat tanpa kode.

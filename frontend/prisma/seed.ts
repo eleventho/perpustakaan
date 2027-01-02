@@ -206,7 +206,7 @@ async function main() {
           data: {
             buku_id: createdBook.id,
             kode_barcode,
-            lokasi_rak: "Rak A1",
+            lokasi_rak: "Belum ditentukan",
             status,
           },
         });

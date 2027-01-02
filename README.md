@@ -20,20 +20,23 @@ Seluruh sistem BILIK berjalan dalam satu aplikasi fullstack terpadu di direktori
 | Peran | Akses & Wewenang |
 |---|---|
 | **Warga** | Katalog & pencarian buku, favorit, rating/ulasan, pengajuan peminjaman (24 jam), antrean FIFO, perpanjangan mandiri, dan profil pribadi. |
-| **Admin** | Operasional & manajemen perpustakaan: Meja Sirkulasi (identifikasi warga + scan barcode fisik), validasi/penolakan pengajuan, pengembalian & denda otomatis, CRUD buku & eksemplar, Stock Opname, manajemen warga, pengaturan kebijakan, dan audit log. |
+| **Admin** | Operasional & manajemen perpustakaan: Meja Sirkulasi (identifikasi warga + scan QR Code fisik), validasi/penolakan pengajuan, pengembalian & denda otomatis, CRUD buku & eksemplar, Stock Opname, manajemen warga, pengaturan kebijakan, dan audit log. |
 | **Admin Master** | Memiliki seluruh wewenang `admin` ditambah hak eksklusif untuk mengangkat atau mencabut peran `admin`. |
 
 ---
 
 ## Pusat Acuan Dokumentasi (`docs/`)
 
-Seluruh dokumentasi proyek berada di [`docs/README.md`](docs/README.md):
+Indeks utama dokumentasi produk dan arsitektur berada di [`docs/README.md`](docs/README.md). `README` teknis yang terikat pada modul, `AGENTS.md`, dan panduan skill tetap berada dekat komponen atau tooling yang menggunakannya:
 
 - **Konsolidasi Konsep:** [`docs/01-arsitektur/konsolidasi-bilik.md`](docs/01-arsitektur/konsolidasi-bilik.md)
 - **Aturan Bisnis Final:** [`docs/01-arsitektur/aturan-bisnis.md`](docs/01-arsitektur/aturan-bisnis.md)
 - **Spesifikasi Teknis Backend:** [`docs/01-arsitektur/spesifikasi-backend.md`](docs/01-arsitektur/spesifikasi-backend.md)
 - **Standar Penamaan & Bahasa:** [`docs/01-arsitektur/penamaan-dan-bahasa.md`](docs/01-arsitektur/penamaan-dan-bahasa.md)
-- **Design System Resmi:** [`docs/03-desain/DESIGN_SYSTEM.md`](docs/03-desain/DESIGN_SYSTEM.md)
+- **Standard Katalogisasi:** [`docs/00-konteks/00-standar-katalogisasi.md`](docs/00-konteks/00-standar-katalogisasi.md)
+- **Arsitektur Katalog Buku:** [`docs/01-arsitektur/04-arsitektur-katalog-buku.md`](docs/01-arsitektur/04-arsitektur-katalog-buku.md)
+- **Roadmap Standardisasi:** [`docs/05-laporan/2027-01-roadmap-standardisasi-katalog.md`](docs/05-laporan/2027-01-roadmap-standardisasi-katalog.md)
+- **Design System Resmi:** [`docs/03-desain/00-design-system.md`](docs/03-desain/00-design-system.md)
 - **Tata Kelola AI Agent:** [`AGENTS.md`](AGENTS.md) & [`frontend/AGENTS.md`](frontend/AGENTS.md)
 
 ---

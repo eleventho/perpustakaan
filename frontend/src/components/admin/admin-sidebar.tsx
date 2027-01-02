@@ -31,6 +31,7 @@ import {
   CalendarPlus,
   PackageCheck,
   AlertTriangle,
+  MapPin,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -92,6 +93,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Katalog Buku", href: "/admin/buku", icon: BookOpen },
       { label: "Eksemplar", href: "/admin/eksemplar", icon: Boxes },
+      { label: "Lokasi Rak", href: "/admin/lokasi-rak", icon: MapPin },
       { label: "Data Warga", href: "/admin/pengguna", icon: Users },
     ],
   },

@@ -22,6 +22,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
+import { useHidReader } from "@/lib/use-hid-reader";
+import { useReaderFeedback } from "@/lib/use-reader-feedback";
+import { normalisasi_uid_rfid } from "@/lib/uid-rfid";
 
 type StatusSesi = "aktif" | "selesai";
 type StatusHadir = "hadir" | "tidak_hadir";
@@ -165,6 +168,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
   const [nomorKartu, setNomorKartu] = React.useState("");
   const [galatKartu, setGalatKartu] = React.useState("");
   const [sedangCariKartu, setSedangCariKartu] = React.useState(false);
+  const { report: reportReader, dialog: readerDialog } = useReaderFeedback();
   const pilihan_saran_buku = saranBuku.slice(0, 5);
   const daftar_saran_buku_terbuka =
     saran_buku_terbuka && fokus_judul_buku && judulBuku.trim().length >= 2 && !bukuId;
@@ -326,14 +330,14 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     }
   };
 
-  const pilihBuku = (buku: BukuSaran) => {
+  const pilihBuku = React.useCallback((buku: BukuSaran) => {
     setBukuId(buku.id);
     setJudulBuku(buku.judul);
     setPenulisBuku(buku.penulis);
     setSaranBuku([]);
     set_saran_buku_terbuka(false);
     set_indeks_saran_buku_aktif(-1);
-  };
+  }, []);
 
   const selesaikanSesi = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -357,7 +361,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     }
   };
 
-  const bukaFormBacaan = (peserta: Peserta, aksi: "input" | "ubah") => {
+  const bukaFormBacaan = React.useCallback((peserta: Peserta, aksi: "input" | "ubah") => {
     setPesertaAktif(peserta);
     setAksiForm(aksi);
     setBukuId(peserta.buku_id);
@@ -372,7 +376,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     set_indeks_saran_buku_aktif(-1);
     set_buku_sedang_dicari(false);
     set_galat_cari_buku("");
-  };
+  }, []);
 
   const simpanBacaan = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -449,7 +453,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
     event.preventDefault();
     const nomor = nomorKartu.trim().toLowerCase();
     if (!nomor) {
-      setGalatKartu("Pindai kartu atau masukkan nomor induk.");
+      setGalatKartu("Masukkan nomor induk warga.");
       return;
     }
     setGalatKartu("");
@@ -470,6 +474,167 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
       setSedangCariKartu(false);
     }
   };
+
+  const prosesPembacaan = React.useCallback(async (nilai: string) => {
+    const uid = normalisasi_uid_rfid(nilai);
+    if (uid) {
+      if (detail?.status !== "aktif" || !sudahBuka) {
+        reportReader("Sesi literasi tidak sedang aktif.", "warning", {
+          title: "Pembacaan kartu tidak diproses",
+          reader: "RFID",
+          value: nilai,
+          status: "Sesi tidak aktif",
+          detail: "Buka sesi literasi yang aktif sebelum memindai kartu peserta.",
+        });
+        return;
+      }
+      if (pesertaAktif) {
+        reportReader(
+          "Selesaikan atau tutup catatan bacaan sebelum memindai peserta lain.",
+          "warning",
+          {
+            title: "Catatan bacaan masih terbuka",
+            reader: "RFID",
+            value: nilai,
+            status: "Belum dapat diproses",
+            detail:
+              "Simpan atau tutup formulir bacaan yang sedang dibuka, lalu pindai kartu peserta berikutnya.",
+          }
+        );
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          `/api/v1/admin/literasi/${encodeURIComponent(slug)}/peserta?uid_rfid=${encodeURIComponent(uid)}`,
+          { cache: "no-store" }
+        );
+        const body = (await response.json().catch(() => null)) as {
+          data?: Peserta;
+          code?: string;
+          detail?: string;
+        } | null;
+        if (!response.ok || !body?.data) {
+          const detailText =
+            body?.detail || "Kartu RFID tidak cocok dengan peserta sesi ini.";
+          reportReader(detailText, "error", {
+            title: "Peserta tidak ditemukan",
+            reader: "RFID",
+            value: nilai,
+            status: body?.code || "Tidak terdaftar pada sesi",
+            detail: detailText,
+          });
+          return;
+        }
+
+        const peserta = body.data;
+        bukaFormBacaan(
+          peserta,
+          peserta.status === "hadir" ? "ubah" : "input"
+        );
+        reportReader(
+          `Peserta ${peserta.pengguna.nama_lengkap} ditemukan. Lengkapi catatan bacaannya.`,
+          "success",
+          {
+            title: "Peserta ditemukan",
+            reader: "RFID",
+            value: nilai,
+            status: "Terdaftar pada sesi",
+            detail: `${peserta.pengguna.nama_lengkap} (${peserta.pengguna.nomor_induk})`,
+          }
+        );
+      } catch (error) {
+        console.error("Pencarian peserta melalui RFID gagal:", error);
+        reportReader("Gagal menghubungi server untuk memeriksa kartu.", "error", {
+          title: "Kartu gagal diproses",
+          reader: "RFID",
+          value: nilai,
+          status: "Kesalahan koneksi",
+          detail: "Periksa koneksi lalu pindai kartu peserta kembali.",
+        });
+      }
+      return;
+    }
+
+    const barcode = nilai.trim().toUpperCase();
+    if (adalahLabelBarcode(barcode)) {
+      if (!pesertaAktif) {
+        reportReader("Pindai kartu peserta sebelum QR Code buku.", "warning", {
+          title: "Belum ada peserta aktif",
+          reader: "QR Code",
+          value: nilai,
+          status: "Belum diproses",
+          detail: "QR Code buku memerlukan peserta yang sedang dicatat bacaannya.",
+        });
+        return;
+      }
+      try {
+        const response = await fetch(
+          `/api/v1/admin/literasi/buku?q=${encodeURIComponent(barcode)}`,
+          { cache: "no-store" }
+        );
+        const body = (await response.json().catch(() => null)) as {
+          data?: BukuSaran[];
+          detail?: string;
+        } | null;
+        const buku = body?.data?.find(
+          (item) => item.cocok_barcode?.toUpperCase() === barcode
+        );
+        if (!response.ok || !buku) {
+          const detailText =
+            body?.detail || `QR Code buku ${nilai} tidak ditemukan di katalog.`;
+          reportReader(detailText, "error", {
+            title: "Buku tidak ditemukan",
+            reader: "QR Code",
+            value: nilai,
+            status: "QR Code tidak cocok",
+            detail: detailText,
+          });
+          return;
+        }
+
+        pilihBuku(buku);
+        reportReader(`Buku ${buku.judul} ditemukan.`, "success", {
+          title: "Buku ditemukan",
+          reader: "QR Code",
+          value: nilai,
+          status: "Cocok dengan katalog",
+          detail: `${buku.judul}, ${buku.penulis}`,
+        });
+      } catch (error) {
+        console.error("Pencarian buku melalui QR Code gagal:", error);
+        reportReader("Gagal menghubungi katalog buku.", "error", {
+          title: "QR Code buku gagal diproses",
+          reader: "QR Code",
+          value: nilai,
+          status: "Kesalahan koneksi",
+          detail: "Periksa koneksi lalu pindai QR Code buku kembali.",
+        });
+      }
+      return;
+    }
+
+    reportReader("Format kartu atau QR Code tidak dikenali.", "error", {
+      title: "Format reader tidak dikenali",
+      reader: "RFID",
+      value: nilai,
+      status: "Format tidak didukung",
+      detail: "Pembaca menerima UID RFID atau label QR Code BILIK (BK-...).",
+    });
+  }, [
+    detail?.status,
+    pesertaAktif,
+    pilihBuku,
+    reportReader,
+    sudahBuka,
+    bukaFormBacaan,
+    slug,
+  ]);
+
+  useHidReader({
+    enabled: sudahBuka && detail?.status === "aktif",
+    onRead: prosesPembacaan,
+  });
 
   const hasilCari = React.useMemo(() => {
     const term = cari.trim().toLocaleLowerCase("id-ID");
@@ -553,7 +718,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
             </Link>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight text-heading sm:text-3xl">{detail.judul}</h1>
+            <h1 className="min-w-0 wrap-break-word text-2xl font-bold tracking-tight text-heading sm:text-3xl">{detail.judul}</h1>
             <span className={`inline-flex min-h-7 items-center rounded-md border px-2.5 text-xs font-semibold ${
               detail.status === "aktif"
                 ? "border-emerald-700/30 bg-emerald-50 text-emerald-800"
@@ -607,7 +772,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
           </div>
           {detail.status === "aktif" && (
             <form onSubmit={cariKartu} className="min-w-0 space-y-1.5">
-              <label htmlFor="nomor-kartu-literasi" className="text-sm font-medium text-heading">Pindai kartu warga</label>
+              <label htmlFor="nomor-kartu-literasi" className="text-sm font-medium text-heading">Input manual nomor induk</label>
               <div className="flex gap-2">
                 <input
                   id="nomor-kartu-literasi"
@@ -619,7 +784,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
                   }}
                   aria-describedby={galatKartu ? "nomor-kartu-error" : undefined}
                   aria-invalid={Boolean(galatKartu)}
-                  placeholder="Pindai atau ketik nomor induk"
+                  placeholder="Masukkan nomor induk warga"
                   autoComplete="off"
                   className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
@@ -660,7 +825,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
         </div>
 
         <div role="region" aria-label="Daftar warga sesi Pekan Literasi" tabIndex={0} className="max-w-full overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-          <table className="w-full min-w-[1100px] border-collapse text-left text-xs">
+          <table className="w-full min-w-275 border-collapse text-left text-xs">
             <caption className="sr-only">Kehadiran dan bacaan warga pada sesi {detail.judul}</caption>
             <thead className="bg-muted/70 font-semibold text-muted-foreground">
               <tr>
@@ -688,14 +853,14 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
               ) : hasilCari.map((peserta) => (
                 <tr key={peserta.id} className="align-top transition-colors hover:bg-muted/30">
                   <th scope="row" className="px-3 py-3 font-medium text-heading">
-                    <span className="block max-w-[13rem] truncate font-semibold">{peserta.pengguna.nama_lengkap}</span>
+                    <span className="block max-w-52 truncate font-semibold">{peserta.pengguna.nama_lengkap}</span>
                     <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">{peserta.pengguna.nomor_induk}</span>
                     {peserta.pengguna.jabatan === "siswa" && (
                       <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">{peserta.pengguna.kelas} / {peserta.pengguna.jurusan}</span>
                     )}
                   </th>
                   <td className="px-3 py-3 capitalize text-muted-foreground">{peserta.pengguna.jabatan}</td>
-                  <td className="max-w-[15rem] px-3 py-3">
+                  <td className="max-w-60 px-3 py-3">
                     {peserta.judul_buku ? (
                       <>
                         <span className="block truncate font-medium text-heading">{peserta.judul_buku}</span>
@@ -831,7 +996,10 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
       </Dialog>
 
       <Dialog open={Boolean(pesertaAktif)} onOpenChange={(open) => { if (!open) setPesertaAktif(null); }}>
-        <DialogContent ref={setDialogBacaanContainer}>
+        <DialogContent
+          ref={setDialogBacaanContainer}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle id="form-bacaan-title">{aksiForm === "ubah" ? "Ubah catatan bacaan" : "Input bacaan warga"}</DialogTitle>
             <DialogDescription>
@@ -929,7 +1097,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
                   sideOffset={4}
                   collisionPadding={8}
                   onOpenAutoFocus={(event) => event.preventDefault()}
-                  className="z-[90] max-h-60 w-[var(--radix-popover-trigger-width)] overflow-y-auto p-1"
+                  className="z-90 max-h-60 w-(--radix-popover-trigger-width) overflow-y-auto p-1"
                 >
                   {buku_sedang_dicari ? (
                     <p role="status" className="px-3 py-2 text-sm text-muted-foreground">Mencari buku...</p>
@@ -1045,11 +1213,11 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
                   <dl className="mt-3 space-y-2 text-xs">
                     <div>
                       <dt className="font-semibold text-heading">Sebelum</dt>
-                      <dd className="mt-0.5 break-words text-muted-foreground">{ringkasanBacaan(baris.data_sebelum)}</dd>
+                      <dd className="mt-0.5 wrap-break-word text-muted-foreground">{ringkasanBacaan(baris.data_sebelum)}</dd>
                     </div>
                     <div>
                       <dt className="font-semibold text-heading">Sesudah</dt>
-                      <dd className="mt-0.5 break-words text-muted-foreground">{ringkasanBacaan(baris.data_sesudah)}</dd>
+                      <dd className="mt-0.5 wrap-break-word text-muted-foreground">{ringkasanBacaan(baris.data_sesudah)}</dd>
                     </div>
                   </dl>
                 </li>
@@ -1091,6 +1259,7 @@ export default function LiterasiSesiClient({ slug, bukaAwal }: Props) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {readerDialog}
     </div>
   );
 }

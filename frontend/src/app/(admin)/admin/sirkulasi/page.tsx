@@ -8,6 +8,10 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DialogDetailBaris } from "@/components/admin/dialog-detail-baris";
 import { DialogPenolakanReservasi } from "@/components/admin/dialog-penolakan-reservasi";
 import { useRealtimeSync } from "@/lib/use-realtime-sync";
+import { useHidReader } from "@/lib/use-hid-reader";
+import { useReaderFeedback } from "@/lib/use-reader-feedback";
+import { normalisasi_uid_rfid } from "@/lib/uid-rfid";
+import { isBilikInventoryBarcode } from "@/lib/opname-validation";
 import {
   ScanLine,
   Search,
@@ -71,6 +75,7 @@ interface EksemplarScan {
 
 interface PinjamanAktifRow {
   id: string;
+  pengguna_id: string;
   kode_pinjaman: string;
   status: string;
   nama_peminjam: string;
@@ -81,6 +86,10 @@ interface PinjamanAktifRow {
   tanggal_pinjam: string;
   tanggal_jatuh_tempo: string;
 }
+
+type HasilLookupEksemplar =
+  | { ok: true; eksemplar: EksemplarScan }
+  | { ok: false; code: string; detail: string };
 
 function MejaSirkulasiContent() {
   const searchParams = useSearchParams();
@@ -98,6 +107,7 @@ function MejaSirkulasiContent() {
     type: "success" | "error" | "warning";
     message: string;
   } | null>(null);
+  const { report: reportReader, dialog: readerDialog } = useReaderFeedback();
 
   // Tab 1: Peminjaman
   const [wargaQuery, setWargaQuery] = React.useState("");
@@ -113,6 +123,12 @@ function MejaSirkulasiContent() {
   const [returnCopy, setReturnCopy] = React.useState<EksemplarScan | null>(null);
   const [kondisiKembali, setKondisiKembali] = React.useState<"baik" | "rusak" | "hilang">("baik");
   const [isSubmittingReturn, setIsSubmittingReturn] = React.useState(false);
+  const [rfidReturnMember, setRfidReturnMember] = React.useState<{
+    id: string;
+    nama_lengkap: string;
+    nomor_induk: string;
+  } | null>(null);
+  const [rfidReturnLoans, setRfidReturnLoans] = React.useState<PinjamanAktifRow[]>([]);
 
   const loadSirkulasiData = React.useCallback(async (
     q = "",
@@ -194,7 +210,7 @@ function MejaSirkulasiContent() {
       if (!kodeBarcode) {
         setNotification({
           type: "warning",
-          message: "Pengajuan tidak memiliki barcode eksemplar. Verifikasi eksemplar secara manual.",
+          message: "Pengajuan tidak memiliki QR Code eksemplar. Verifikasi eksemplar secara manual.",
         });
         return;
       }
@@ -225,7 +241,7 @@ function MejaSirkulasiContent() {
       ) {
         setNotification({
           type: "warning",
-          message: "Eksemplar tidak lagi cocok dengan pengajuan warga ini. Periksa barcode sebelum melanjutkan.",
+          message: "Eksemplar tidak lagi cocok dengan pengajuan warga ini. Periksa QR Code sebelum melanjutkan.",
         });
         return;
       }
@@ -266,6 +282,37 @@ function MejaSirkulasiContent() {
     },
   });
 
+  const cariEksemplar = async (
+    kodeBarcode: string
+  ): Promise<HasilLookupEksemplar> => {
+    try {
+      const response = await fetch(
+        `/api/v1/admin/sirkulasi?barcode=${encodeURIComponent(kodeBarcode)}`,
+        { cache: "no-store" }
+      );
+      const body = (await response.json().catch(() => null)) as {
+        code?: string;
+        detail?: string;
+        eksemplar?: EksemplarScan;
+      } | null;
+      if (!response.ok || !body?.eksemplar) {
+        return {
+          ok: false,
+          code: body?.code || "COPY_NOT_FOUND",
+          detail: body?.detail || "QR Code eksemplar tidak ditemukan.",
+        };
+      }
+      return { ok: true, eksemplar: body.eksemplar };
+    } catch (error) {
+      console.error("Pemeriksaan QR Code eksemplar gagal:", error);
+      return {
+        ok: false,
+        code: "NETWORK_ERROR",
+        detail: "Gagal terhubung ke server untuk memeriksa QR Code.",
+      };
+    }
+  };
+
   const handleSearchWarga = async (e: React.FormEvent) => {
     e.preventDefault();
     await loadSirkulasiData(wargaQuery);
@@ -275,18 +322,15 @@ function MejaSirkulasiContent() {
     e.preventDefault();
     if (!barcodeInput.trim()) return;
     setNotification(null);
+    setScannedCopy(null);
 
-    const res = await fetch(
-      `/api/v1/admin/sirkulasi?barcode=${encodeURIComponent(barcodeInput.trim())}`,
-      { cache: "no-store" }
-    );
-    const data = await res.json();
-    if (!res.ok) {
+    const result = await cariEksemplar(barcodeInput.trim());
+    if (!result.ok) {
       setScannedCopy(null);
-      setNotification({ type: "error", message: data?.detail || "Barcode tidak ditemukan." });
+      setNotification({ type: "error", message: result.detail });
       return;
     }
-    setScannedCopy(data.eksemplar);
+    setScannedCopy(result.eksemplar);
   };
 
   const handleConfirmLoan = async () => {
@@ -336,7 +380,7 @@ function MejaSirkulasiContent() {
     ) {
       setNotification({
         type: "warning",
-        message: "Pengajuan dan eksemplar tidak lagi cocok. Pilih warga dan scan ulang barcode.",
+        message: "Pengajuan dan eksemplar tidak lagi cocok. Pilih warga dan scan ulang QR Code.",
       });
       return false;
     }
@@ -375,28 +419,387 @@ function MejaSirkulasiContent() {
     }
   };
 
+  const periksaBarcodePengembalian = async (
+    kodeBarcode: string,
+    penggunaIdYangDiharapkan?: string,
+    tanpaNotifikasiInline = false
+  ): Promise<HasilLookupEksemplar> => {
+    if (!tanpaNotifikasiInline) setNotification(null);
+    setReturnBarcode(kodeBarcode);
+    setReturnCopy(null);
+    const result = await cariEksemplar(kodeBarcode);
+    if (!result.ok) {
+      setReturnCopy(null);
+      if (!tanpaNotifikasiInline) {
+        setNotification({ type: "error", message: result.detail });
+      }
+      return result;
+    }
+    if (!result.eksemplar.pinjaman_aktif) {
+      setReturnCopy(null);
+      if (!tanpaNotifikasiInline) {
+        setNotification({
+          type: "warning",
+          message: "Eksemplar ini tidak sedang dipinjam.",
+        });
+      }
+      return {
+        ok: false,
+        code: "NO_ACTIVE_LOAN",
+        detail: "Eksemplar ini tidak sedang dipinjam.",
+      };
+    }
+    if (
+      penggunaIdYangDiharapkan &&
+      result.eksemplar.pinjaman_aktif.pengguna_id !== penggunaIdYangDiharapkan
+    ) {
+      const detailText =
+        "Peminjam eksemplar sudah berubah. Pindai kartu warga dan QR Code kembali.";
+      setReturnCopy(null);
+      if (!tanpaNotifikasiInline) {
+        setNotification({ type: "warning", message: detailText });
+      }
+      return {
+        ok: false,
+        code: "BORROWER_MISMATCH",
+        detail: detailText,
+      };
+    }
+    setReturnCopy(result.eksemplar);
+    setRfidReturnMember(null);
+    setRfidReturnLoans([]);
+    return result;
+  };
+
   const handleScanReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!returnBarcode.trim()) return;
-    setNotification(null);
-
-    const res = await fetch(
-      `/api/v1/admin/sirkulasi?barcode=${encodeURIComponent(returnBarcode.trim())}`,
-      { cache: "no-store" }
-    );
-    const data = await res.json();
-    if (!res.ok) {
-      setReturnCopy(null);
-      setNotification({ type: "error", message: data?.detail || "Barcode tidak ditemukan." });
-      return;
-    }
-    if (!data.eksemplar?.pinjaman_aktif) {
-      setReturnCopy(null);
-      setNotification({ type: "warning", message: "Eksemplar ini tidak sedang dipinjam." });
-      return;
-    }
-    setReturnCopy(data.eksemplar);
+    await periksaBarcodePengembalian(returnBarcode.trim());
   };
+
+  const prosesPembacaan = async (nilai: string) => {
+    if (activeTab !== "peminjaman" && activeTab !== "pengembalian") return;
+    if (
+      (activeTab === "peminjaman" && isSubmittingLoan) ||
+      (activeTab === "pengembalian" && isSubmittingReturn)
+    ) {
+      reportReader("Tunggu transaksi yang sedang diproses selesai.", "warning", {
+        title: "Reader belum diproses",
+        reader: normalisasi_uid_rfid(nilai) ? "RFID" : "QR Code",
+        value: nilai,
+        status: "Transaksi sedang berlangsung",
+        detail: "Pindai kembali setelah konfirmasi selesai.",
+      });
+      return;
+    }
+    setNotification(null);
+    const uidRfid = normalisasi_uid_rfid(nilai);
+    if (uidRfid) {
+      if (activeTab === "pengembalian") {
+        setRfidReturnMember(null);
+        setRfidReturnLoans([]);
+        setReturnCopy(null);
+      } else {
+        setSelectedWarga(null);
+        setScannedCopy(null);
+        setBarcodeInput("");
+      }
+      try {
+        const response = await fetch(
+          `/api/v1/admin/sirkulasi?uid_rfid=${encodeURIComponent(uidRfid)}`,
+          { cache: "no-store" }
+        );
+        const body = (await response.json().catch(() => null)) as {
+          code?: string;
+          detail?: string;
+          warga?: WargaSirkulasi[];
+          pinjaman_aktif?: PinjamanAktifRow[];
+        } | null;
+        if (!response.ok || !body) {
+          const detailText =
+            body?.detail || "Kartu RFID tidak terdaftar pada data warga.";
+          reportReader(detailText, "error", {
+            title: "Kartu tidak terdaftar",
+            reader: "RFID",
+            value: nilai,
+            status: body?.code || "Tidak ditemukan",
+            detail: detailText,
+          });
+          return;
+        }
+
+        const warga = body.warga?.[0];
+        if (!warga) {
+          const detailText = "Data warga untuk kartu RFID tidak ditemukan.";
+          reportReader(detailText, "error", {
+            title: "Warga tidak ditemukan",
+            reader: "RFID",
+            value: nilai,
+            status: "Tidak ditemukan",
+            detail: detailText,
+          });
+          return;
+        }
+
+        if (activeTab === "pengembalian") {
+          const pinjamanWarga = (body.pinjaman_aktif ?? []).filter(
+            (pinjaman) => pinjaman.pengguna_id === warga.id
+          );
+          setRfidReturnMember({
+            id: warga.id,
+            nama_lengkap: warga.nama_lengkap,
+            nomor_induk: warga.nomor_induk,
+          });
+          setRfidReturnLoans(pinjamanWarga);
+          setReturnCopy(null);
+
+          if (pinjamanWarga.length === 0) {
+            const detailText = `${warga.nama_lengkap} tidak memiliki pinjaman aktif.`;
+            reportReader(detailText, "warning", {
+              title: "Tidak ada pinjaman aktif",
+              reader: "RFID",
+              value: nilai,
+              status: "Tidak memiliki pinjaman",
+              detail: `${warga.nama_lengkap} (${warga.nomor_induk})`,
+            });
+            return;
+          }
+
+          if (pinjamanWarga.length === 1) {
+            const pinjaman = pinjamanWarga[0];
+            const result = await periksaBarcodePengembalian(
+              pinjaman.kode_barcode,
+              warga.id,
+              true
+            );
+            if (!result.ok) {
+              reportReader(result.detail, "error", {
+                title: "Pinjaman tidak dapat dimuat",
+                reader: "RFID",
+                value: nilai,
+                status: result.code,
+                detail: result.detail,
+              });
+              return;
+            }
+            reportReader(
+              `Pinjaman ${pinjaman.kode_barcode} milik ${warga.nama_lengkap} dimuat. Periksa kondisi lalu konfirmasi.`,
+              "success",
+              {
+                title: "Pinjaman ditemukan",
+                reader: "RFID",
+                value: nilai,
+                status: "Satu pinjaman aktif",
+                detail: `${pinjaman.judul_buku} (${pinjaman.kode_barcode})`,
+              }
+            );
+            return;
+          }
+
+          const detailText = `${warga.nama_lengkap} memiliki ${pinjamanWarga.length} pinjaman aktif. Pilih eksemplar yang akan dikembalikan.`;
+          reportReader(detailText, "success", {
+            title: "Pinjaman aktif ditemukan",
+            reader: "RFID",
+            value: nilai,
+            status: `${pinjamanWarga.length} pinjaman aktif`,
+            detail: `${warga.nama_lengkap} (${warga.nomor_induk})`,
+          });
+          return;
+        }
+
+        setSelectedWarga(warga);
+        setScannedCopy(null);
+        setBarcodeInput("");
+        setDurasiHari(
+          warga.reservasi_aktif?.durasi_hari ?? durasiStandarHari
+        );
+
+        const alasanTidakLayak =
+          warga.status_blokir !== "normal"
+            ? "Akun warga sedang diblokir."
+            : warga.denda_aktif > 0
+              ? "Warga memiliki denda yang belum lunas."
+              : warga.pinjaman_aktif_count > 0
+                ? "Warga masih memiliki pinjaman aktif."
+                : null;
+        if (alasanTidakLayak) {
+          reportReader(
+            `${warga.nama_lengkap} ditemukan, tetapi belum layak meminjam.`,
+            "warning",
+            {
+              title: "Warga belum layak meminjam",
+              reader: "RFID",
+              value: nilai,
+              status: "Tidak layak",
+              detail: alasanTidakLayak,
+            }
+          );
+          return;
+        }
+
+        const reservasi = warga.reservasi_aktif;
+        if (reservasi?.status === "siap_diambil" && reservasi.kode_barcode) {
+          setBarcodeInput(reservasi.kode_barcode);
+          const result = await cariEksemplar(reservasi.kode_barcode);
+          if (!result.ok) {
+            reportReader(result.detail, "error", {
+              title: "Eksemplar pengajuan gagal dimuat",
+              reader: "RFID",
+              value: nilai,
+              status: result.code,
+              detail: result.detail,
+            });
+            return;
+          }
+          if (
+            result.eksemplar.status !== "direservasi" ||
+            result.eksemplar.reservasi_aktif?.id !== reservasi.id ||
+            result.eksemplar.reservasi_aktif.pengguna_id !== warga.id
+          ) {
+            const detailText =
+              "Eksemplar tidak lagi cocok dengan pengajuan warga. Periksa QR Code sebelum melanjutkan.";
+            reportReader(detailText, "warning", {
+              title: "Eksemplar tidak cocok",
+              reader: "RFID",
+              value: nilai,
+              status: "Pengajuan tidak cocok",
+              detail: detailText,
+            });
+            return;
+          }
+          setScannedCopy(result.eksemplar);
+          setDurasiHari(reservasi.durasi_hari);
+          const message = `${warga.nama_lengkap} layak meminjam. Eksemplar dan durasi pengajuan dimuat.`;
+          reportReader(message, "success", {
+            title: "Warga dan pengajuan cocok",
+            reader: "RFID",
+            value: nilai,
+            status: "Layak; pengajuan siap diambil",
+            detail: `${reservasi.buku_judul} (${reservasi.kode_barcode}), ${reservasi.durasi_hari} hari`,
+          });
+          return;
+        }
+
+        const message =
+          reservasi?.status === "menunggu"
+            ? `${warga.nama_lengkap} ditemukan, tetapi pengajuannya belum siap diambil.`
+            : `${warga.nama_lengkap} ditemukan dan layak meminjam. Pindai atau masukkan QR Code eksemplar.`;
+        reportReader(
+          message,
+          reservasi?.status === "menunggu" ? "warning" : "success",
+          {
+            title:
+              reservasi?.status === "menunggu"
+                ? "Pengajuan belum siap"
+                : "Warga layak meminjam",
+            reader: "RFID",
+            value: nilai,
+            status:
+              reservasi?.status === "menunggu"
+                ? "Menunggu alokasi eksemplar"
+                : "Layak",
+            detail: `${warga.nama_lengkap} (${warga.nomor_induk})`,
+          }
+        );
+      } catch (error) {
+        console.error("Pencarian warga melalui RFID gagal:", error);
+        reportReader("Gagal menghubungi server untuk memeriksa kartu.", "error", {
+          title: "Kartu gagal diproses",
+          reader: "RFID",
+          value: nilai,
+          status: "Kesalahan koneksi",
+          detail: "Periksa koneksi lalu pindai kartu kembali.",
+        });
+      }
+      return;
+    }
+
+    if (!isBilikInventoryBarcode(nilai)) {
+      reportReader("Format reader tidak dikenali.", "error", {
+        title: "Format reader tidak dikenali",
+        reader: "QR Code",
+        value: nilai,
+        status: "Format tidak didukung",
+        detail: "Gunakan UID RFID warga atau QR Code eksemplar BILIK.",
+      });
+      return;
+    }
+
+    if (activeTab === "pengembalian") {
+      const result = await periksaBarcodePengembalian(nilai, undefined, true);
+      if (!result.ok) {
+        reportReader(result.detail, "error", {
+          title: "QR Code pengembalian gagal",
+          reader: "QR Code",
+          value: nilai,
+          status: result.code,
+          detail: result.detail,
+        });
+        return;
+      }
+      reportReader(
+        `Pinjaman ${result.eksemplar.kode_barcode} dimuat. Periksa kondisi lalu konfirmasi pengembalian.`,
+        "success",
+        {
+          title: "Pinjaman ditemukan",
+          reader: "QR Code",
+          value: nilai,
+          status: "Dipinjam",
+          detail: `${result.eksemplar.judul}, peminjam ${result.eksemplar.pinjaman_aktif?.nama_lengkap}`,
+        }
+      );
+      return;
+    }
+
+    setBarcodeInput(nilai);
+    setScannedCopy(null);
+    const result = await cariEksemplar(nilai);
+    if (!result.ok) {
+      setScannedCopy(null);
+      reportReader(result.detail, "error", {
+        title: "QR Code eksemplar gagal",
+        reader: "QR Code",
+        value: nilai,
+        status: result.code,
+        detail: result.detail,
+      });
+      return;
+    }
+
+    setScannedCopy(result.eksemplar);
+    const wargaTerpilih = selectedWarga;
+    if (
+      wargaTerpilih &&
+      result.eksemplar.reservasi_aktif &&
+      result.eksemplar.reservasi_aktif.pengguna_id !== wargaTerpilih.id
+    ) {
+      const detailText = "Eksemplar ini sedang dialokasikan kepada warga lain.";
+      reportReader(detailText, "warning", {
+        title: "Eksemplar dialokasikan untuk warga lain",
+        reader: "QR Code",
+        value: nilai,
+        status: "Tidak cocok",
+        detail: `${result.eksemplar.reservasi_aktif.nama_lengkap} (${result.eksemplar.reservasi_aktif.nomor_induk})`,
+      });
+      return;
+    }
+
+    const message = wargaTerpilih
+      ? `Eksemplar ${result.eksemplar.kode_barcode} ditemukan untuk diperiksa.`
+      : `Eksemplar ${result.eksemplar.kode_barcode} ditemukan. Pilih warga untuk melanjutkan.`;
+    reportReader(message, wargaTerpilih ? "success" : "warning", {
+      title: "Eksemplar ditemukan",
+      reader: "QR Code",
+      value: nilai,
+      status: wargaTerpilih ? "Menunggu konfirmasi Admin" : "Warga belum dipilih",
+      detail: `${result.eksemplar.judul} (${result.eksemplar.kode_barcode})`,
+    });
+  };
+
+  useHidReader({
+    enabled: activeTab === "peminjaman" || activeTab === "pengembalian",
+    onRead: prosesPembacaan,
+  });
 
   const handleConfirmReturn = async () => {
     if (!returnCopy || isSubmittingReturn) return;
@@ -427,6 +830,8 @@ function MejaSirkulasiContent() {
       });
       setReturnBarcode("");
       setReturnCopy(null);
+      setRfidReturnMember(null);
+      setRfidReturnLoans([]);
       await loadSirkulasiData(wargaQuery);
     } finally {
       setIsSubmittingReturn(false);
@@ -439,6 +844,15 @@ function MejaSirkulasiContent() {
     scannedCopy.reservasi_aktif?.id === selectedWarga.reservasi_aktif.id &&
     scannedCopy.reservasi_aktif.pengguna_id === selectedWarga.id
   );
+  const alasanWargaTidakLayak =
+    selectedWarga?.status_blokir !== undefined &&
+    selectedWarga.status_blokir !== "normal"
+      ? "Akun warga sedang diblokir."
+      : selectedWarga && selectedWarga.denda_aktif > 0
+        ? "Warga memiliki denda yang belum lunas."
+        : selectedWarga && selectedWarga.pinjaman_aktif_count > 0
+          ? "Warga masih memiliki pinjaman aktif."
+          : null;
 
   const detailPinjamanFields = detailPinjaman
     ? [
@@ -448,7 +862,7 @@ function MejaSirkulasiContent() {
         { label: "Nomor induk", value: detailPinjaman.nomor_induk },
         { label: "Keterangan warga", value: detailPinjaman.keterangan_warga },
         { label: "Judul buku", value: detailPinjaman.judul_buku },
-        { label: "Barcode eksemplar", value: detailPinjaman.kode_barcode },
+        { label: "QR Code eksemplar", value: detailPinjaman.kode_barcode },
         { label: "Tanggal pinjam", value: new Date(detailPinjaman.tanggal_pinjam).toLocaleString("id-ID") },
         { label: "Jatuh tempo", value: new Date(detailPinjaman.tanggal_jatuh_tempo).toLocaleString("id-ID") },
       ]
@@ -523,23 +937,43 @@ function MejaSirkulasiContent() {
         <TabsContent value="peminjaman" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Kolom Kiri: Cari Warga */}
           <div className="rounded-xl border border-border bg-card p-5 space-y-4">
-            <h2 className="text-sm font-bold text-heading">Identifikasi Warga</h2>
+            <h2 id="identifikasi-warga-sirkulasi" className="text-sm font-bold text-heading">
+              Identifikasi Warga
+            </h2>
 
-            <form onSubmit={handleSearchWarga} className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                <input
-                  type="text"
-                  value={wargaQuery}
-                  onChange={(e) => setWargaQuery(e.target.value)}
-                  placeholder="Cari nama atau Nomor Induk..."
-                  className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
-              <Button type="submit" size="sm" className="text-xs">
-                Cari
-              </Button>
-            </form>
+            <search aria-label="Pencarian warga">
+              <form
+                onSubmit={handleSearchWarga}
+                aria-labelledby="identifikasi-warga-sirkulasi"
+                className="space-y-1.5"
+              >
+                <label
+                  htmlFor="cari-warga-sirkulasi"
+                  className="text-sm font-medium text-heading"
+                >
+                  Cari nama atau nomor induk
+                </label>
+                <div className="flex gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    <input
+                      id="cari-warga-sirkulasi"
+                      name="q"
+                      type="search"
+                      value={wargaQuery}
+                      onChange={(e) => setWargaQuery(e.target.value)}
+                      placeholder="Nama atau nomor induk"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="min-h-11 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:text-sm"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" className="text-xs">
+                    Cari
+                  </Button>
+                </div>
+              </form>
+            </search>
 
             <div className="max-h-60 overflow-y-auto divide-y divide-border border border-border rounded-lg">
               {wargaList.map((w) => {
@@ -551,8 +985,11 @@ function MejaSirkulasiContent() {
                     onClick={() => {
                       setSelectedWarga(w);
                       setDurasiHari(w.reservasi_aktif?.durasi_hari ?? durasiStandarHari);
+                      setScannedCopy(null);
                       if (w.reservasi_aktif?.kode_barcode) {
                         setBarcodeInput(w.reservasi_aktif.kode_barcode);
+                      } else {
+                        setBarcodeInput("");
                       }
                     }}
                     className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between transition-colors cursor-pointer ${
@@ -576,7 +1013,7 @@ function MejaSirkulasiContent() {
                         Siap Diambil
                       </Badge>
                     ) : (
-                      <Badge variant="outline" className="text-emerald-700 border-emerald-500/30 text-[10px]">
+                      <Badge variant="outline" className="border-success-fg/30 text-success-fg text-[10px]">
                         Layak
                       </Badge>
                     )}
@@ -625,19 +1062,41 @@ function MejaSirkulasiContent() {
 
           {/* Kolom Kanan: Scan Eksemplar & Konfirmasi */}
           <div className="rounded-xl border border-border bg-card p-5 space-y-4">
-            <h2 className="text-sm font-bold text-heading">Scan Barcode Eksemplar</h2>
+            <h2
+              id="eksemplar-peminjaman-sirkulasi"
+              className="text-sm font-bold text-heading"
+            >
+              Eksemplar Peminjaman
+            </h2>
 
-            <form onSubmit={handleScanBarcode} className="flex gap-2">
-              <input
-                type="text"
-                value={barcodeInput}
-                onChange={(e) => setBarcodeInput(e.target.value)}
-                placeholder="Masukkan barcode (mis. BK-1001)..."
-                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-              <Button type="submit" size="sm" className="text-xs">
-                Verifikasi
-              </Button>
+            <form
+              onSubmit={handleScanBarcode}
+              aria-labelledby="eksemplar-peminjaman-sirkulasi"
+              className="space-y-1.5"
+            >
+              <label
+                htmlFor="barcode-peminjaman-sirkulasi"
+                className="text-sm font-medium text-heading"
+              >
+                QR Code eksemplar
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="barcode-peminjaman-sirkulasi"
+                  name="kode_barcode"
+                  type="text"
+                  value={barcodeInput}
+                  onChange={(e) => setBarcodeInput(e.target.value)}
+                  placeholder="Contoh: BK-1001"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-base font-mono text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:text-sm"
+                />
+                <Button type="submit" size="sm" className="text-xs">
+                  Verifikasi
+                </Button>
+              </div>
             </form>
 
             {scannedCopy ? (
@@ -655,7 +1114,7 @@ function MejaSirkulasiContent() {
                 </div>
 
                 {scannedCopy.reservasi_aktif && (
-                  <div className="text-xs text-amber-700 bg-amber-500/10 p-2.5 rounded-md border border-amber-500/20">
+                  <div className="rounded-md border border-warning-fg/20 bg-warning-bg p-2.5 text-xs text-warning-fg">
                     Dialokasikan untuk: <strong>{scannedCopy.reservasi_aktif.nama_lengkap}</strong> (
                     {scannedCopy.reservasi_aktif.nomor_induk})
                   </div>
@@ -683,7 +1142,7 @@ function MejaSirkulasiContent() {
 
                 <Button
                   type="button"
-                  disabled={!selectedWarga || isSubmittingLoan}
+                  disabled={!selectedWarga || Boolean(alasanWargaTidakLayak) || isSubmittingLoan}
                   onClick={handleConfirmLoan}
                   className="w-full text-xs font-semibold gap-1.5"
                 >
@@ -712,27 +1171,94 @@ function MejaSirkulasiContent() {
 
         {/* TAB 2: PENGEMBALIAN */}
         <TabsContent value="pengembalian" className="rounded-xl border border-border bg-card p-5 space-y-4">
-          <h2 className="text-sm font-bold text-heading">Pengembalian Buku</h2>
+          <h2 id="pengembalian-buku-sirkulasi" className="text-sm font-bold text-heading">
+            Pengembalian Buku
+          </h2>
 
-          <form onSubmit={handleScanReturn} className="flex gap-2 max-w-lg">
-            <input
-              type="text"
-              value={returnBarcode}
-              onChange={(e) => setReturnBarcode(e.target.value)}
-              placeholder="Scan barcode eksemplar yang dikembalikan..."
-              className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-            <Button type="submit" size="sm" className="text-xs">
-              Cek Pinjaman
-            </Button>
-          </form>
+          <search aria-label="Pencarian pinjaman berdasarkan QR Code">
+            <form
+              onSubmit={handleScanReturn}
+              aria-labelledby="pengembalian-buku-sirkulasi"
+              className="max-w-lg space-y-1.5"
+            >
+              <label
+                htmlFor="barcode-pengembalian-sirkulasi"
+                className="text-sm font-medium text-heading"
+              >
+                QR Code eksemplar
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="barcode-pengembalian-sirkulasi"
+                  name="kode_barcode"
+                  type="text"
+                  value={returnBarcode}
+                  onChange={(e) => setReturnBarcode(e.target.value)}
+                  placeholder="Masukkan QR Code"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-base font-mono text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:text-sm"
+                />
+                <Button type="submit" size="sm" className="text-xs">
+                  Cek Pinjaman
+                </Button>
+              </div>
+            </form>
+          </search>
+
+          {rfidReturnMember && (
+            <section
+              aria-labelledby="daftar-pinjaman-rfid"
+              className="max-w-2xl space-y-3 rounded-lg border border-border bg-muted/20 p-4"
+            >
+              <div>
+                <h3 id="daftar-pinjaman-rfid" className="text-sm font-bold text-heading">
+                  {rfidReturnMember.nama_lengkap}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {rfidReturnMember.nomor_induk} · {rfidReturnLoans.length} pinjaman aktif
+                </p>
+              </div>
+              {rfidReturnLoans.length > 0 ? (
+                <ul className="divide-y divide-border rounded-md border border-border">
+                  {rfidReturnLoans.map((pinjaman) => (
+                    <li key={pinjaman.id}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void periksaBarcodePengembalian(
+                            pinjaman.kode_barcode,
+                            rfidReturnMember.id
+                          )
+                        }
+                        className="min-h-11 w-full cursor-pointer px-3 py-2 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted/80"
+                      >
+                        <span className="block text-xs font-semibold text-heading">
+                          {pinjaman.judul_buku}
+                        </span>
+                        <span className="block text-[11px] text-muted-foreground">
+                          {pinjaman.kode_barcode} · Jatuh tempo{" "}
+                          {new Date(pinjaman.tanggal_jatuh_tempo).toLocaleDateString("id-ID")}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : rfidReturnLoans.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Warga ini tidak memiliki pinjaman aktif.
+                </p>
+              ) : null}
+            </section>
+          )}
 
           {returnCopy?.pinjaman_aktif && (
             <div className="rounded-lg border border-border p-4 space-y-4 max-w-lg bg-muted/20">
               <div>
                 <div className="text-sm font-bold text-heading">{returnCopy.judul}</div>
                 <div className="text-xs text-muted-foreground">
-                  Barcode: {returnCopy.kode_barcode} · Peminjam:{" "}
+                  QR Code: {returnCopy.kode_barcode} · Peminjam:{" "}
                   <strong>{returnCopy.pinjaman_aktif.nama_lengkap}</strong> (
                   {returnCopy.pinjaman_aktif.nomor_induk})
                 </div>
@@ -782,7 +1308,7 @@ function MejaSirkulasiContent() {
               <caption className="sr-only">Pinjaman yang masih aktif atau terlambat</caption>
               <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
                 <tr>
-                  <th className="py-3 px-4">Barcode</th>
+                  <th className="py-3 px-4">QR Code</th>
                   <th className="py-3 px-4">Peminjam</th>
                   <th className="py-3 px-4">Judul Buku</th>
                   <th className="py-3 px-4">Jatuh Tempo</th>
@@ -852,6 +1378,7 @@ function MejaSirkulasiContent() {
         kode={selectedWarga?.reservasi_aktif?.kode_reservasi}
         onConfirm={handleRejectApplication}
       />
+      {readerDialog}
     </div>
   );
 }

@@ -68,7 +68,7 @@ export default function AdminWorkspaceLayout({
 
         {/* Konten Halaman */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden">
-          <div className="mx-auto w-full max-w-[1440px] space-y-6">
+          <div className="mx-auto w-full max-w-360 space-y-6">
             {children}
           </div>
         </main>

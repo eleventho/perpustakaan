@@ -185,7 +185,7 @@ export default function ReservasiAdminPage() {
         { label: "Nomor induk", value: detailTarget.nomor_induk },
         { label: "Keterangan warga", value: detailTarget.keterangan_warga },
         { label: "Judul buku", value: detailTarget.judul_buku },
-        { label: "Barcode eksemplar", value: detailTarget.kode_barcode || "Belum dialokasikan" },
+        { label: "QR Code eksemplar", value: detailTarget.kode_barcode || "Belum dialokasikan" },
         { label: "Waktu antrean", value: formatTanggal(detailTarget.created_at) },
         { label: "Batas pengambilan", value: formatTanggal(detailTarget.waktu_tenggat) },
         { label: "Alasan penolakan atau pembatalan", value: detailTarget.alasan_batal || "Tidak ada" },
@@ -269,7 +269,7 @@ export default function ReservasiAdminPage() {
                 </th>
                 <th className="px-4 py-3">Kode antrean</th>
                 <th className="px-4 py-3">Warga</th>
-                <th className="px-4 py-3">Buku &amp; barcode</th>
+                <th className="px-4 py-3">Buku &amp; QR Code</th>
                 <th className="px-4 py-3">Status antrean</th>
                 <th className="px-4 py-3 text-right">Aksi</th>
               </tr>

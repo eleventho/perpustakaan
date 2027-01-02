@@ -3,7 +3,6 @@
 import * as React from "react";
 import {
   UserCheck,
-  ScanLine,
   Search,
   Users,
   CalendarDays,
@@ -39,18 +38,9 @@ import {
   jamDanTanggalWib,
   tanggalWibDariWaktu,
 } from "@/lib/kalender-operasional";
-import {
-  olah_tombol_pemindai,
-  type KeadaanPemindaiKartu,
-} from "@/lib/pemindai-kartu";
-import { ambilTokenNfc } from "@/lib/kartu-nfc";
+import { useReaderFeedback } from "@/lib/use-reader-feedback";
+import { useHidReader } from "@/lib/use-hid-reader";
 import { normalisasi_uid_rfid } from "@/lib/uid-rfid";
-import { cn } from "@/lib/utils";
-
-const KEADAAN_PEMINDAI_KOSONG: KeadaanPemindaiKartu = {
-  nilai: "",
-  waktu_terakhir: 0,
-};
 
 interface KunjunganRow {
   id: string;
@@ -81,32 +71,15 @@ interface MemberCandidate {
   nama_lengkap: string;
   keterangan_warga: string;
   status_blokir: string;
-  kartu_nfc_tertaut: boolean;
 }
-
-const berlanggananDukunganNfc = () => () => {};
-const bacaDukunganNfc = () =>
-  typeof window !== "undefined" && "NDEFReader" in window;
-const bacaDukunganNfcServer = () => false;
 
 export default function BukuTamuPage() {
   const lastScanRef = React.useRef<{ code: string; at: number } | null>(null);
-  const scannerBufferRef = React.useRef(KEADAAN_PEMINDAI_KOSONG);
-  const scanQueueRef = React.useRef<Promise<void>>(Promise.resolve());
-  const pendingScanCountRef = React.useRef(0);
-  const pemindaiNfcRef = React.useRef<AbortController | null>(null);
   const { toast } = useToast();
-
-  const [isScanning, setIsScanning] = React.useState(false);
-  const nfcDidukung = React.useSyncExternalStore(
-    berlanggananDukunganNfc,
-    bacaDukunganNfc,
-    bacaDukunganNfcServer
-  );
-  const [statusNfc, setStatusNfc] = React.useState<
-    "diam" | "memindai"
-  >("diam");
-  const [pesanNfc, setPesanNfc] = React.useState("");
+  const {
+    report: reportReader,
+    dialog: readerDialog,
+  } = useReaderFeedback();
 
   const [manualQuery, setManualQuery] = React.useState("");
   const [selectedMember, setSelectedMember] = React.useState<MemberCandidate | null>(null);
@@ -163,10 +136,6 @@ export default function BukuTamuPage() {
     fields: DetailBarisField[];
   } | null>(null);
   const [isDeletingVisits, setIsDeletingVisits] = React.useState(false);
-
-  React.useEffect(() => {
-    return () => pemindaiNfcRef.current?.abort();
-  }, []);
 
   const historyKey = new URLSearchParams({
     page: String(page),
@@ -317,16 +286,26 @@ export default function BukuTamuPage() {
 
     if (!res.ok) {
       const pesan = json?.detail || "Kartu anggota tidak dikenali.";
-      setPesanNfc(pesan);
-      toast({ message: pesan, variant: "error" });
+      reportReader(pesan, "error", {
+        title: "Pembacaan kartu gagal",
+        reader: "RFID",
+        value: code,
+        status: json?.code || "Tidak terdaftar",
+        detail: pesan,
+      });
       return;
     }
 
     lastScanRef.current = { code, at: Date.now() };
     if (json.deduplicated) {
       const pesan = json.message || "Pemindaian ganda diabaikan.";
-      setPesanNfc(pesan);
-      toast({ message: pesan, variant: "warning" });
+      reportReader(pesan, "warning", {
+        title: "Kunjungan sudah tercatat",
+        reader: "RFID",
+        value: code,
+        status: "Duplikat",
+        detail: pesan,
+      });
       return;
     }
 
@@ -335,147 +314,49 @@ export default function BukuTamuPage() {
     }
 
     const pesan = `Kunjungan ${json.data.nama_lengkap} (${json.data.nomor_induk}) berhasil dicatat.`;
-    setPesanNfc("Kartu terdaftar. Kunjungan berhasil dicatat.");
-    toast({ message: pesan, variant: "success" });
+    reportReader(pesan, "success", {
+      title: "Kunjungan berhasil dicatat",
+      reader: "RFID",
+      value: code,
+      status: "Terdaftar",
+      detail: `${json.data.nama_lengkap} (${json.data.nomor_induk})`,
+    });
     await loadHistory(1);
     refreshKehadiran();
     setPage(1);
-  }, [loadHistory, refreshKehadiran, toast]);
+  }, [loadHistory, refreshKehadiran, reportReader, toast]);
 
-  const handleCardScan = React.useCallback((code: string) => {
-    pendingScanCountRef.current += 1;
-    setIsScanning(true);
-
-    scanQueueRef.current = scanQueueRef.current.then(async () => {
-      try {
-        await prosesPemindaianKartu(code);
-      } catch (error) {
-        console.error("Pencatatan kunjungan melalui kartu gagal:", error);
-        toast({ message: "Gagal terhubung ke server saat mencatat kunjungan.", variant: "error" });
-      } finally {
-        pendingScanCountRef.current -= 1;
-        setIsScanning(pendingScanCountRef.current > 0);
-      }
-    });
-  }, [prosesPemindaianKartu, toast]);
-
-  const hentikanPemindaianNfc = React.useCallback((pesan = "") => {
-    pemindaiNfcRef.current?.abort();
-    pemindaiNfcRef.current = null;
-    setStatusNfc("diam");
-    if (pesan) setPesanNfc(pesan);
-  }, []);
-
-  const mulaiPemindaianNfc = React.useCallback(async () => {
-    const NDEFReader = window.NDEFReader;
-    if (!NDEFReader) {
-      setPesanNfc("Browser ini tidak mendukung NFC ponsel.");
-      return;
-    }
-    if (!window.isSecureContext) {
-      setPesanNfc("NFC memerlukan koneksi aman HTTPS.");
-      return;
-    }
-
-    const controller = new AbortController();
-    const reader = new NDEFReader();
-    pemindaiNfcRef.current = controller;
-    setStatusNfc("memindai");
-    setPesanNfc("Izinkan akses NFC jika diminta, lalu tempelkan kartu.");
-
-    reader.onreading = (event) => {
-      const uid_rfid = normalisasi_uid_rfid(event.serialNumber);
-      if (uid_rfid) {
-        setPesanNfc("UID kartu terbaca. Memeriksa pendaftaran...");
-        handleCardScan(uid_rfid);
-        return;
-      }
-
-      const token = ambilTokenNfc(event.message.records);
-      if (token) {
-        setPesanNfc("Kartu NFC terbaca. Memeriksa pendaftaran...");
-        handleCardScan(token);
-        return;
-      }
-
-      setPesanNfc(
-        "UID kartu tidak terbaca. Coba lagi atau gunakan reader kartu eksternal."
-      );
-    };
-    reader.onreadingerror = () => {
-      setPesanNfc(
-        "Kartu NFC tidak dapat dibaca. Coba lagi atau gunakan reader kartu eksternal."
-      );
-    };
-
+  const handleCardScan = React.useCallback(async (code: string) => {
     try {
-      await reader.scan({ signal: controller.signal });
-      if (!controller.signal.aborted) {
-        setStatusNfc("memindai");
-        setPesanNfc("NFC aktif. Tempelkan kartu anggota.");
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-
-      console.error("Pemindaian NFC Buku Tamu gagal:", error);
-      const pesan =
-        error instanceof DOMException && error.name === "NotAllowedError"
-          ? "Izin NFC ditolak. Izinkan NFC untuk situs ini lalu coba lagi."
-          : error instanceof DOMException && error.name === "NotSupportedError"
-            ? "NFC atau tag ini tidak didukung. Gunakan reader eksternal."
-            : "NFC gagal diaktifkan. Periksa izin, koneksi, dan pengaturan NFC ponsel.";
-      setStatusNfc("diam");
-      setPesanNfc(pesan);
-      toast({ message: pesan, variant: "error" });
-    }
-  }, [handleCardScan, toast]);
-
-  React.useEffect(() => {
-    const handleGlobalKeyDown = (event: KeyboardEvent) => {
-      const target = event.target;
-      const sedangMengisiInput =
-        target instanceof Element &&
-        target.closest("input, textarea, select, [contenteditable='true'], [role='textbox']");
-      const adaDialogAtauMenu = document.querySelector(
-        '[role="dialog"], [role="menu"], [role="listbox"]'
-      );
-
-      if (
-        document.visibilityState !== "visible" ||
-        !document.hasFocus() ||
-        sedangMengisiInput ||
-        adaDialogAtauMenu ||
-        event.defaultPrevented ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.isComposing ||
-        (event.key === "Enter" && event.keyCode === 229)
-      ) {
-        scannerBufferRef.current = KEADAAN_PEMINDAI_KOSONG;
+      const uid = normalisasi_uid_rfid(code);
+      if (!uid) {
+        reportReader("Format kartu RFID tidak dikenali.", "error", {
+          title: "Format kartu tidak dikenal",
+          reader: "RFID",
+          value: code,
+          status: "Format tidak valid",
+          detail: "Reader harus mengirim UID RFID berupa 4–10 byte heksadesimal.",
+        });
         return;
       }
-
-      const hasil = olah_tombol_pemindai(
-        scannerBufferRef.current,
-        event.key,
-        event.timeStamp
+      await prosesPemindaianKartu(uid);
+    } catch (error) {
+      console.error("Pencatatan kunjungan melalui kartu gagal:", error);
+      reportReader(
+        "Gagal terhubung ke server saat mencatat kunjungan.",
+        "error",
+        {
+          title: "Kunjungan gagal diproses",
+          reader: "RFID",
+          value: code,
+          status: "Kesalahan koneksi",
+          detail: "Periksa koneksi lalu pindai kartu kembali.",
+        }
       );
-      scannerBufferRef.current = hasil.buffer;
+    }
+  }, [prosesPemindaianKartu, reportReader]);
 
-      if (!hasil.kode_kartu) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-      handleCardScan(hasil.kode_kartu);
-    };
-
-    document.addEventListener("keydown", handleGlobalKeyDown, true);
-    return () => {
-      document.removeEventListener("keydown", handleGlobalKeyDown, true);
-      scannerBufferRef.current = KEADAAN_PEMINDAI_KOSONG;
-    };
-  }, [handleCardScan]);
+  useHidReader({ enabled: true, onRead: handleCardScan });
 
   // Pencarian anggota terdaftar untuk Input Manual
   React.useEffect(() => {
@@ -739,72 +620,7 @@ export default function BukuTamuPage() {
         </article>
       </div>
 
-      <section className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(18rem,0.95fr)]">
-        <div
-          aria-labelledby="pindai-kartu"
-          aria-busy={isScanning}
-          className="space-y-4 rounded-xl border border-primary/20 bg-primary-soft/60 p-4 sm:p-5"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-card text-primary shadow-xs">
-                <ScanLine className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <h2 id="pindai-kartu" className="text-base font-bold text-heading">
-                  Pindai kartu
-                </h2>
-                <p aria-live="polite" className="mt-0.5 text-sm text-primary">
-                  {isScanning
-                    ? "Mencatat kunjungan..."
-                    : statusNfc === "memindai"
-                      ? "NFC aktif, tempelkan kartu"
-                      : "Tap kartu anggota"}
-                </p>
-              </div>
-            </div>
-            {isScanning && (
-              <span className="shrink-0 text-xs font-semibold text-primary">
-                Memproses
-              </span>
-            )}
-          </div>
-
-          {nfcDidukung && (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Button
-                type="button"
-                variant={statusNfc === "memindai" ? "outline" : "default"}
-                onClick={() =>
-                  statusNfc === "memindai"
-                    ? hentikanPemindaianNfc("Pemindaian NFC dihentikan.")
-                    : void mulaiPemindaianNfc()
-                }
-                className="min-h-11 w-full sm:w-auto"
-              >
-                {statusNfc === "memindai" ? "Matikan NFC" : "Aktifkan NFC"}
-              </Button>
-            </div>
-          )}
-
-          {!nfcDidukung && (
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Browser ini tidak mendukung NFC ponsel. Reader eksternal tetap
-              bisa digunakan jika mengirim nomor induk.
-            </p>
-          )}
-
-          {pesanNfc && (
-            <p
-              role="status"
-              aria-live="polite"
-              className="text-xs leading-relaxed text-primary"
-            >
-              {pesanNfc}
-            </p>
-          )}
-        </div>
-
+      <section className="space-y-4">
         <div className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
           <div className="flex items-center gap-2">
             <UserPlus className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -883,19 +699,6 @@ export default function BukuTamuPage() {
                 <div className="font-bold text-heading">{selectedMember.nama_lengkap}</div>
                 <div className="text-muted-foreground">
                   {selectedMember.nomor_induk} · {selectedMember.keterangan_warga}
-                </div>
-                <div
-                  className={cn(
-                    "mt-1 font-semibold",
-                    selectedMember.kartu_nfc_tertaut
-                      ? "text-primary"
-                      : "text-muted-foreground"
-                  )}
-                >
-                  Kartu NFC{" "}
-                  {selectedMember.kartu_nfc_tertaut
-                    ? "terdaftar"
-                    : "tidak terdaftar"}
                 </div>
               </div>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -1029,7 +832,7 @@ export default function BukuTamuPage() {
           aria-labelledby="tabel-kehadiran-hari-ini"
           className="max-w-full overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          <table className="w-full min-w-[58rem] border-collapse text-left text-xs">
+          <table className="w-full min-w-232 border-collapse text-left text-xs">
             <caption id="tabel-kehadiran-hari-ini" className="sr-only">
               Kehadiran warga hari ini
             </caption>
@@ -1261,7 +1064,7 @@ export default function BukuTamuPage() {
           aria-labelledby="tabel-riwayat-kunjungan"
           className="max-w-full overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          <table className="w-full min-w-[48rem] border-collapse text-left text-xs">
+          <table className="w-full min-w-3xl border-collapse text-left text-xs">
             <caption id="tabel-riwayat-kunjungan" className="sr-only">
               Riwayat kunjungan Buku Tamu
             </caption>
@@ -1387,6 +1190,7 @@ export default function BukuTamuPage() {
         title={detailKunjungan?.title ?? "Detail kunjungan"}
         fields={detailKunjungan?.fields ?? []}
       />
+      {readerDialog}
 
       <Dialog
         open={Boolean(kunjunganUntukDihapus)}

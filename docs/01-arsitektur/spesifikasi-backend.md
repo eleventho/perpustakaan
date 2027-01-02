@@ -22,7 +22,7 @@ Dokumen ini merupakan pedoman teknis lengkap untuk implementasi backend permanen
 | Peran (`kode_peran`) | Ruang Lingkup & Kewenangan | Batasan Kritis |
 |---|---|---|
 | **`warga`** | Katalog, favorit, rating/ulasan, pengajuan peminjaman, antrean FIFO, perpanjangan mandiri, profil & notifikasi pribadi. | Tidak dapat mengakses endpoint admin/manajemen. |
-| **`admin`** | *Full Operational & Data CRUD*: CRUD master buku, kategori, eksemplar & barcode, seluruh layanan meja sirkulasi (pinjam, kembali, pembatalan, perpanjangan), koreksi/pelunasan denda, Stock Opname, CRUD akun warga, buka blokir sanksi, pengaturan kebijakan sistem, lihat seluruh audit log & commit history. | **TIDAK DAPAT** mengelola, mengubah role, atau menghapus akun `admin` lain maupun `admin_master`. **TIDAK DAPAT** mengubah/menghapus `log_audit` dan `commit`. |
+| **`admin`** | *Full Operational & Data CRUD*: CRUD master buku, kategori, eksemplar & QR Code, seluruh layanan meja sirkulasi (pinjam, kembali, pembatalan, perpanjangan), koreksi/pelunasan denda, Stock Opname, CRUD akun warga, buka blokir sanksi, pengaturan kebijakan sistem, lihat seluruh audit log & commit history. | **TIDAK DAPAT** mengelola, mengubah role, atau menghapus akun `admin` lain maupun `admin_master`. **TIDAK DAPAT** mengubah/menghapus `log_audit` dan `commit`. |
 | **`admin_master`** | *Highest Authority*: 1 akun utama bawaan sistem. Memiliki seluruh wewenang `admin` + **halaman/endpoint eksklusif CRUD & pencabutan hak akun `admin` lainnya**. | Kebal terhadap penghapusan/penurunan role oleh akun mana pun. Tetap **TIDAK DAPAT** mengubah/menghapus `log_audit` dan `commit`. |
 
 ### 1.3 Matriks Permission Granular
@@ -31,7 +31,7 @@ Dokumen ini merupakan pedoman teknis lengkap untuk implementasi backend permanen
 |---|---|---|---|
 | Katalog, Detail, Favorit, Rating, Ulasan | ✅ | ✅ (Mode Warga) | ✅ (Mode Warga) |
 | Pengajuan Pinjam, Antrean, Perpanjangan Pribadi | ✅ | ✅ (Mode Warga) | ✅ (Mode Warga) |
-| CRUD Buku, Kategori, Eksemplar, Barcode | ❌ | ✅ | ✅ |
+| CRUD Buku, Kategori, Eksemplar, QR Code | ❌ | ✅ | ✅ |
 | Sirkulasi Meja (Pinjam, Kembali, Pembatalan, Perpanjangan) | ❌ | ✅ | ✅ |
 | CRUD / Koreksi / Pelunasan / Pembebasan Denda | ❌ | ✅ | ✅ |
 | Stock Opname (Sesi, Fast-Scan, Commit) | ❌ | ✅ | ✅ |
@@ -131,9 +131,9 @@ Setiap baris commit wajib menyimpan:
 ## 5. Standar Modul Stock Opname
 
 1. `opname_sesi` menyimpan identitas sesi, petugas, kode akses, status, waktu mulai, waktu penyelesaian, waktu konfirmasi, dan alasan pembatalan.
-2. `opname_detail` menyimpan snapshot barcode, buku, penulis, sampul, lokasi rak, dan status eksemplar saat sesi dibuat. Snapshot menjaga hasil tetap merujuk pada data yang diperiksa meskipun katalog kemudian berubah.
+2. `opname_detail` menyimpan snapshot QR Code, buku, penulis, sampul, lokasi rak, dan status eksemplar saat sesi dibuat. Snapshot menjaga hasil tetap merujuk pada data yang diperiksa meskipun katalog kemudian berubah.
 3. Admin hanya dapat membuat sesi jika tidak ada pinjaman berstatus `aktif` atau `terlambat` dan tidak ada sesi opname yang belum dituntaskan. Jika masih ada pinjaman aktif, backend menolak sesi tanpa membatalkan reservasi. Jika tidak ada pinjaman aktif, backend membatalkan pengajuan berstatus `menunggu` atau `siap_diambil` dan antrean berstatus `menunggu`, lalu membuat notifikasi in-app bagi warga terdampak dalam transaksi pembuatan sesi.
-4. Scanner mengirim barcode dan kondisi `tersedia` atau `rusak` ke `POST /api/v1/admin/opname/{id}/pindai`. Backend mencocokkan barcode ke snapshot, menolak duplikat, lalu mengembalikan metadata eksemplar dan jumlah hasil verifikasi yang tersimpan.
+4. Scanner mengirim QR Code dan kondisi `tersedia` atau `rusak` ke `POST /api/v1/admin/opname/{id}/pindai`. Backend mencocokkan QR Code ke snapshot, menolak duplikat, lalu mengembalikan metadata eksemplar dan jumlah hasil verifikasi yang tersimpan.
 5. Status sesi baru mengikuti alur `berlangsung` ke `menunggu_konfirmasi`, lalu `dikonfirmasi` atau `dibatalkan`. Eksemplar yang belum dipindai menjadi temuan `hilang` ketika sesi diselesaikan, tetapi belum mengubah inventaris.
 6. Konfirmasi memeriksa ulang snapshot, menerapkan kondisi akhir ke inventaris dalam satu transaksi, dan mencatat audit. Pembatalan sesi tidak mengubah inventaris.
 7. Backend menahan konfirmasi pinjam, pengajuan peminjaman, dan pendaftaran antrean selama sesi berlangsung atau menunggu konfirmasi. Scanner membuka kamera hanya saat BILIK berjalan dalam mode standalone di ponsel Android atau iPhone. Manifest menyediakan ikon instalasi; saat tombol scan digunakan dari browser, UI menampilkan pesan singkat untuk memasang BILIK. Pemeriksaan mode standalone dan jenis perangkat di klien adalah pembatas UX, bukan bukti keamanan untuk API. Endpoint tetap wajib memeriksa sesi login, peran admin, dan akses sesi. Setiap hasil scan harus mendapat respons backend; pemindaian dan penyimpanan offline tidak tersedia.
@@ -206,19 +206,19 @@ berikut ditinjau pada 22 Desember 2026.
 | Modul | Kondisi implementasi | Pekerjaan logika yang tersisa |
 |---|---|---|
 | Buku Tamu | Pencatatan kartu dan manual, deduplikasi 10 detik, audit, pencarian, filter tanggal, ringkasan, pagination, ekspor, dan sinkronisasi realtime sudah tersedia. | Pemindaian kartu saat ini mencocokkan nilai yang dibaca dengan `nomor_induk`. Jika pembaca RFID mengirim UID kartu yang berbeda, diperlukan pemetaan UID ke warga dan pengujian dengan perangkat sebenarnya. |
-| Stock Opname | Sesi dan snapshot menyimpan metadata eksemplar; pemindaian kamera memvalidasi barcode ke backend; hasil duplikat ditolak; sesi menunggu konfirmasi sebelum inventaris berubah; perubahan inventaris dicatat dalam audit; transaksi peminjaman ditahan selama sesi belum tuntas. Dua migrasi Prisma sudah diterapkan ke basis data yang terhubung dan status migrasi serta kolom snapshot sudah diverifikasi. Manifest menyediakan ikon 192×192 dan 512×512, metadata aplikasi iOS, serta mode standalone. UI scanner membatasi kamera ke ponsel Android/iPhone yang membuka BILIK sebagai aplikasi terpasang. Kode sesi aktif ditegakkan backend dan akses disimpan dalam cookie `HttpOnly`, bukan `sessionStorage`. | Izin kamera dan pemindaian melalui perangkat nyata pada origin HTTPS belum diuji. Scan tetap memerlukan koneksi backend; service worker dan cache offline sengaja tidak digunakan agar data sesi tidak disajikan sebagai hasil valid saat koneksi terputus. Pemeriksaan standalone/perangkat di klien bukan kontrol keamanan API. |
-| Laporan & Statistik | UI statistik tersedia. Moderasi laporan ulasan memiliki daftar, detail, keputusan, dan notifikasi admin. | Kontrak API bertabrakan: halaman statistik meminta agregat dari `/api/v1/admin/laporan`, tetapi endpoint tersebut mengembalikan daftar laporan ulasan. Pisahkan kontrak statistik dari moderasi laporan ulasan sebelum modul ini dinyatakan berfungsi. |
+| Stock Opname | Sesi dan snapshot menyimpan metadata eksemplar; pemindaian kamera memvalidasi QR Code ke backend; hasil duplikat ditolak; sesi menunggu konfirmasi sebelum inventaris berubah; perubahan inventaris dicatat dalam audit; transaksi peminjaman ditahan selama sesi belum tuntas. Dua migrasi Prisma sudah diterapkan ke basis data yang terhubung dan status migrasi serta kolom snapshot sudah diverifikasi. Manifest menyediakan ikon 192×192 dan 512×512, metadata aplikasi iOS, serta mode standalone. UI scanner membatasi kamera ke ponsel Android/iPhone yang membuka BILIK sebagai aplikasi terpasang. Kode sesi aktif ditegakkan backend dan akses disimpan dalam cookie `HttpOnly`, bukan `sessionStorage`. | Izin kamera dan pemindaian melalui perangkat nyata pada origin HTTPS belum diuji. Scan tetap memerlukan koneksi backend; service worker dan cache offline sengaja tidak digunakan agar data sesi tidak disajikan sebagai hasil valid saat koneksi terputus. Pemeriksaan standalone/perangkat di klien bukan kontrol keamanan API. |
+| Laporan & Statistik | Halaman statistik memakai endpoint `/api/v1/admin/laporan/statistik`; antrean laporan ulasan tetap memakai `/api/v1/admin/laporan`. Manajemen Ulasan tersedia terpisah di `/admin/ulasan`, termasuk pencarian, filter, arsip, pemulihan, dan audit. | Implementasi lokal sudah memisahkan kontrak dan menambahkan agregat rating/distribusi ulasan. Typecheck, pengujian, serta uji runtime masih harus lulus sebelum dinyatakan terverifikasi. |
 
 ### Urutan penyelesaian
 
-1. Pisahkan endpoint dan bentuk respons statistik dari endpoint moderasi laporan
-   ulasan, lalu validasi seluruh agregat dan filter periode.
+1. Jalankan typecheck, tes, lint, dan validasi runtime untuk endpoint statistik,
+   filter periode, serta Manajemen Ulasan.
 2. Pengguna menguji izin kamera dan pemindaian Stock Opname pada perangkat
    nyata melalui origin HTTPS. Jangan menganggap pembatasan UI PWA sebagai
    kontrol keamanan API.
 3. Pastikan format keluaran pembaca kartu Buku Tamu. Tambahkan pemetaan UID
    hanya jika perangkat menggunakan UID yang berbeda dari nomor induk.
-4. Dukungan pemindaian offline tidak termasuk karena setiap barcode perlu
+4. Dukungan pemindaian offline tidak termasuk karena setiap QR Code perlu
    divalidasi backend.
 
 Stock Opname membuat notifikasi in-app untuk warga yang pengajuan atau

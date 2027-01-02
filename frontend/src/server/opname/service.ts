@@ -9,7 +9,6 @@ import { invalidateCatalogCache } from "@/server/catalog";
 import {
   isBilikInventoryBarcode,
   isLikelyIsbn,
-  normalizeBarcode,
   normalizeOpnameStatus,
 } from "@/lib/opname-validation";
 import {
@@ -43,6 +42,8 @@ export type OpnameServiceResult<T> =
 function konteksPeran(actor: OpnameAdminActor) {
   return actor.is_admin_master ? "admin_master" : "admin";
 }
+
+class OpnameVerificationConflictError extends Error {}
 
 function catatPenolakanKodeAkses(
   aksi: "selesai" | "konfirmasi" | "batal",
@@ -374,9 +375,9 @@ export async function pindaiEksemplarOpname(
   actor: OpnameAdminActor
 ): Promise<OpnameServiceResult<OpnameLastScan>> {
   const mulai = performance.now();
-  const normalizedCode = normalizeBarcode(input.kode_barcode);
+  const kodeBarcode = input.kode_barcode;
 
-  if (isLikelyIsbn(normalizedCode) || !isBilikInventoryBarcode(normalizedCode)) {
+  if (isLikelyIsbn(kodeBarcode) || !isBilikInventoryBarcode(kodeBarcode)) {
     return {
       ok: false,
       error: {
@@ -384,7 +385,7 @@ export async function pindaiEksemplarOpname(
         code: "FORMAT_BARCODE_TIDAK_VALID",
         title: "QR Tidak Dikenali",
         detail:
-          "Kode yang dipindai bukan barcode eksemplar BILIK. Pastikan kamu memindai label barcode inventaris, bukan barcode ISBN buku.",
+          "Kode yang dipindai bukan QR Code eksemplar BILIK. Pastikan kamu memindai QR Code inventaris eksemplar, bukan ISBN buku.",
       },
     };
   }
@@ -442,8 +443,8 @@ export async function pindaiEksemplarOpname(
       where: {
         sesi_id: input.sesi_id,
         OR: [
-          { kode_barcode_snapshot: { equals: normalizedCode, mode: "insensitive" } },
-          { eksemplar: { kode_barcode: { equals: normalizedCode, mode: "insensitive" } } },
+          { kode_barcode_snapshot: { equals: kodeBarcode } },
+          { eksemplar: { kode_barcode: { equals: kodeBarcode } } },
         ],
       },
       include: {
@@ -465,7 +466,7 @@ export async function pindaiEksemplarOpname(
           code: "EKSEMPLAR_TIDAK_ADA_DI_SNAPSHOT",
           title: "QR Tidak Dikenali",
           detail:
-            "Kode yang dipindai bukan barcode eksemplar BILIK yang termasuk dalam sesi ini. Pastikan kamu memindai label barcode inventaris, bukan barcode ISBN buku.",
+            "Kode yang dipindai bukan QR Code eksemplar BILIK yang termasuk dalam sesi ini. Pastikan kamu memindai QR Code inventaris eksemplar, bukan ISBN buku.",
         },
       };
     }
@@ -478,7 +479,7 @@ export async function pindaiEksemplarOpname(
           status: 409,
           code: "EKSEMPLAR_SUDAH_DIVERIFIKASI",
           title: "Eksemplar Sudah Terverifikasi",
-          detail: `Barcode ${detail.kode_barcode_snapshot || detail.eksemplar.kode_barcode} sudah diverifikasi oleh ${oleh}.`,
+          detail: `QR Code ${detail.kode_barcode_snapshot || detail.eksemplar.kode_barcode} sudah diverifikasi oleh ${oleh}.`,
         },
       };
     }
@@ -504,7 +505,7 @@ export async function pindaiEksemplarOpname(
           status: 409,
           code: "EKSEMPLAR_SUDAH_DIVERIFIKASI",
           title: "Eksemplar Sudah Terverifikasi",
-          detail: `Barcode ${detail.kode_barcode_snapshot || detail.eksemplar.kode_barcode} baru saja diverifikasi oleh Admin lain.`,
+          detail: `QR Code ${detail.kode_barcode_snapshot || detail.eksemplar.kode_barcode} baru saja diverifikasi oleh Admin lain.`,
         },
       };
     }
@@ -551,6 +552,162 @@ export async function pindaiEksemplarOpname(
     hasil: txResult.ok ? "berhasil" : "ditolak",
   });
   metric("opname.eksemplar.dipindai_durasi_ms", performance.now() - mulai);
+
+  if (txResult.ok) {
+    emitRealtimeEvent({
+      topic: "opname",
+      action: "updated",
+      target_peran: "admin",
+      entity_id: input.sesi_id,
+    });
+  }
+
+  return txResult;
+}
+
+export async function batalkanVerifikasiOpname(
+  input: { sesi_id: string; detail_ids: string[] },
+  actor: OpnameAdminActor
+): Promise<OpnameServiceResult<{ jumlah_dibatalkan: number }>> {
+  const mulai = performance.now();
+  let txResult: OpnameServiceResult<{ jumlah_dibatalkan: number }>;
+  try {
+    txResult = await prisma.$transaction(async (tx) => {
+      const sesi = await tx.opnameSesi.findUnique({
+        where: { id: input.sesi_id },
+        select: { id: true, kode_sesi: true, status: true },
+      });
+
+      if (!sesi) {
+        return {
+          ok: false as const,
+          error: {
+            status: 404,
+            code: "SESI_OPNAME_TIDAK_DITEMUKAN",
+            title: "Sesi Tidak Ditemukan",
+            detail: "Sesi stock opname tidak ditemukan.",
+          },
+        };
+      }
+
+      const statusSesi = normalizeOpnameStatus(sesi.status);
+      if (
+        statusSesi !== "berlangsung" &&
+        statusSesi !== "menunggu_konfirmasi"
+      ) {
+        return {
+          ok: false as const,
+          error: {
+            status: 409,
+            code: "SESI_OPNAME_TIDAK_DAPAT_DIUBAH",
+            title: "Hasil Tidak Dapat Diubah",
+            detail:
+              "Verifikasi hanya dapat dibatalkan sebelum hasil sesi diterapkan ke inventaris.",
+          },
+        };
+      }
+
+      const detail = await tx.opnameDetail.findMany({
+        where: {
+          id: { in: input.detail_ids },
+          sesi_id: input.sesi_id,
+          sudah_dipindai: true,
+        },
+        select: {
+          id: true,
+          kode_barcode_snapshot: true,
+          status_fisik_temuan: true,
+          dipindai_oleh_id: true,
+          dipindai_pada: true,
+        },
+      });
+
+      if (detail.length !== input.detail_ids.length) {
+        return {
+          ok: false as const,
+          error: {
+            status: 409,
+            code: "STATUS_VERIFIKASI_BERUBAH",
+            title: "Status Verifikasi Berubah",
+            detail:
+              "Sebagian eksemplar tidak lagi terverifikasi. Muat ulang daftar lalu coba lagi.",
+          },
+        };
+      }
+
+      const diperbarui = await tx.opnameDetail.updateMany({
+        where: {
+          id: { in: input.detail_ids },
+          sesi_id: input.sesi_id,
+          sudah_dipindai: true,
+        },
+        data: {
+          sudah_dipindai: false,
+          status_fisik_temuan: null,
+          dipindai_oleh_id: null,
+          dipindai_pada: null,
+        },
+      });
+
+      if (diperbarui.count !== input.detail_ids.length) {
+        throw new OpnameVerificationConflictError(
+          "Status verifikasi opname berubah saat pembatalan."
+        );
+      }
+
+      for (const item of detail) {
+        await catatAuditCommit(tx, {
+          pengguna_id: actor.id,
+          konteks_peran: konteksPeran(actor),
+          aksi: "opname_batal_verifikasi",
+          pesan_commit: `[${sesi.kode_sesi}] Membatalkan verifikasi ${item.kode_barcode_snapshot}`,
+          tabel: "opname_detail",
+          entitas_id: item.id,
+          data_lama: {
+            sudah_dipindai: true,
+            kondisi: item.status_fisik_temuan,
+            dipindai_oleh_id: item.dipindai_oleh_id,
+            dipindai_pada: item.dipindai_pada?.toISOString() ?? null,
+          },
+          data_baru: {
+            sudah_dipindai: false,
+            kondisi: null,
+            dipindai_oleh_id: null,
+            dipindai_pada: null,
+          },
+        });
+      }
+
+      return {
+        ok: true as const,
+        data: { jumlah_dibatalkan: diperbarui.count },
+      };
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (!(error instanceof OpnameVerificationConflictError)) throw error;
+    txResult = {
+      ok: false,
+      error: {
+        status: 409,
+        code: "STATUS_VERIFIKASI_BERUBAH",
+        title: "Status Verifikasi Berubah",
+        detail:
+          "Sebagian eksemplar baru saja berubah. Muat ulang daftar lalu coba lagi.",
+      },
+    };
+  }
+
+  metric("opname.verifikasi.dibatalkan", 1, {
+    hasil: txResult.ok ? "berhasil" : "ditolak",
+  });
+  metric(
+    "opname.verifikasi.dibatalkan_jumlah",
+    txResult.ok ? txResult.data.jumlah_dibatalkan : 0
+  );
+  metric(
+    "opname.verifikasi.dibatalkan_durasi_ms",
+    performance.now() - mulai
+  );
 
   if (txResult.ok) {
     emitRealtimeEvent({

@@ -6,16 +6,24 @@ import { problemResponse } from "@/server/errors";
 import { buatKodeTransaksiHistoris } from "@/server/kode-transaksi";
 import { hitungHariTerlambat24Jam } from "@/server/denda-keterlambatan";
 import { keteranganWarga } from "@/lib/pengguna";
+import { normalisasi_uid_rfid } from "@/lib/uid-rfid";
 
 export async function GET(request: NextRequest) {
   const startedAt = performance.now();
   let hasil = "gagal";
   const params = request.nextUrl.searchParams;
   const q = (params.get("q") || "").trim();
-  const barcode = (params.get("barcode") || "").trim();
-  const wargaId = (params.get("warga_id") || "").trim().slice(0, 100);
+  const barcode = params.get("barcode") || "";
+  let wargaId = (params.get("warga_id") || "").trim().slice(0, 100);
   const reservasiId = (params.get("reservasi_id") || "").trim().slice(0, 100);
-  const mode = barcode ? "barcode" : wargaId || reservasiId ? "tautan" : "daftar";
+  const uidRfidRaw = (params.get("uid_rfid") || "").trim();
+  const mode = barcode
+    ? "QR Code"
+    : uidRfidRaw
+      ? "rfid"
+      : wargaId || reservasiId
+        ? "tautan"
+        : "daftar";
 
   try {
     const auth = await requireAdmin();
@@ -24,13 +32,44 @@ export async function GET(request: NextRequest) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
+    if (uidRfidRaw) {
+      const uidRfid = normalisasi_uid_rfid(uidRfidRaw);
+      if (!uidRfid) {
+        hasil = "validasi";
+        return problemResponse(
+          422,
+          "RFID_UID_INVALID",
+          "Format Kartu Tidak Valid",
+          "UID RFID tidak sesuai format yang didukung."
+        );
+      }
+      const member = await prisma.pengguna.findFirst({
+        where: {
+          uid_rfid: uidRfid,
+          deleted_at: null,
+          peran: { has: "warga" },
+        },
+        select: { id: true },
+      });
+      if (!member) {
+        hasil = "kartu_tidak_dikenal";
+        return problemResponse(
+          404,
+          "MEMBER_NOT_FOUND",
+          "Kartu Tidak Terdaftar",
+          "UID RFID tidak terdaftar pada data warga."
+        );
+      }
+      wargaId = member.id;
+    }
+
     const jabatanCari = ["siswa", "guru", "staf"].find(
       (nilai) => nilai === q.toLowerCase()
     );
 
     if (barcode) {
       const eksemplar = await prisma.eksemplar.findFirst({
-        where: { kode_barcode: { equals: barcode, mode: "insensitive" }, deleted_at: null },
+        where: { kode_barcode: { equals: barcode }, deleted_at: null },
         include: {
           buku: { include: { kategori: true } },
           reservasi: {
@@ -59,7 +98,7 @@ export async function GET(request: NextRequest) {
 
       if (!eksemplar) {
         hasil = "tidak_ditemukan";
-        return problemResponse(404, "COPY_NOT_FOUND", "Eksemplar Tidak Ditemukan", `Barcode ${barcode} tidak terdaftar.`);
+        return problemResponse(404, "COPY_NOT_FOUND", "Eksemplar Tidak Ditemukan", `QR Code ${barcode} tidak terdaftar.`);
       }
 
       hasil = "berhasil";
@@ -239,6 +278,7 @@ export async function GET(request: NextRequest) {
       })),
       pinjaman_aktif: pinjamanAktif.map((p) => ({
         id: p.id,
+        pengguna_id: p.pengguna.id,
         kode_pinjaman:
           p.kode_pinjaman ?? buatKodeTransaksiHistoris("PNJ", p.tanggal_pinjam, p.id),
         nama_peminjam: p.pengguna.nama_lengkap,

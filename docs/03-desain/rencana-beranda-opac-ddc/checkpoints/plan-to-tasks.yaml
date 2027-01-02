@@ -1,0 +1,161 @@
+metadata:
+  generated: "2026-12-31"
+  source_plan: "docs/03-desain/rencana-beranda-opac-ddc/plan.md"
+  target_tasks: "Task checklist inline di plan.md"
+
+summary:
+  total_plan_items: 11
+  covered_plan_items: 11
+  missing_plan_items: 0
+  coverage_percentage: 100.0
+  total_tasks_generated: 16
+  orphan_tasks: 0
+
+phases:
+  - phase_id: "Phase-1"
+    phase_name: "Fondasi data dan pengelolaan buku"
+    items:
+      - item_id: "1.1"
+        description: "Menambahkan kode DDC terstruktur dan migrasi aman"
+        tasks:
+          - task_id: "T001"
+            description: "Tambahkan field kode_ddc dan migrasi aditif"
+          - task_id: "T002"
+            description: "Tinjau pemetaan nomor panggil lama tanpa menimpa nilai ambigu"
+        notes: ""
+      - item_id: "1.2"
+        description: "Memperbarui input dan validasi metadata buku admin"
+        tasks:
+          - task_id: "T003"
+            description: "Perbarui formulir metadata buku admin"
+          - task_id: "T004"
+            description: "Validasi metadata di endpoint admin buku"
+        notes: ""
+  - phase_id: "Phase-2"
+    phase_name: "Beranda terbatas dan buku terpopuler"
+    items:
+      - item_id: "2.1"
+        description: "Menghitung buku terpopuler dari transaksi pinjaman aktual"
+        tasks:
+          - task_id: "T005"
+            description: "Tambahkan ranking berbasis catatan Pinjaman"
+          - task_id: "T006"
+            description: "Tampilkan ranking populer dengan fallback yang jujur"
+        notes: ""
+      - item_id: "2.2"
+        description: "Membatasi daftar beranda dan menyediakan katalog penuh"
+        tasks:
+          - task_id: "T006"
+            description: "Tampilkan ranking populer dengan fallback yang jujur"
+          - task_id: "T007"
+            description: "Batasi Lainnya dan sediakan tautan katalog penuh"
+        notes: ""
+      - item_id: "2.3"
+        description: "Menggunakan kategori katalog pada chip beranda"
+        tasks:
+          - task_id: "T008"
+            description: "Gunakan data kategori katalog pada chip beranda"
+        notes: ""
+      - item_id: "2.4"
+        description: "Menambahkan Kategori Terlaris dan Buku Terbaru"
+        tasks:
+          - task_id: "T009"
+            description: "Tambahkan modul kategori terlaris dan buku terbaru"
+        notes: ""
+  - phase_id: "Phase-3"
+    phase_name: "OPAC dengan filter DDC dan kategori"
+    items:
+      - item_id: "3.1"
+        description: "Menambahkan filter DDC ke layanan dan kontrak katalog"
+        tasks:
+          - task_id: "T010"
+            description: "Tambahkan filter DDC di layanan katalog"
+          - task_id: "T011"
+            description: "Teruskan filter DDC pada API dan OpenAPI"
+        notes: ""
+      - item_id: "3.2"
+        description: "Memperbarui kontrol dan metadata hasil OPAC"
+        tasks:
+          - task_id: "T012"
+            description: "Tambahkan kontrol filter DDC pada OPAC"
+          - task_id: "T013"
+            description: "Tampilkan kode DDC dan nomor panggil terpisah"
+        notes: ""
+  - phase_id: "Phase-4"
+    phase_name: "Pratinjau sosial dan footer responsif"
+    items:
+      - item_id: "4.1"
+        description: "Menambahkan kartu pratinjau posting sosial resmi"
+        tasks:
+          - task_id: "T014"
+            description: "Buat kartu pratinjau sosial tanpa embed feed"
+        notes: ""
+      - item_id: "4.2"
+        description: "Memperbarui footer bersama untuk semua layar publik"
+        tasks:
+          - task_id: "T015"
+            description: "Perbarui footer dan tautan profil resmi"
+        notes: ""
+  - phase_id: "Phase-5"
+    phase_name: "Dokumentasi dan pemeriksaan penerimaan"
+    items:
+      - item_id: "5.1"
+        description: "Menyelaraskan dokumentasi serta memeriksa seluruh kriteria"
+        tasks:
+          - task_id: "T016"
+            description: "Perbarui dokumentasi dan validasi skenario penerimaan"
+        notes: ""
+
+missing_plan_items: []
+orphan_tasks: []
+
+upstream_trace:
+  - plan_item: "1.1"
+    source_requirements: ["REQ-005"]
+    tasks: ["T001", "T002"]
+    full_trace: "REQ-005 -> Phase-1.1 -> T001,T002"
+  - plan_item: "1.2"
+    source_requirements: ["REQ-006", "REQ-007"]
+    tasks: ["T003", "T004"]
+    full_trace: "REQ-006,REQ-007 -> Phase-1.2 -> T003,T004"
+  - plan_item: "2.1"
+    source_requirements: ["REQ-002"]
+    tasks: ["T005", "T006"]
+    full_trace: "REQ-002 -> Phase-2.1 -> T005,T006"
+  - plan_item: "2.2"
+    source_requirements: ["REQ-001", "REQ-002", "REQ-009"]
+    tasks: ["T006", "T007"]
+    full_trace: "REQ-001,REQ-002,REQ-009 -> Phase-2.2 -> T006,T007"
+  - plan_item: "2.3"
+    source_requirements: ["REQ-003", "REQ-007"]
+    tasks: ["T008"]
+    full_trace: "REQ-003,REQ-007 -> Phase-2.3 -> T008"
+  - plan_item: "2.4"
+    source_requirements: ["REQ-010"]
+    tasks: ["T009"]
+    full_trace: "REQ-010 -> Phase-2.4 -> T009"
+  - plan_item: "3.1"
+    source_requirements: ["REQ-004", "REQ-005"]
+    tasks: ["T010", "T011"]
+    full_trace: "REQ-004,REQ-005 -> Phase-3.1 -> T010,T011"
+  - plan_item: "3.2"
+    source_requirements: ["REQ-004", "REQ-005", "REQ-009"]
+    tasks: ["T012", "T013"]
+    full_trace: "REQ-004,REQ-005,REQ-009 -> Phase-3.2 -> T012,T013"
+  - plan_item: "4.1"
+    source_requirements: ["REQ-008"]
+    tasks: ["T014"]
+    full_trace: "REQ-008 -> Phase-4.1 -> T014"
+  - plan_item: "4.2"
+    source_requirements: ["REQ-008", "REQ-009"]
+    tasks: ["T015"]
+    full_trace: "REQ-008,REQ-009 -> Phase-4.2 -> T015"
+  - plan_item: "5.1"
+    source_requirements: ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008", "REQ-009", "REQ-010"]
+    tasks: ["T016"]
+    full_trace: "REQ-001..REQ-010 -> Phase-5.1 -> T016"
+
+validation:
+  passed: true
+  errors: []
+  warnings: []

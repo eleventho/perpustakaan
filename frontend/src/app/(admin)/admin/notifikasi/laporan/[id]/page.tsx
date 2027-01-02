@@ -47,7 +47,7 @@ interface ReportDetailResponse {
     slug: string;
     judul: string;
     penulis: string;
-    isbn: string;
+    isbn: string | null;
     nomor_panggil: string | null;
     kode_eksemplar_contoh: string | null;
     cover_url: string;
@@ -503,7 +503,7 @@ export default function AdminDetailLaporanPage({
                 )
               }
               disabled={isProcessed || submittingAction !== null}
-              className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="tidak_ada">Tidak ada tindakan</option>
               <option value="peringatan">Catat peringatan penyalahgunaan</option>
@@ -528,7 +528,7 @@ export default function AdminDetailLaporanPage({
               loading={submittingAction === "tolak"}
               loadingText="Memproses..."
               onClick={() => handleDecision("tolak")}
-              className="w-full min-h-[44px] justify-start gap-2 font-semibold"
+              className="w-full min-h-11 justify-start gap-2 font-semibold"
             >
               <XCircle className="h-4 w-4 text-muted-foreground" />
               <span>Tolak Laporan (Ulasan Tetap Tampil)</span>
@@ -540,7 +540,7 @@ export default function AdminDetailLaporanPage({
               loading={submittingAction === "sembunyikan"}
               loadingText="Menyembunyikan..."
               onClick={() => handleDecision("sembunyikan")}
-              className="w-full min-h-[44px] justify-start gap-2 font-semibold"
+              className="w-full min-h-11 justify-start gap-2 font-semibold"
             >
               <EyeOff className="h-4 w-4" />
               <span>Sembunyikan Ulasan (Arsip)</span>
@@ -553,7 +553,7 @@ export default function AdminDetailLaporanPage({
               loading={submittingAction === "hapus"}
               loadingText="Menghapus..."
               onClick={() => handleDecision("hapus")}
-              className="w-full min-h-[44px] justify-start gap-2 font-semibold"
+              className="w-full min-h-11 justify-start gap-2 font-semibold"
             >
               <Trash2 className="h-4 w-4" />
               <span>Hapus Ulasan Permanen</span>

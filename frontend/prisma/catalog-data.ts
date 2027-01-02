@@ -1251,7 +1251,7 @@ export const MOCK_AUDIT_LOGS: MockAuditLog[] = [
     id: "log-02",
     waktu: "19 Nov 2026, 14:10 WIB",
     aktor: "Ibu Nurul Hidayah (PUST-001)",
-    aksi: "Pencetakan Barcode Eksemplar Baru",
+    aksi: "Pencetakan QR Code Eksemplar Baru",
     target: "BK-0001 s/d BK-0008",
     tipe: "eksemplar",
   },

@@ -8,18 +8,22 @@ export function tentukanPlatformPemasanganPwa(
   return "lainnya";
 }
 
-export function perambanMenunjukkanPonsel(identitasPeramban: string): boolean {
-  return (
-    /iPhone|iPod/i.test(identitasPeramban) ||
-    /Android.*Mobile/i.test(identitasPeramban)
-  );
+export function perangkatPonselAtauTablet(
+  identitasPeramban: string,
+  platform: string,
+  jumlahSentuhan: number
+): boolean {
+  if (/Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(identitasPeramban)) {
+    return true;
+  }
+  return platform === "MacIntel" && jumlahSentuhan > 1;
 }
 
-export function pemindaiOpnameTersedia(
-  identitasPeramban: string,
-  aplikasiTerpasang: boolean
+export function izinNotifikasiAwalPerluDitampilkan(
+  aplikasiTerpasang: boolean,
+  pilihanSudahDisimpan: boolean
 ): boolean {
-  return aplikasiTerpasang && perambanMenunjukkanPonsel(identitasPeramban);
+  return aplikasiTerpasang && !pilihanSudahDisimpan;
 }
 
 export function aplikasiPwaMandiri(): boolean {
@@ -41,8 +45,5 @@ export function izinPerangkatAwalPerluDitampilkan(
 }
 
 export function dapatGunakanPemindaiOpname(): boolean {
-  return (
-    typeof navigator !== "undefined" &&
-    pemindaiOpnameTersedia(navigator.userAgent, aplikasiPwaMandiri())
-  );
+  return aplikasiPwaMandiri();
 }

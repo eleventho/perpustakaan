@@ -6,7 +6,7 @@ Terakhir diperbarui: 25 November 2026
 
 - **Nama Platform:** BILIK (Basis Informasi & Literasi Islam Terpadu Kejuruan)
 - **Klien:** Yayasan BAZMA Pertamina
-- **Tujuan:** Membangun platform perpustakaan digital modern yang menggabungkan pengalaman pemustaka ala e-commerce dengan sistem operasional meja sirkulasi fisik berbasis barcode, antrean FIFO, denda terukur, stock opname, dan audit log transparan.
+- **Tujuan:** Membangun platform perpustakaan digital modern yang menggabungkan pengalaman pemustaka ala e-commerce dengan sistem operasional meja sirkulasi fisik berbasis QR Code, antrean FIFO, denda terukur, stock opname, dan audit log transparan.
 - **Pengguna:** ±500 Siswa, Guru, Staf, dan Admin Perpustakaan di lingkungan SMK TI BAZMA.
 - **Tahap Implementasi (V1):** Berfokus penuh pada **satu institusi (SMK TI BAZMA)**. Fitur multi-tenant / billing SaaS antar-sekolah berada di luar cakupan V1.
 
@@ -33,9 +33,9 @@ Terakhir diperbarui: 25 November 2026
    - **Perpanjangan Pinjaman Mandiri** (diajukan kapan saja dengan alasan wajib; disetujui, diubah harinya, atau ditolak oleh petugas via tautan notifikasi/email).
    - Pemantauan pinjaman aktif, jatuh tempo, denda, serta kartu anggota digital (NISN/NIP).
 2. **Workspace Admin (Operasional & Manajerial Penuh):**
-   - Menggabungkan seluruh fungsi operasional perpustakaan (meja sirkulasi, barcode, katalog, denda, stock opname) dengan manajemen warga dan kebijakan sistem.
+   - Menggabungkan seluruh fungsi operasional perpustakaan (meja sirkulasi, QR Code, katalog, denda, stock opname) dengan manajemen warga dan kebijakan sistem.
    - Satu akun **Admin Master** memiliki hak eksklusif mengelola akun `admin` lain.
-   - Meja Sirkulasi Terpadu (validasi ganda kartu anggota + scan barcode buku fisik `BK-xxxx`).
+   - Meja Sirkulasi Terpadu (validasi ganda kartu anggota + scan QR Code buku fisik `BK-xxxx`).
    - Proteksi tabrakan alokasi (menolak mutlak jika eksemplar sedang direservasi warga lain).
    - Pengembalian buku, pemeriksaan kondisi fisik, konfirmasi pelunasan denda manual, dan koreksi denda dengan pesan commit.
    - CRUD penuh data master buku, kategori, dan eksemplar.

@@ -1,0 +1,144 @@
+metadata:
+  generated: "2026-12-31"
+  source_spec: "docs/03-desain/rencana-beranda-opac-ddc/spec.md"
+  target_plan: "docs/03-desain/rencana-beranda-opac-ddc/plan.md"
+
+summary:
+  total_requirements: 10
+  covered_requirements: 10
+  missing_requirements: 0
+  coverage_percentage: 100.0
+
+requirements:
+  - req_id: "REQ-001"
+    req_description: "Batasi daftar beranda dan tautkan katalog penuh"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2"
+      phase_name: "Beranda terbatas dan buku terpopuler"
+      items:
+        - item_id: "2.2"
+          description: "Membatasi daftar beranda dan menyediakan katalog penuh"
+    notes: ""
+  - req_id: "REQ-002"
+    req_description: "Ranking memakai peminjaman aktual, bukan reservasi"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2"
+      phase_name: "Beranda terbatas dan buku terpopuler"
+      items:
+        - item_id: "2.1"
+          description: "Menghitung buku terpopuler dari transaksi pinjaman aktual"
+        - item_id: "2.2"
+          description: "Membatasi daftar beranda dan menyediakan katalog penuh"
+    notes: ""
+  - req_id: "REQ-003"
+    req_description: "Kategori beranda berasal dari data katalog"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2"
+      phase_name: "Beranda terbatas dan buku terpopuler"
+      items:
+        - item_id: "2.3"
+          description: "Menggunakan kategori katalog pada chip beranda"
+    notes: ""
+  - req_id: "REQ-004"
+    req_description: "OPAC mendukung filter kategori, DDC, dan cursor"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-3"
+      phase_name: "OPAC dengan filter DDC dan kategori"
+      items:
+        - item_id: "3.1"
+          description: "Menambahkan filter DDC ke layanan dan kontrak katalog"
+        - item_id: "3.2"
+          description: "Memperbarui kontrol dan metadata hasil OPAC"
+    notes: ""
+  - req_id: "REQ-005"
+    req_description: "Kode DDC terpisah dari nomor panggil dan migrasi aman"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-1"
+      phase_name: "Fondasi data dan pengelolaan buku"
+      items:
+        - item_id: "1.1"
+          description: "Menambahkan kode DDC terstruktur dan migrasi aman"
+      additional_items:
+        - item_id: "3.1"
+          description: "Menambahkan filter DDC ke layanan dan kontrak katalog"
+        - item_id: "3.2"
+          description: "Memperbarui kontrol dan metadata hasil OPAC"
+    notes: ""
+  - req_id: "REQ-006"
+    req_description: "Form dan API admin memvalidasi metadata buku"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-1"
+      phase_name: "Fondasi data dan pengelolaan buku"
+      items:
+        - item_id: "1.2"
+          description: "Memperbarui input dan validasi metadata buku admin"
+    notes: ""
+  - req_id: "REQ-007"
+    req_description: "Kategori tematik tetap terpisah dan dipilih dari data katalog"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-1"
+      phase_name: "Fondasi data dan pengelolaan buku"
+      items:
+        - item_id: "1.2"
+          description: "Memperbarui input dan validasi metadata buku admin"
+      additional_items:
+        - item_id: "2.3"
+          description: "Menggunakan kategori katalog pada chip beranda"
+    notes: ""
+  - req_id: "REQ-008"
+    req_description: "Kartu pratinjau sosial resmi tanpa embed dan footer responsif"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-4"
+      phase_name: "Pratinjau sosial dan footer responsif"
+      items:
+        - item_id: "4.1"
+          description: "Menambahkan kartu pratinjau posting sosial resmi"
+        - item_id: "4.2"
+          description: "Memperbarui footer bersama untuk semua layar publik"
+    notes: "URL sosial resmi harus disediakan sebelum tautan ditampilkan."
+  - req_id: "REQ-009"
+    req_description: "Pertahankan standar visual, kontrak, dan pagination"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2"
+      phase_name: "Beranda terbatas dan buku terpopuler"
+      items:
+        - item_id: "2.2"
+          description: "Membatasi daftar beranda dan menyediakan katalog penuh"
+      additional_items:
+        - item_id: "3.2"
+          description: "Memperbarui kontrol dan metadata hasil OPAC"
+        - item_id: "4.2"
+          description: "Memperbarui footer bersama untuk semua layar publik"
+        - item_id: "5.1"
+          description: "Menyelaraskan dokumentasi serta memeriksa seluruh kriteria"
+    notes: ""
+  - req_id: "REQ-010"
+    req_description: "Susunan beranda, Kategori Terlaris, dan Buku Terbaru"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2"
+      phase_name: "Beranda terbatas dan buku terpopuler"
+      items:
+        - item_id: "2.2"
+          description: "Membatasi daftar beranda dan menyediakan katalog penuh"
+        - item_id: "2.4"
+          description: "Menambahkan Kategori Terlaris dan Buku Terbaru"
+    notes: "Batas 6 kategori dan 8 buku terbaru adalah rekomendasi untuk ditinjau."
+
+missing_requirements: []
+orphan_plan_items: []
+
+validation:
+  passed: true
+  errors: []
+  warnings:
+    - "Batas bagian baru dan periode popularitas masih memerlukan persetujuan; URL dan aset posting sosial resmi harus disediakan sebelum konten dipublikasikan."

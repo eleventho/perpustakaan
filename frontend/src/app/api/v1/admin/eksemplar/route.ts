@@ -7,17 +7,22 @@ import { catatAuditCommit } from "@/server/audit";
 import { kunciBukuSirkulasi, promosikanAntreanFIFO } from "@/server/fifo";
 import { emitPromosiAntrean, emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
+import { isBilikInventoryBarcode } from "@/lib/opname-validation";
 
 const createCopySchema = z.object({
   buku_id: z.string().min(1),
-  kode_barcode: z.string().trim().min(2),
-  lokasi_rak: z.string().trim().min(1).default("Rak A1"),
+  kode_barcode: z.string().min(2),
+  lokasi_rak: z.string().trim().min(1).default("Belum ditentukan"),
 });
 
 const updateCopyStatusSchema = z.object({
   id: z.string().min(1),
-  status: z.enum(["tersedia", "rusak", "hilang"]),
-});
+  status: z.enum(["tersedia", "rusak", "hilang"]).optional(),
+  lokasi_rak: z.string().trim().min(1).optional(),
+}).refine(
+  (data) => Boolean(data.status) !== Boolean(data.lokasi_rak),
+  { message: "Ubah status atau lokasi rak dalam satu permintaan." }
+);
 
 export async function GET(request: NextRequest) {
   try {
@@ -62,7 +67,7 @@ export async function GET(request: NextRequest) {
         : {}),
     };
 
-    const [list, total, statusCounts] = await Promise.all([
+    const [list, total, statusCounts, rackOptions] = await Promise.all([
       prisma.eksemplar.findMany({
         where,
         select: {
@@ -89,6 +94,10 @@ export async function GET(request: NextRequest) {
         where: { deleted_at: null },
         _count: { _all: true },
       }),
+      prisma.lokasiRak.findMany({
+        select: { kode: true, zona: true, rentang_ddc: true, aktif: true },
+        orderBy: [{ aktif: "desc" }, { kode: "asc" }],
+      }),
     ]);
     const summary = Object.fromEntries(
       statusCounts.map((count) => [count.status, count._count._all])
@@ -112,6 +121,7 @@ export async function GET(request: NextRequest) {
         total_pages: Math.max(Math.ceil(total / limit), 1),
       },
       ringkasan: summary,
+      lokasi_rak: rackOptions,
     });
   } catch (err) {
     console.error("Admin eksemplar GET error:", err);
@@ -130,6 +140,22 @@ export async function POST(request: NextRequest) {
     const parsed = createCopySchema.safeParse(body);
     if (!parsed.success) {
       return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "Data eksemplar tidak valid.");
+    }
+    if (!isBilikInventoryBarcode(parsed.data.kode_barcode)) {
+      return problemResponse(
+        422,
+        "INVALID_QR_ID",
+        "ID QR Tidak Valid",
+        "Masukkan ID inventaris yang sama persis dengan QR fisik, tanpa spasi di awal/akhir."
+      );
+    }
+
+    const rack = await prisma.lokasiRak.findUnique({
+      where: { kode: parsed.data.lokasi_rak },
+      select: { kode: true, aktif: true },
+    });
+    if (!rack || !rack.aktif) {
+      return problemResponse(422, "INVALID_RACK_LOCATION", "Lokasi Rak Tidak Tersedia", "Pilih lokasi rak yang aktif.");
     }
 
     const hasil = await prisma.$transaction(async (tx) => {
@@ -172,7 +198,7 @@ export async function POST(request: NextRequest) {
       return problemResponse(409, "CONCURRENT_REQUEST", "Stok Berubah", "Stok buku berubah. Muat ulang data dan coba kembali.");
     }
     console.error("Admin eksemplar POST error:", err);
-    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menambahkan eksemplar (pastikan barcode unik).");
+    return problemResponse(500, "INTERNAL_ERROR", "Kesalahan Server", "Gagal menambahkan eksemplar (pastikan QR Code unik).");
   }
 }
 
@@ -186,7 +212,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const parsed = updateCopyStatusSchema.safeParse(body);
     if (!parsed.success) {
-      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "Status kondisi eksemplar hanya boleh Normal/Tersedia, Rusak, atau Hilang.");
+      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "Pilih status kondisi atau lokasi rak yang valid.");
     }
 
     const existing = await prisma.eksemplar.findUnique({
@@ -194,6 +220,52 @@ export async function PATCH(request: NextRequest) {
     });
     if (!existing || existing.deleted_at) {
       return problemResponse(404, "COPY_NOT_FOUND", "Eksemplar Tidak Ditemukan", "Data eksemplar tidak ditemukan.");
+    }
+
+    if (parsed.data.lokasi_rak !== undefined) {
+      if (existing.status !== "tersedia" && existing.status !== "rusak") {
+        return problemResponse(
+          409,
+          "COPY_IN_CIRCULATION",
+          "Lokasi Eksemplar Tidak Dapat Diubah",
+          "Hanya eksemplar tersedia atau rusak yang dapat dipindahkan."
+        );
+      }
+
+      const rack = await prisma.lokasiRak.findUnique({
+        where: { kode: parsed.data.lokasi_rak },
+        select: { kode: true, aktif: true },
+      });
+      if (!rack || !rack.aktif) {
+        return problemResponse(422, "INVALID_RACK_LOCATION", "Lokasi Rak Tidak Tersedia", "Pilih lokasi rak yang aktif.");
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const copy = await tx.eksemplar.update({
+          where: { id: existing.id },
+          data: { lokasi_rak: rack.kode },
+        });
+        await catatAuditCommit(tx, {
+          pengguna_id: auth.pengguna.id,
+          konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
+          aksi: "ubah_lokasi_eksemplar",
+          pesan_commit: `Memindahkan ${existing.kode_barcode} dari ${existing.lokasi_rak} ke ${rack.kode}`,
+          tabel: "eksemplar",
+          entitas_id: existing.id,
+          data_lama: { lokasi_rak: existing.lokasi_rak },
+          data_baru: { lokasi_rak: rack.kode },
+        });
+        return copy;
+      });
+
+      emitRealtimeEvent({ topic: "eksemplar", action: "updated", entity_id: updated.id });
+      invalidateCatalogCache();
+      return NextResponse.json({ data: updated });
+    }
+
+    const nextStatus = parsed.data.status;
+    if (!nextStatus) {
+      return problemResponse(422, "VALIDATION_ERROR", "Validasi Gagal", "Status eksemplar wajib dipilih.");
     }
 
     if (existing.status === "dipinjam" || existing.status === "direservasi") {
@@ -207,7 +279,7 @@ export async function PATCH(request: NextRequest) {
 
     const hasil = await prisma.$transaction(async (tx) => {
       await kunciBukuSirkulasi(tx, existing.buku_id);
-      if (parsed.data.status === "tersedia") {
+      if (nextStatus === "tersedia") {
         const promoted = await promosikanAntreanFIFO(tx, existing.buku_id, existing.id);
         const refreshed = await tx.eksemplar.findUniqueOrThrow({ where: { id: existing.id } });
 
@@ -228,18 +300,18 @@ export async function PATCH(request: NextRequest) {
 
       const nextCopy = await tx.eksemplar.update({
         where: { id: existing.id },
-        data: { status: parsed.data.status },
+        data: { status: nextStatus },
       });
 
       await catatAuditCommit(tx, {
         pengguna_id: auth.pengguna.id,
         konteks_peran: auth.pengguna.is_admin_master ? "admin_master" : "admin",
         aksi: "ubah_kondisi_eksemplar",
-        pesan_commit: `Mengubah kondisi ${existing.kode_barcode} dari ${existing.status} menjadi ${parsed.data.status}`,
+        pesan_commit: `Mengubah kondisi ${existing.kode_barcode} dari ${existing.status} menjadi ${nextStatus}`,
         tabel: "eksemplar",
         entitas_id: existing.id,
         data_lama: { status: existing.status },
-        data_baru: { status: parsed.data.status },
+        data_baru: { status: nextStatus },
       });
 
       return { copy: nextCopy, promoted: null };

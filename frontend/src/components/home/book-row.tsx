@@ -8,21 +8,16 @@ import type { BookItem } from "@/types/library";
 
 interface BookRowProps {
   title: string;
-  description?: string;
   books: BookItem[];
   viewAllHref: string;
 }
 
 export function BookRow({
   title,
-  description,
   books,
   viewAllHref,
 }: BookRowProps) {
   const rowRef = React.useRef<HTMLDivElement>(null);
-  const previousButtonRef = React.useRef<HTMLButtonElement>(null);
-  const nextButtonRef = React.useRef<HTMLButtonElement>(null);
-  const lastFocusedControlRef = React.useRef<"previous" | "next" | null>(null);
   const scrollStatusTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const [canScrollLeft, setCanScrollLeft] = React.useState(false);
   const [canScrollRight, setCanScrollRight] = React.useState(false);
@@ -47,16 +42,6 @@ export function BookRow({
       }
     };
   }, [books, checkScrollState]);
-
-  React.useEffect(() => {
-    if (!canScrollRight && lastFocusedControlRef.current === "next" && canScrollLeft) {
-      previousButtonRef.current?.focus();
-      lastFocusedControlRef.current = "previous";
-    } else if (!canScrollLeft && lastFocusedControlRef.current === "previous" && canScrollRight) {
-      nextButtonRef.current?.focus();
-      lastFocusedControlRef.current = "next";
-    }
-  }, [canScrollLeft, canScrollRight]);
 
   const scrollBy = (direction: -1 | 1) => {
     const el = rowRef.current;
@@ -98,55 +83,35 @@ export function BookRow({
     <section
       aria-labelledby={headingId}
       aria-roledescription="carousel"
-      className="relative w-full space-y-3.5"
+      className="w-full space-y-3.5"
     >
-      <div className="flex items-end justify-between">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <h2 id={headingId} className="text-lg sm:text-[22px] font-bold text-heading tracking-tight">
             {title}
           </h2>
-          {description && (
-            <p className="text-xs sm:text-[13px] text-muted-foreground mt-0.5">
-              {description}
-            </p>
-          )}
         </div>
 
         <Link
           href={viewAllHref}
-          className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-xs py-1"
+          aria-label={`Lihat semua buku ${title}`}
+          className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-xs py-1 text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-w-0 sm:text-sm"
         >
-          <span>Lihat Semua</span>
-          <ArrowRight className="h-3.5 w-3.5" />
+          <span className="sr-only sm:not-sr-only">Lihat Semua</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </div>
-
       <div className="relative">
-        <div className="pointer-events-none absolute inset-0 z-20 hidden lg:block">
+        {canScrollLeft && (
           <button
-            ref={previousButtonRef}
             type="button"
-            disabled={!canScrollLeft}
-            onFocus={() => { lastFocusedControlRef.current = "previous"; }}
             onClick={() => scrollBy(-1)}
-            className={`pointer-events-auto absolute left-0 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${canScrollLeft ? "opacity-100" : "opacity-0"}`}
+            className="absolute -left-3 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-heading shadow-md transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:flex"
             aria-label={`Geser ${title} mundur 5 buku`}
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
-          <button
-            ref={nextButtonRef}
-            type="button"
-            disabled={!canScrollRight}
-            onFocus={() => { lastFocusedControlRef.current = "next"; }}
-            onClick={() => scrollBy(1)}
-            className={`pointer-events-auto absolute right-0 top-1/2 flex h-11 w-11 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-heading shadow-md transition-all hover:bg-primary-soft hover:text-primary hover:border-primary/40 hover:shadow-lg disabled:pointer-events-none disabled:opacity-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${canScrollRight ? "opacity-100" : "opacity-0"}`}
-            aria-label={`Geser ${title} maju 5 buku`}
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        </div>
-
+        )}
         <div
           ref={rowRef}
           onScroll={handleScroll}
@@ -167,6 +132,16 @@ export function BookRow({
             </div>
           ))}
         </div>
+        {canScrollRight && (
+          <button
+            type="button"
+            onClick={() => scrollBy(1)}
+            className="absolute -right-3 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-heading shadow-md transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:flex"
+            aria-label={`Geser ${title} maju 5 buku`}
+          >
+            <ChevronRight className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
         <p className="sr-only" aria-live="polite">{scrollStatus}</p>
       </div>
     </section>

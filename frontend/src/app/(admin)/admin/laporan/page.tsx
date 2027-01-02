@@ -356,7 +356,7 @@ export default function LaporanPage() {
                     <table className="w-full text-left text-xs border-collapse">
                       <thead className="border-b border-border text-muted-foreground">
                         <tr>
-                          <th className="py-2 pr-3">Barcode</th>
+                          <th className="py-2 pr-3">QR Code</th>
                           <th className="py-2 pr-3">Judul</th>
                           <th className="py-2 pr-3">Rak</th>
                           <th className="py-2">Status</th>

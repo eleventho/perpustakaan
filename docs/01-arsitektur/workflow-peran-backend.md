@@ -46,7 +46,7 @@ Dokumen ini memetakan secara rinci seluruh alur kerja (*workflow*), batasan kewe
 | **Katalog, Detail Buku, Rating, Ulasan, Favorit** | ✅ | ✅ (Mode Warga) | ✅ (Mode Warga) | Ulasan hanya untuk buku yang relevan dengan akun. |
 | **Pengajuan Pinjam, Antrean FIFO, Batal Sendiri** | ✅ | ✅ (Mode Warga) | ✅ (Mode Warga) | Terikat *Single-Item Rule* (maks 1 aktif). |
 | **Ajukan Perpanjangan Pinjaman Pribadi** | ✅ | ✅ (Mode Warga) | ✅ (Mode Warga) | Wajib bebas denda & isi alasan. |
-| **CRUD Master Buku, Kategori, Eksemplar, Barcode** | ❌ | ✅ | ✅ | Hapus buku/eksemplar wajib cek histori aktif + `pesan_commit`. |
+| **CRUD Master Buku, Kategori, Eksemplar, QR Code** | ❌ | ✅ | ✅ | Hapus buku/eksemplar wajib cek histori aktif + `pesan_commit`. |
 | **Meja Sirkulasi (Serah Terima, Pinjam Langsung, Kembali)** | ❌ | ✅ | ✅ | Transaksi DB atomik + `FOR UPDATE`. |
 | **Tolak / Batalkan Pengajuan Warga** | ❌ | ✅ | ✅ | Wajib alasan (`rusak`/`lainnya`) + `pesan_commit`. |
 | **Konfirmasi / Ubah Hari / Tolak Perpanjangan** | ❌ | ✅ | ✅ | Wajib `pesan_commit` ke `log_audit`. |
@@ -67,7 +67,7 @@ Seluruh enum database, payload JSON, dan logika backend **wajib menggunakan 100%
 ### 3.1 Eksemplar Fisik (`status_eksemplar`)
 - `tersedia` $\rightarrow$ `direservasi`: Saat dialokasikan ke pengajuan daring warga atau promosi antrean `#1`.
 - `tersedia` $\rightarrow$ `dipinjam`: Saat peminjaman langsung (*offline*) di meja sirkulasi.
-- `direservasi` $\rightarrow$ `dipinjam`: Saat warga mengklaim pengajuan daring di meja sirkulasi (barcode `BK-xxxx` cocok).
+- `direservasi` $\rightarrow$ `dipinjam`: Saat warga mengklaim pengajuan daring di meja sirkulasi (QR Code `BK-xxxx` cocok).
 - `direservasi` $\rightarrow$ `tersedia`: Saat dibatalkan/ditolak/kedaluwarsa dan **tidak ada** antrean menunggu.
 - `direservasi` $\rightarrow$ `rusak`: Saat Admin membatalkan pengajuan karena fisik buku ternyata rusak (tidak memicu promosi antrean pada unit ini).
 - `dipinjam` $\rightarrow$ `tersedia`: Saat dikembalikan dalam kondisi `baik` (jika ada antrean `#1`, dalam transaksi yang sama langsung berubah menjadi `direservasi`).
@@ -159,7 +159,7 @@ Seluruh enum database, payload JSON, dan logika backend **wajib menggunakan 100%
 #### A. Meja Sirkulasi: Konfirmasi Peminjaman (`POST /api/v1/admin/sirkulasi/konfirmasi-pinjam`)
 Mendukung dua jalur resmi:
 1. **Jalur Klaim Pengajuan Daring (`jalur = 'reservasi_online'`):**
-   - Admin memindai/memilih **kartu anggota** (`pengguna_id`) dan memindai **barcode fisik buku** (`kode_barcode`).
+   - Admin memindai/memilih **kartu anggota** (`pengguna_id`) dan memindai **QR Code fisik buku** (`kode_barcode`).
    - Backend mencari `eksemplar` berdasarkan `kode_barcode` dengan `FOR UPDATE`.
    - **Proteksi Tabrakan Eksemplar:**
      - Jika `eksemplar.status == 'direservasi'`, cek `reservasi` aktif (`siap_diambil`) yang mengunci `eksemplar.id`:
@@ -170,7 +170,7 @@ Mendukung dua jalur resmi:
      - Buat baris `pinjaman` (`status = 'aktif'`, `durasi_hari = payload.durasi_hari ?? kebijakan.durasi_default_7`, `tanggal_jatuh_tempo = CURRENT_DATE + durasi_hari`).
      - Catat `log_audit` aksi `KONFIRMASI_PINJAM_ONLINE`.
 2. **Jalur Peminjaman Langsung (`jalur = 'langsung_offline'`):**
-   - Admin memindai kartu anggota + barcode `BK-xxxx`.
+   - Admin memindai kartu anggota + QR Code `BK-xxxx`.
    - Jalankan validasi kelayakan Warga (tidak terblokir, bebas denda `belum_lunas`, *Single-Item Rule* = 0).
    - Pastikan `eksemplar.status == 'tersedia'` (dengan `FOR UPDATE`). Jika berstatus `direservasi` $\rightarrow$ tolak dengan `EKSEMPLAR_DIRESERVASI_ORANG_LAIN`.
    - Ubah `eksemplar.status = 'dipinjam'`, buat baris `pinjaman` (`aktif`), dan catat `log_audit` aksi `KONFIRMASI_PINJAM_LANGSUNG`.
@@ -224,10 +224,10 @@ Mendukung dua jalur resmi:
 1. **Prasyarat dan pembuatan sesi (`GET /api/v1/admin/opname/prasyarat`, `POST /api/v1/admin/opname`):**
    - Backend menolak sesi jika terdapat pinjaman `aktif` atau `terlambat`. Penolakan tidak membatalkan reservasi.
    - Jika tidak ada pinjaman aktif, backend membatalkan pengajuan `menunggu`/`siap_diambil` dan antrean `menunggu`, mengirim notifikasi kepada warga, lalu membuat snapshot seluruh eksemplar dalam satu transaksi.
-   - Snapshot menyimpan barcode, buku, penulis, sampul, lokasi rak, dan status eksemplar ketika sesi dibuat.
-2. **Fast-Scan Barcode (`POST /api/v1/admin/opname/{id}/pindai`):**
+   - Snapshot menyimpan QR Code, buku, penulis, sampul, lokasi rak, dan status eksemplar ketika sesi dibuat.
+2. **Fast-Scan QR Code (`POST /api/v1/admin/opname/{id}/pindai`):**
    - Scanner kamera mengirim `kode_barcode`, kondisi `tersedia` atau `rusak`, dan kode akses sesi bila diperlukan.
-   - Backend memvalidasi eksemplar terhadap snapshot. Barcode tidak dikenal dan duplikat ditolak tanpa mengubah hasil sesi.
+   - Backend memvalidasi eksemplar terhadap snapshot. QR Code tidak dikenal dan duplikat ditolak tanpa mengubah hasil sesi.
    - Respons mengembalikan metadata buku dan jumlah verifikasi tersimpan pada sesi. UI tidak menghitung jumlah dari data simulasi.
 3. **Penyelesaian sesi (`POST /api/v1/admin/opname/{id}/selesai`):**
    - Mengubah status sesi menjadi `menunggu_konfirmasi` dan menandai eksemplar yang tidak dipindai sebagai `hilang` pada hasil sesi saja.

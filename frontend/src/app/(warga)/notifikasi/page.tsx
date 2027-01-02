@@ -20,7 +20,6 @@ import {
   type NotificationCategory,
 } from "@/lib/notification-context";
 import { cn } from "@/lib/utils";
-import { KontrolNotifikasiPerangkat } from "@/components/notifications/kontrol-notifikasi-perangkat";
 import {
   Bell,
   ChevronRight,
@@ -176,8 +175,6 @@ export default function NotifikasiPage() {
               </div>
             )}
           </div>
-
-          <KontrolNotifikasiPerangkat />
 
           {/* Daftar Notifikasi Berbasis Teks Tanpa Card Kompleks */}
           {isLoading ? (

@@ -69,6 +69,11 @@ interface BookDetailPageProps {
   params: Promise<{ slug: string }>;
 }
 
+type BookDetailLoadResult =
+  | { kind: "success"; detail: BookDetailItem }
+  | { kind: "not_found" }
+  | { kind: "error" };
+
 function hitungInsetAtasSampul(lebar: number, tinggi: number): number {
   const rasioBingkai = 2 / 3;
   return Math.max(0, (1 - rasioBingkai / (lebar / tinggi)) * 50);
@@ -84,6 +89,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   const [relatedBooks, setRelatedBooks] = React.useState<BookItem[]>([]);
   const [isLoadingBook, setIsLoadingBook] = React.useState(true);
   const [isNotFound, setIsNotFound] = React.useState(false);
+  const [bookLoadError, setBookLoadError] = React.useState<string | null>(null);
 
   const [activeImageIndex, setActiveImageIndex] = React.useState(0);
   const [isCoverFullscreenOpen, setIsCoverFullscreenOpen] = React.useState(false);
@@ -128,58 +134,105 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     return () => observer.disconnect();
   }, [slug, isLoadingBook]);
 
-  const fetchBookDetail = React.useCallback(async () => {
+  const loadBookDetail = React.useCallback(async (): Promise<BookDetailLoadResult> => {
     try {
       const res = await fetch(`/api/v1/buku/${slug}`, { cache: "no-store" });
       if (res.status === 404) {
-        setIsNotFound(true);
-        return;
+        return { kind: "not_found" };
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        throw new Error(`Respons detail buku gagal dimuat (${res.status}).`);
+      }
       const json = await res.json();
-      const detail = json.data as BookDetailItem;
-      setBook(detail);
-      if (detail.slug !== slug) {
-        router.replace(`/buku/${detail.slug}`, { scroll: false });
-      }
-      setIsFavorited(Boolean(detail.is_favorit));
-      setReviews(
-        (detail.ulasan || []).map((u) => ({
-          id: u.id,
-          buku_id: detail.id,
-          pengguna_id: u.pengguna_id,
-          pengguna_nama: u.nama_pengulas,
-          pengguna_avatar: u.foto_pengulas ?? null,
-          rating: u.rating,
-          tanggal: new Date(u.tanggal).toLocaleDateString("id-ID", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }),
-          isi: u.komentar,
-          foto_url: null,
-          berguna_count: 0,
-          user_voted: null,
-        }))
-      );
-    } finally {
-      setIsLoadingBook(false);
+      return { kind: "success", detail: json.data as BookDetailItem };
+    } catch (error) {
+      console.error("Gagal memuat detail buku:", error);
+      return { kind: "error" };
     }
+  }, [slug]);
+
+  const applyBookDetailResult = React.useCallback((result: BookDetailLoadResult) => {
+    if (result.kind === "not_found") {
+      setBookLoadError(null);
+      setIsNotFound(true);
+      return;
+    }
+    if (result.kind === "error") {
+      setBookLoadError("Detail buku tidak dapat dimuat. Coba lagi.");
+      return;
+    }
+
+    const detail = result.detail;
+    setBookLoadError(null);
+    setBook(detail);
+    setIsNotFound(false);
+    if (detail.slug !== slug) {
+      router.replace(`/buku/${detail.slug}`, { scroll: false });
+    }
+    setIsFavorited(Boolean(detail.is_favorit));
+    setReviews(
+      (detail.ulasan || []).map((u) => ({
+        id: u.id,
+        buku_id: detail.id,
+        pengguna_id: u.pengguna_id,
+        pengguna_nama: u.nama_pengulas,
+        pengguna_avatar: u.foto_pengulas ?? null,
+        rating: u.rating,
+        tanggal: new Date(u.tanggal).toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }),
+        isi: u.komentar,
+        foto_url: null,
+        berguna_count: 0,
+        user_voted: null,
+      }))
+    );
   }, [router, slug]);
 
+  const fetchBookDetail = React.useCallback(async () => {
+    const result = await loadBookDetail();
+    applyBookDetailResult(result);
+    setIsLoadingBook(false);
+  }, [applyBookDetailResult, loadBookDetail]);
+
   React.useEffect(() => {
-    fetchBookDetail();
+    let isCurrent = true;
+    void loadBookDetail()
+      .then((result) => {
+        if (isCurrent) applyBookDetailResult(result);
+      })
+      .catch((error: unknown) => {
+        console.error("Gagal menerapkan detail buku:", error);
+        if (isCurrent) setBookLoadError("Detail buku tidak dapat dimuat. Coba lagi.");
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingBook(false);
+      });
+
     fetch("/api/v1/katalog?limit=12", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Respons buku terkait gagal dimuat (${response.status}).`);
+        }
+        return response.json();
+      })
       .then((d) => {
-        if (d?.data && Array.isArray(d.data)) {
+        if (isCurrent && d?.data && Array.isArray(d.data)) {
           setRelatedBooks((d.data as BookItem[])
             .filter((b) => b.slug !== slug && b.id !== slug)
             .slice(0, 8));
         }
       })
-      .catch(() => {});
-  }, [fetchBookDetail, slug]);
+      .catch((error: unknown) => {
+        console.error("Gagal memuat buku terkait:", error);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [applyBookDetailResult, loadBookDetail, slug]);
 
   useRealtimeSync({
     enabled: true,
@@ -195,7 +248,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     notFound();
   }
 
-  if (isLoadingBook || !book) {
+  if (!book) {
     return (
       <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
         <div className="hidden lg:block">
@@ -207,7 +260,27 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
         </Link>
         <main className="flex-1 pt-3 pb-24 lg:py-10">
           <div className="mx-auto w-[min(calc(100%-32px),1280px)] flex items-center justify-center py-20">
-            <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+            {bookLoadError && !book ? (
+              <div
+                role="alert"
+                className="flex flex-col items-center gap-4 rounded-xl border border-destructive/30 bg-card p-6 text-center"
+              >
+                <p className="text-sm text-destructive">{bookLoadError}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setBookLoadError(null);
+                    setIsLoadingBook(true);
+                    void fetchBookDetail();
+                  }}
+                >
+                  Coba Lagi
+                </Button>
+              </div>
+            ) : (
+              <div className="h-8 w-8 animate-spin rounded-full border-3 border-primary border-t-transparent" />
+            )}
           </div>
         </main>
         <Footer desktopOnly />
@@ -216,6 +289,13 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
   }
 
   const galleryImages = [book.cover_url || "/images/defaults/cover-umum.webp"];
+  const availableShelfLocations = [
+    ...new Set(
+      book.eksemplar
+        .filter((copy) => copy.status === "tersedia")
+        .map((copy) => copy.lokasi_rak)
+    ),
+  ];
   const isSinopsisLong = (book.sinopsis || "").length > 120;
   const maxCarouselIndex = Math.max(0, relatedBooks.length - 4);
 
@@ -537,6 +617,27 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
 
       <main className="relative min-w-0 w-full flex-1 pb-24 md:py-8">
         <div ref={mobileHeaderSentinelRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-16 h-px w-px lg:hidden" />
+        {bookLoadError && book && (
+          <div
+            role="alert"
+            className="mx-auto mb-4 flex w-[min(calc(100%-24px),1280px)] items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive sm:w-[min(calc(100%-48px),1280px)] lg:w-[min(calc(100%-48px),1280px)]"
+          >
+            <span>{bookLoadError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11 shrink-0"
+              onClick={() => {
+                setBookLoadError(null);
+                setIsLoadingBook(true);
+                void fetchBookDetail();
+              }}
+            >
+              Coba Lagi
+            </Button>
+          </div>
+        )}
         <div className="mx-auto min-w-0 w-full overflow-x-clip px-3 space-y-0 sm:px-6 lg:w-[min(calc(100%-48px),1280px)] lg:px-0 lg:space-y-8">
           {/* =========================================================================
               1. BREADCRUMB NAVIGATION (Di Luar dan Tepat di Atas Container Pertama)
@@ -551,7 +652,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
             </Link>
             <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
             <Link
-              href={`/pencarian?kategori=${encodeURIComponent(book.kategori_nama)}`}
+              href={`/pencarian?kategori=${encodeURIComponent(book.kategori_slug ?? book.kategori_nama)}`}
               className="hover:text-primary transition-colors font-medium"
             >
               {book.kategori_nama}
@@ -897,13 +998,11 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                 </div>
                 <div className="flex justify-between py-1 border-b border-border/50">
                   <span className="text-muted-foreground">Lokasi Rak</span>
-                  <span className="font-semibold text-foreground text-right">
-                    {book.eksemplar?.[0]?.lokasi_rak || "Rak A1"}
+                  <span className="max-w-[65%] whitespace-normal break-words text-right font-semibold text-foreground">
+                    {availableShelfLocations.length > 0
+                      ? availableShelfLocations.join(", ")
+                      : "Tidak ada eksemplar tersedia di rak"}
                   </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-border/50">
-                  <span className="text-muted-foreground">Nomor Panggil</span>
-                  <span className="font-semibold text-foreground text-right">{book.nomor_panggil || "-"}</span>
                 </div>
               </div>
             </div>
@@ -1264,7 +1363,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                   ANDA MUNGKIN SUKA
                 </h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Pilihan lain dari kategori <strong>{book.kategori_nama}</strong>
+                  Buku bertema serupa dengan <strong>{book.kategori_nama}</strong>
                 </p>
               </div>
 
@@ -1272,7 +1371,7 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
                 href={`/pencarian?kategori=${encodeURIComponent(book.kategori_nama)}`}
                 className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
               >
-                <span>Lihat Kategori</span>
+                <span>Lihat kategori</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>

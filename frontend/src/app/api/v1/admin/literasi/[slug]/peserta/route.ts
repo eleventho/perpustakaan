@@ -7,6 +7,7 @@ import { requireAdmin } from "@/server/auth";
 import { problemResponse } from "@/server/errors";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { punyaAksesSesi } from "@/server/akses-sesi";
+import { normalisasi_uid_rfid } from "@/lib/uid-rfid";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 const nomorIndukSchema = z.string().trim().min(1).max(128);
@@ -39,10 +40,25 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return problemResponse(auth.error.status, auth.error.code, auth.error.title, auth.error.detail);
     }
 
-    const parsedNomor = nomorIndukSchema.safeParse(request.nextUrl.searchParams.get("nomor_induk"));
-    if (!parsedNomor.success) {
+    const nomorInduk = request.nextUrl.searchParams.get("nomor_induk");
+    const uidRfid = request.nextUrl.searchParams.get("uid_rfid");
+    const uidRfidNormal = uidRfid ? normalisasi_uid_rfid(uidRfid) : null;
+    const parsedNomor = uidRfid === null
+      ? nomorIndukSchema.safeParse(nomorInduk)
+      : null;
+    if (
+      (uidRfid !== null && (!uidRfidNormal || nomorInduk !== null)) ||
+      (uidRfid === null && !parsedNomor?.success)
+    ) {
       hasil = "validasi";
-      return problemResponse(422, "VALIDATION_ERROR", "Nomor Induk Tidak Valid", "Masukkan nomor induk warga.");
+      return problemResponse(
+        422,
+        "VALIDATION_ERROR",
+        "Identitas Tidak Valid",
+        uidRfid !== null
+          ? "UID RFID tidak valid."
+          : "Masukkan nomor induk warga."
+      );
     }
 
     const { slug } = await context.params;
@@ -71,7 +87,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const peserta = await prisma.pesertaLiterasi.findFirst({
       where: {
         sesi_id: sesi.id,
-        pengguna: { nomor_induk: { equals: parsedNomor.data, mode: "insensitive" } },
+        pengguna: uidRfidNormal
+          ? { uid_rfid: uidRfidNormal }
+          : {
+              nomor_induk: {
+                equals: parsedNomor?.data ?? "",
+                mode: "insensitive",
+              },
+            },
       },
       select: {
         id: true,
@@ -98,7 +121,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
     });
     if (!peserta) {
       hasil = "tidak_ditemukan";
-      return problemResponse(404, "NOT_FOUND", "Warga Tidak Ditemukan", "Nomor induk tidak cocok dengan peserta sesi ini.");
+      return problemResponse(
+        404,
+        "NOT_FOUND",
+        "Warga Tidak Ditemukan",
+        uidRfidNormal
+          ? "Kartu RFID tidak cocok dengan peserta pada sesi ini."
+          : "Nomor induk tidak cocok dengan peserta sesi ini."
+      );
     }
 
     hasil = "berhasil";

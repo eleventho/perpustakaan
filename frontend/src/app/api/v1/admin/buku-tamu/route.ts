@@ -24,7 +24,6 @@ const bukuTamuPostSchema = z.discriminatedUnion("metode", [
     metode: z.literal("kartu"),
     identifier: z
       .string()
-      .trim()
       .min(2, "Identifier kartu anggota tidak valid.")
       .max(128, "Identifier kartu anggota terlalu panjang."),
   }),
@@ -73,8 +72,6 @@ export async function GET(request: NextRequest) {
             kelas: true,
             jurusan: true,
             status_blokir: true,
-            uid_rfid: true,
-            token_nfc: true,
           },
           orderBy: { nama_lengkap: "asc" },
           take: 10,
@@ -83,10 +80,7 @@ export async function GET(request: NextRequest) {
       outcome = "berhasil";
       return perf.json(
         {
-          anggota: anggota.map(({ token_nfc, uid_rfid, ...member }) => ({
-            ...member,
-            kartu_nfc_tertaut: Boolean(uid_rfid || token_nfc),
-          })),
+          anggota,
         },
         200,
         anggota.length
@@ -354,7 +348,6 @@ export async function POST(request: NextRequest) {
                         },
                       },
                       ...(uid_rfid ? [{ uid_rfid }] : []),
-                      { token_nfc: parsed.data.identifier },
                     ],
                     deleted_at: null,
                     peran: { has: "warga" },
@@ -392,7 +385,7 @@ export async function POST(request: NextRequest) {
                 ? Boolean(
                     await tx.eksemplar.findFirst({
                       where: {
-                        kode_barcode: { equals: parsed.data.identifier, mode: "insensitive" },
+                        kode_barcode: { equals: parsed.data.identifier },
                       },
                       select: { id: true },
                     })
@@ -476,7 +469,7 @@ export async function POST(request: NextRequest) {
           422,
           "BOOK_BARCODE_NOT_ALLOWED",
           "Bukan Kartu Anggota",
-          "Kode yang dipindai adalah barcode eksemplar buku. Gunakan kartu anggota untuk Buku Tamu."
+          "Kode yang dipindai adalah QR Code eksemplar buku. Gunakan kartu anggota untuk Buku Tamu."
         );
       }
       outcome = "tidak_ditemukan";
@@ -485,7 +478,7 @@ export async function POST(request: NextRequest) {
         "MEMBER_NOT_FOUND",
         "Anggota Tidak Dikenali",
         uid_rfid
-          ? "UID kartu NFC tidak terdaftar pada data warga."
+          ? "UID kartu RFID tidak terdaftar pada data warga."
           : "Kartu atau identitas anggota tidak terdaftar dalam sistem BILIK."
       );
     }

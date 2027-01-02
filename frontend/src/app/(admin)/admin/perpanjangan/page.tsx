@@ -230,7 +230,7 @@ export default function PengajuanPerpanjanganPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="relative max-w-md flex-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari warga, buku, atau barcode..." aria-label="Cari warga, buku, atau barcode" className="min-h-11 w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-xs" />
+            <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari warga, buku, atau QR Code..." aria-label="Cari warga, buku, atau QR Code" className="min-h-11 w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-xs" />
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor="status-perpanjangan" className="text-xs font-medium">Status</label>
