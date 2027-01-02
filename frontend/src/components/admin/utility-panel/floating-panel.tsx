@@ -266,7 +266,7 @@ export function FloatingPanel() {
         /* Tampilan Lengkap: Kartu Modul di Kiri + Vertical Pill Toolbar di Kanan (+20% Skala) */
         <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3.5">
           {/* A. Utility Content Area */}
-          <div className="w-full min-w-0 transition-all duration-200 motion-reduce:transition-none [&>*]:min-w-0 [&>*]:max-w-full sm:flex-none">
+          <div className="w-full min-w-0 transition-all duration-200 motion-reduce:transition-none [&>*]:min-w-0 [&>*]:max-w-full sm:w-auto sm:flex-none">
             <ModuleContent onClose={closePanel} />
           </div>
 
