@@ -56,11 +56,30 @@ export async function POST(
         sesi_id: id,
         kode_barcode: parsed.data.kode_barcode,
         kondisi: parsed.data.kondisi,
+        konfirmasi_perubahan: parsed.data.konfirmasi_perubahan,
+        kondisi_sebelumnya: parsed.data.kondisi_sebelumnya,
       },
       auth.pengguna
     );
 
     if (!result.ok) {
+      if (result.error.data) {
+        return NextResponse.json(
+          {
+            type: `https://bilik.smktibazma.sch.id/problems/${result.error.code.toLowerCase().replace(/_/g, "-")}`,
+            title: result.error.title,
+            status: result.error.status,
+            code: result.error.code,
+            detail: result.error.detail,
+            instance: "/api/v1",
+            data: result.error.data,
+          },
+          {
+            status: result.error.status,
+            headers: { "Content-Type": "application/problem+json" },
+          }
+        );
+      }
       return problemResponse(
         result.error.status,
         result.error.code,

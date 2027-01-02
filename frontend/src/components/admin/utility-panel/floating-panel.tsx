@@ -133,7 +133,7 @@ export function FloatingPanel() {
       data-utility-panel="true"
       aria-label="Modular Floating Utility Panel BILIK"
       style={{ top: `${positionY}px` }}
-      className={`fixed right-3 sm:right-4 z-40 flex flex-col items-end ${isDragging ? "select-none cursor-grabbing" : ""
+      className={`fixed right-2 z-40 flex w-[calc(100vw-1rem)] flex-col items-end sm:right-4 sm:w-auto ${isDragging ? "select-none cursor-grabbing" : ""
         }`}
     >
       {/* 1. Header Kontrol Atas Panel - Identitas BILIK Navy */}
@@ -264,16 +264,16 @@ export function FloatingPanel() {
         </button>
       ) : (
         /* Tampilan Lengkap: Kartu Modul di Kiri + Vertical Pill Toolbar di Kanan (+20% Skala) */
-        <div className="flex items-center gap-3.5">
+        <div className="flex w-full min-w-0 items-center gap-3.5 sm:w-auto">
           {/* A. Utility Content Area */}
-          <div className="transition-all duration-200 motion-reduce:transition-none">
+          <div className="min-w-0 flex-1 transition-all duration-200 motion-reduce:transition-none [&>*]:min-w-0 [&>*]:max-w-full sm:flex-none">
             <ModuleContent onClose={closePanel} />
           </div>
 
           {/* B. Vertical Pill-Shaped Toolbar (+20% dari baseline: lebar 64-68px, tinggi 460-528px, rounded-full) */}
           <nav
             aria-label="Navigasi Modul Utilitas"
-            className="w-16 sm:w-[68px] h-[460px] sm:h-[528px] max-h-[calc(100vh-140px)] rounded-full bg-muted/90 border border-border py-5 px-2 flex flex-col items-center justify-between shadow-lg select-none"
+            className="w-16 shrink-0 sm:w-[68px] h-[460px] sm:h-[528px] max-h-[calc(100vh-140px)] rounded-full bg-muted/90 border border-border py-5 px-2 flex flex-col items-center justify-between shadow-lg select-none"
           >
             {/* Bagian Atas: Tombol Tutup Panel (Chevron Right) */}
             <div className="relative group/collapse flex items-center shrink-0">

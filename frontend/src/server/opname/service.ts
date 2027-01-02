@@ -7,6 +7,7 @@ import { catatAuditCommit } from "@/server/audit";
 import { emitRealtimeEvent } from "@/server/realtime";
 import { invalidateCatalogCache } from "@/server/catalog";
 import {
+  KONDISI_ITEM_LABEL,
   isBilikInventoryBarcode,
   isLikelyIsbn,
   normalizeOpnameStatus,
@@ -33,6 +34,11 @@ export interface OpnameServiceError {
   code: string;
   title: string;
   detail: string;
+  data?: {
+    kode_barcode: string;
+    kondisi_sebelumnya: OpnameKondisiScan;
+    kondisi_baru: OpnameKondisiScan;
+  };
 }
 
 export type OpnameServiceResult<T> =
@@ -371,6 +377,8 @@ export async function pindaiEksemplarOpname(
     sesi_id: string;
     kode_barcode: string;
     kondisi: OpnameKondisiScan;
+    konfirmasi_perubahan?: boolean;
+    kondisi_sebelumnya?: OpnameKondisiScan;
   },
   actor: OpnameAdminActor
 ): Promise<OpnameServiceResult<OpnameLastScan>> {
@@ -472,14 +480,152 @@ export async function pindaiEksemplarOpname(
     }
 
     if (detail.sudah_dipindai) {
-      const oleh = detail.dipindai_oleh?.nama_lengkap ?? "Admin lain";
+      const kodeBarcodeFinal =
+        detail.kode_barcode_snapshot || detail.eksemplar.kode_barcode;
+      const kondisiLama = detail.status_fisik_temuan;
+      const kondisiLamaValid =
+        kondisiLama === "tersedia" || kondisiLama === "rusak";
+
+      if (!input.konfirmasi_perubahan) {
+        if (
+          kondisiLamaValid &&
+          kondisiLama !== input.kondisi
+        ) {
+          return {
+            ok: false as const,
+            error: {
+              status: 409,
+              code: "KONDISI_TEMUAN_BERBEDA",
+              title: "Konfirmasi Perubahan Kondisi",
+              detail: `QR Code ${kodeBarcodeFinal} sudah terverifikasi ${kondisiLama}. Konfirmasi untuk mengubahnya menjadi ${input.kondisi}.`,
+              data: {
+                kode_barcode: kodeBarcodeFinal,
+                kondisi_sebelumnya: kondisiLama,
+                kondisi_baru: input.kondisi,
+              },
+            },
+          };
+        }
+
+        const oleh = detail.dipindai_oleh?.nama_lengkap ?? "Admin lain";
+        return {
+          ok: false as const,
+          error: {
+            status: 409,
+            code: "EKSEMPLAR_SUDAH_DIVERIFIKASI",
+            title: "Eksemplar Sudah Terverifikasi",
+            detail: `QR Code ${kodeBarcodeFinal} sudah diverifikasi oleh ${oleh}.`,
+          },
+        };
+      }
+
+      if (!kondisiLamaValid) {
+        const oleh = detail.dipindai_oleh?.nama_lengkap ?? "Admin lain";
+        return {
+          ok: false as const,
+          error: {
+            status: 409,
+            code: "EKSEMPLAR_SUDAH_DIVERIFIKASI",
+            title: "Eksemplar Sudah Terverifikasi",
+            detail: `QR Code ${kodeBarcodeFinal} sudah diverifikasi oleh ${oleh}.`,
+          },
+        };
+      }
+
+      if (input.kondisi_sebelumnya !== kondisiLama) {
+        return {
+          ok: false as const,
+          error: {
+            status: 409,
+            code: "HASIL_VERIFIKASI_BERUBAH",
+            title: "Hasil Verifikasi Berubah",
+            detail:
+              "Kondisi eksemplar telah diubah Admin lain. Muat ulang sesi sebelum mengoreksi kembali.",
+          },
+        };
+      }
+
+      if (kondisiLama === input.kondisi) {
+        const oleh = detail.dipindai_oleh?.nama_lengkap ?? "Admin lain";
+        return {
+          ok: false as const,
+          error: {
+            status: 409,
+            code: "EKSEMPLAR_SUDAH_DIVERIFIKASI",
+            title: "Eksemplar Sudah Terverifikasi",
+            detail: `QR Code ${kodeBarcodeFinal} sudah diverifikasi oleh ${oleh}.`,
+          },
+        };
+      }
+
+      const now = new Date();
+      const updated = await tx.opnameDetail.updateMany({
+        where: {
+          id: detail.id,
+          sudah_dipindai: true,
+          status_fisik_temuan: input.kondisi_sebelumnya,
+        },
+        data: {
+          status_fisik_temuan: input.kondisi,
+          dipindai_oleh_id: actor.id,
+          dipindai_pada: now,
+        },
+      });
+
+      if (updated.count === 0) {
+        return {
+          ok: false as const,
+          error: {
+            status: 409,
+            code: "HASIL_VERIFIKASI_BERUBAH",
+            title: "Hasil Verifikasi Berubah",
+            detail:
+              "Kondisi eksemplar telah diubah Admin lain. Muat ulang sesi sebelum mengoreksi kembali.",
+          },
+        };
+      }
+
+      const totalTerverifikasi = await tx.opnameDetail.count({
+        where: { sesi_id: input.sesi_id, sudah_dipindai: true },
+      });
+
+      await catatAuditCommit(tx, {
+        pengguna_id: actor.id,
+        konteks_peran: konteksPeran(actor),
+        aksi: "opname_koreksi_temuan",
+        pesan_commit: `[${sesiCheck.kode_sesi}] Mengubah temuan ${kodeBarcodeFinal} dari ${KONDISI_ITEM_LABEL[kondisiLama]} menjadi ${KONDISI_ITEM_LABEL[input.kondisi]}`,
+        tabel: "opname_detail",
+        entitas_id: detail.id,
+        data_lama: {
+          kode_barcode: kodeBarcodeFinal,
+          kondisi: kondisiLama,
+          admin_id: detail.dipindai_oleh_id,
+          dipindai_pada: detail.dipindai_pada?.toISOString() ?? null,
+        },
+        data_baru: {
+          kode_barcode: kodeBarcodeFinal,
+          kondisi: input.kondisi,
+          admin_id: actor.id,
+          admin: actor.nama_lengkap,
+          dipindai_pada: now.toISOString(),
+        },
+      });
+
       return {
-        ok: false as const,
-        error: {
-          status: 409,
-          code: "EKSEMPLAR_SUDAH_DIVERIFIKASI",
-          title: "Eksemplar Sudah Terverifikasi",
-          detail: `QR Code ${detail.kode_barcode_snapshot || detail.eksemplar.kode_barcode} sudah diverifikasi oleh ${oleh}.`,
+        ok: true as const,
+        data: {
+          id: detail.id,
+          kode_barcode: kodeBarcodeFinal,
+          judul_buku:
+            detail.judul_buku_snapshot || detail.eksemplar.buku.judul,
+          penulis_buku:
+            detail.penulis_buku_snapshot || detail.eksemplar.buku.penulis,
+          cover_url:
+            detail.cover_url_snapshot || detail.eksemplar.buku.cover_url,
+          kondisi: input.kondisi,
+          admin_nama: actor.nama_lengkap,
+          dipindai_pada: now.toISOString(),
+          total_terverifikasi: totalTerverifikasi,
         },
       };
     }

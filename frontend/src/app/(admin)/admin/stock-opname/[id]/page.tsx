@@ -53,6 +53,12 @@ type FilterMode =
   | "rusak"
   | "hilang";
 
+interface PendingConditionCorrection {
+  kode_barcode: string;
+  kondisi_sebelumnya: OpnameKondisiScan;
+  kondisi_baru: OpnameKondisiScan;
+}
+
 const MAX_BULK_VERIFICATION_CANCELLATION = 1000;
 
 type OpnameDetailLoadResult =
@@ -118,6 +124,10 @@ export default function StockOpnameDetailPage({
   const [pendingVerificationCancellation, setPendingVerificationCancellation] =
     React.useState<string[] | null>(null);
   const [isCancellingVerification, setIsCancellingVerification] =
+    React.useState(false);
+  const [pendingConditionCorrection, setPendingConditionCorrection] =
+    React.useState<PendingConditionCorrection | null>(null);
+  const [isApplyingConditionCorrection, setIsApplyingConditionCorrection] =
     React.useState(false);
 
   const [aksesDiperlukan, setAksesDiperlukan] = React.useState(false);
@@ -336,6 +346,27 @@ export default function StockOpnameDetailPage({
         });
         const json = await res.json().catch(() => null);
         if (!res.ok) {
+          const correction = json?.data;
+          if (
+            json?.code === "KONDISI_TEMUAN_BERBEDA" &&
+            correction &&
+            typeof correction.kode_barcode === "string" &&
+            (correction.kondisi_sebelumnya === "tersedia" ||
+              correction.kondisi_sebelumnya === "rusak") &&
+            correction.kondisi_baru === scanKondisi
+          ) {
+            setPendingConditionCorrection({
+              kode_barcode: correction.kode_barcode,
+              kondisi_sebelumnya: correction.kondisi_sebelumnya,
+              kondisi_baru: correction.kondisi_baru,
+            });
+            setScannerOpen(false);
+            return {
+              ok: false,
+              title: json?.title || "Konfirmasi perubahan kondisi",
+              detail: json?.detail || "Konfirmasi perubahan kondisi temuan.",
+            };
+          }
           if (json?.code === "KODE_AKSES_DIPERLUKAN") {
             setAksesDiperlukan(true);
             setAksesDibuka(false);
@@ -370,6 +401,54 @@ export default function StockOpnameDetailPage({
     },
     [id, scanKondisi, loadDetail]
   );
+
+  const handleApplyConditionCorrection = async () => {
+    if (!pendingConditionCorrection || isApplyingConditionCorrection) return;
+    setIsApplyingConditionCorrection(true);
+    try {
+      const response = await fetch(`/api/v1/admin/opname/${id}/pindai`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kode_barcode: pendingConditionCorrection.kode_barcode,
+          kondisi: pendingConditionCorrection.kondisi_baru,
+          konfirmasi_perubahan: true,
+          kondisi_sebelumnya:
+            pendingConditionCorrection.kondisi_sebelumnya,
+        }),
+      });
+      const json = await response.json().catch(() => null);
+      if (!response.ok) {
+        setPendingConditionCorrection(null);
+        toast({
+          message:
+            json?.detail || "Gagal mengubah hasil verifikasi eksemplar.",
+          variant: "error",
+        });
+        if (response.status === 409) await loadDetail();
+        return;
+      }
+      if (!json?.data) {
+        throw new Error("Respons perubahan kondisi dari server tidak valid.");
+      }
+
+      setLastScan(json.data as OpnameLastScan);
+      setPendingConditionCorrection(null);
+      toast({
+        message: `Hasil ${pendingConditionCorrection.kode_barcode} diubah menjadi ${pendingConditionCorrection.kondisi_baru}.`,
+        variant: "success",
+      });
+      await loadDetail();
+    } catch {
+      toast({
+        message:
+          "Perubahan kondisi belum dapat dipastikan. Muat ulang sesi sebelum mencoba kembali.",
+        variant: "error",
+      });
+    } finally {
+      setIsApplyingConditionCorrection(false);
+    }
+  };
 
   const handleFinishSession = async () => {
     if (isFinishing) return;
@@ -1174,30 +1253,36 @@ export default function StockOpnameDetailPage({
                     </td>
                     {canCancelVerification && (
                       <td className="py-2 px-3 text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              aria-label={`Aksi untuk ${row.kode_barcode}`}
-                              className="h-9 w-9"
+                        {row.sudah_dipindai && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`Aksi untuk ${row.kode_barcode}`}
+                                className="h-9 w-9"
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              side="left"
+                              align="end"
+                              collisionPadding={12}
                             >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() =>
-                                setPendingVerificationCancellation([row.id])
-                              }
-                              className="min-h-10 cursor-pointer"
-                            >
-                              <RotateCcw className="mr-2 h-4 w-4" />
-                              Batalkan verifikasi
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  setPendingVerificationCancellation([row.id])
+                                }
+                                className="min-h-10 cursor-pointer"
+                              >
+                                <RotateCcw className="mr-2 h-4 w-4" />
+                                Batalkan verifikasi
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -1338,6 +1423,62 @@ export default function StockOpnameDetailPage({
               className="min-h-11 font-semibold"
             >
               Ya, Batalkan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={pendingConditionCorrection !== null}
+        onOpenChange={(open) => {
+          if (!isApplyingConditionCorrection && !open) {
+            setPendingConditionCorrection(null);
+          }
+        }}
+      >
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Konfirmasi perubahan kondisi?</DialogTitle>
+            <DialogDescription className="leading-relaxed">
+              Yakin mengubah hasil{" "}
+              <span className="font-mono font-semibold text-foreground">
+                {pendingConditionCorrection?.kode_barcode}
+              </span>{" "}
+              dari{" "}
+              <strong>
+                {pendingConditionCorrection?.kondisi_sebelumnya === "rusak"
+                  ? "Rusak"
+                  : "Tersedia"}
+              </strong>{" "}
+              menjadi{" "}
+              <strong>
+                {pendingConditionCorrection?.kondisi_baru === "rusak"
+                  ? "Rusak"
+                  : "Tersedia"}
+              </strong>
+              ? Hasil tetap terverifikasi; inventaris utama baru berubah saat
+              sesi dikonfirmasi.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isApplyingConditionCorrection}
+              onClick={() => setPendingConditionCorrection(null)}
+              className="min-h-11"
+            >
+              Tidak
+            </Button>
+            <Button
+              type="button"
+              disabled={isApplyingConditionCorrection}
+              loading={isApplyingConditionCorrection}
+              loadingText="Mengubah..."
+              onClick={handleApplyConditionCorrection}
+              className="min-h-11 font-semibold"
+            >
+              Ya, ubah kondisi
             </Button>
           </DialogFooter>
         </DialogContent>

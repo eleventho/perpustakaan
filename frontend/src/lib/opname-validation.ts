@@ -26,6 +26,26 @@ export const verifikasiKodeAksesSchema = z.object({
 export const pindaiOpnameSchema = z.object({
   kode_barcode: z.string().min(1, "QR Code eksemplar wajib diisi."),
   kondisi: z.enum(["tersedia", "rusak"]),
+  konfirmasi_perubahan: z.boolean().optional().default(false),
+  kondisi_sebelumnya: z.enum(["tersedia", "rusak"]).optional(),
+}).superRefine((data, ctx) => {
+  if (data.konfirmasi_perubahan && !data.kondisi_sebelumnya) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["kondisi_sebelumnya"],
+      message: "Kondisi awal diperlukan untuk mengonfirmasi perubahan.",
+    });
+  }
+  if (
+    data.konfirmasi_perubahan &&
+    data.kondisi_sebelumnya === data.kondisi
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["kondisi_sebelumnya"],
+      message: "Kondisi baru harus berbeda dari kondisi sebelumnya.",
+    });
+  }
 });
 
 export const batalkanVerifikasiOpnameSchema = z.object({

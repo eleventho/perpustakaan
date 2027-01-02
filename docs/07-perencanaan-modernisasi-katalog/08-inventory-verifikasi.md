@@ -252,8 +252,16 @@ Temuan UI/E2E berikut berasal dari audit sebelumnya, tidak dijalankan ulang sete
 | P2 | **Beranda tidak memiliki `h1` pada pemeriksaan browser sebelumnya.** | Tetapkan satu heading tingkat halaman yang menjelaskan fungsi katalog tanpa menambah slogan atau klaim yang tidak bersumber; ulangi pemeriksaan heading/landmark. |
 | P3 | **Fallback embed Instagram tidak sejelas TikTok.** Instagram dimuat secara lazy, tetapi tidak menangani kegagalan embed; TikTok menyediakan status dan tautan profil. Request Instagram pernah diblokir pada lingkungan audit, sehingga ini membuktikan risiko dependensi eksternal, bukan kegagalan universal. | Sediakan fallback profil/tautan yang tetap berfungsi saat skrip pihak ketiga gagal atau diblokir. |
 
+## Tindak lanjut stock opname (2027-01-02)
+
+- Jika QR yang sudah terverifikasi dipindai kembali dengan kondisi berbeda, sistem meminta konfirmasi perubahan langsung dari kondisi lama ke kondisi baru. Konfirmasi memperbarui temuan tetapi mempertahankan status terverifikasi; inventaris utama tetap menunggu konfirmasi sesi.
+- Koreksi mencatat nilai lama/baru, barcode, pelaku, dan waktu ke audit. Kondisi lama yang dikirim saat konfirmasi diperiksa kembali di server agar perubahan bersamaan oleh Admin lain tidak tertimpa.
+- Aksi **Batalkan verifikasi** tetap tersedia pada baris terverifikasi dan tetap berbeda dari koreksi kondisi. Menu aksi diarahkan ke dalam viewport dengan collision padding pada layar sempit.
+- Panel utilitas samping pada workspace admin dibatasi ke lebar viewport dan isi modul dapat menyusut pada layar sempit. Karena panel berasal dari layout admin bersama, pembatasannya konsisten pada Data Warga, Stock Opname, dan tab admin lainnya.
+- Ini merupakan tindak lanjut terbatas pada pemindaian/koreksi temuan, bukan redesign stock opname atau verifikasi lokasi fisik.
+
 ## Putusan akhir audit kode
 
 Dokumen perencanaan `00`–`09` sudah diselaraskan: V1 mempertahankan model `Buku`/`Eksemplar` yang ada; perbandingan sebelum/sesudah merinci pencarian warga, popularitas beranda, dan alur admin. Stock opname tetap dipetakan sebagai batas integrasi tetapi bukan scope UI/fitur; usulan model baru ditandai bersyarat, bukan wajib.
 
-**Keputusan kesiapan:** V1 katalog warga/admin yang dipetakan pada [09-perbandingan-sebelum-sesudah.md](09-perbandingan-sebelum-sesudah.md) sudah diimplementasikan; migration aditif ISBN/arsip telah diterapkan ke database uji yang dikonfirmasi. Yang belum adalah profiling data legacy dan verifikasi label QR fisik sebelum cutover produksi, serta keputusan terpisah untuk perubahan model besar atau interoperabilitas. Stock opname tidak dirombak; hanya resolver scan mengikuti exact-match dan diuji regresi. Klaim kepatuhan standar penuh dan hasil profiling produksi tidak termasuk audit ini.
+**Keputusan kesiapan:** V1 katalog warga/admin yang dipetakan pada [09-perbandingan-sebelum-sesudah.md](09-perbandingan-sebelum-sesudah.md) sudah diimplementasikan; migration aditif ISBN/arsip telah diterapkan ke database uji yang dikonfirmasi. Yang belum adalah profiling data legacy dan verifikasi label QR fisik sebelum cutover produksi, serta keputusan terpisah untuk perubahan model besar atau interoperabilitas. Audit katalog V1 tidak merombak stock opname; tindak lanjut terbatas untuk koreksi kondisi scan dicatat di atas. Klaim kepatuhan standar penuh dan hasil profiling produksi tidak termasuk audit ini.
