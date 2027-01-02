@@ -888,7 +888,12 @@ export default function StockOpnameDetailPage({
                     <ChevronDown className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuContent
+                  side="bottom"
+                  align="end"
+                  collisionPadding={12}
+                  className="w-48"
+                >
                   <DropdownMenuItem
                     onClick={() => handleOpenScanner("tersedia")}
                     className="min-h-11 cursor-pointer text-xs font-semibold text-foreground"

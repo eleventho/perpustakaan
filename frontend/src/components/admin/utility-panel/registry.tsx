@@ -7,7 +7,7 @@ import { KalenderModule } from "./kalender-module";
 // Placeholder untuk modul mendatang (mengikuti identitas visual BILIK & skala +20%)
 function ComingSoonModule({ name, description }: { name: string; description: string }) {
   return (
-    <div className="flex flex-col items-center justify-center w-[calc(100vw-100px)] max-w-[384px] sm:w-[432px] sm:max-w-none h-[460px] sm:h-[528px] max-h-[calc(100vh-140px)] rounded-[24px] bg-card border border-border p-8 text-center shadow-lg">
+    <div className="flex h-[460px] max-h-[calc(100dvh-250px)] w-full max-w-none flex-col items-center justify-center rounded-[24px] border border-border bg-card p-8 text-center shadow-lg sm:h-[528px] sm:max-h-[calc(100vh-140px)] sm:w-[432px]">
       <div className="h-14 w-14 rounded-2xl bg-primary-soft text-[var(--color-navy)] flex items-center justify-center mb-4">
         <StickyNote className="h-7 w-7" />
       </div>

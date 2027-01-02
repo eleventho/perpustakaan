@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Trash2, FileText, CloudCheck } from "lucide-react";
+import { Plus, Trash2, FileText, Check } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { type NoteItem } from "./types";
 
@@ -153,7 +153,7 @@ export function NotesModule() {
   };
 
   return (
-    <div className="flex flex-col w-[calc(100vw-100px)] max-w-[384px] sm:w-[432px] sm:max-w-none h-[460px] sm:h-[528px] max-h-[calc(100vh-140px)] rounded-[24px] bg-card border border-border shadow-lg overflow-hidden text-foreground transition-all motion-reduce:transition-none">
+    <div className="flex h-[460px] max-h-[calc(100dvh-250px)] w-full max-w-none flex-col overflow-hidden rounded-[24px] border border-border bg-card text-foreground shadow-lg transition-all motion-reduce:transition-none sm:h-[528px] sm:max-h-[calc(100vh-140px)] sm:w-[432px]">
       {/* Header Kartu Catatan */}
       <div className="flex items-center justify-between px-5 py-3.5 bg-muted/60 border-b border-border shrink-0">
         <div className="flex items-center gap-2.5">
@@ -190,7 +190,7 @@ export function NotesModule() {
                   aria-hidden="true"
                   className="inline-flex h-5 w-5 items-center justify-center text-primary"
                 >
-                  <CloudCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </span>
                 <span className="sr-only">Perubahan catatan tersimpan</span>
               </>

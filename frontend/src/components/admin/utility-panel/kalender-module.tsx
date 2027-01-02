@@ -223,7 +223,7 @@ export function KalenderModule() {
   return (
     <section
       aria-label="Kalender operasional"
-      className="flex h-[460px] max-h-[calc(100vh-140px)] w-[calc(100vw-100px)] max-w-[384px] flex-col overflow-hidden rounded-[24px] border border-border bg-card shadow-lg sm:h-[528px] sm:w-[432px] sm:max-w-none"
+      className="flex h-[460px] max-h-[calc(100dvh-250px)] w-full max-w-none flex-col overflow-hidden rounded-[24px] border border-border bg-card shadow-lg sm:h-[528px] sm:max-h-[calc(100vh-140px)] sm:w-[432px]"
     >
       <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
