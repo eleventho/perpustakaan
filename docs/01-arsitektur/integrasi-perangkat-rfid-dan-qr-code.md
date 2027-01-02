@@ -39,7 +39,7 @@ Secara inti transaksi (`Serializable`), validasi stok/reservasi, pengembalian + 
 ### A. Pemetaan UID RFID (sudah diterapkan)
 - Model `Pengguna` menyimpan UID pada kolom opsional `uid_rfid` yang unik. Nilai disimpan sebagai heksadesimal huruf besar tanpa spasi atau pemisah.
 - Data UID dimasukkan ke basis data untuk warga yang sesuai. Halaman Buku Tamu hanya menampilkan apakah kartu warga terdaftar dan tidak menulis UID ke kartu atau memasangkan kartu dari perangkat.
-- RFID Reader eksternal mengirim UID melalui USB HID; aplikasi mencocokkannya dengan `uid_rfid`. BILIK tidak menggunakan Web NFC.
+- RFID Reader eksternal mengirim UID melalui USB HID; aplikasi mencocokkannya dengan `uid_rfid`.
 
 ### B. Penambahan Kolom `durasi_hari` pada Model `Reservasi`
 - **Kebutuhan:** Durasi yang dipilih warga harus tetap tercatat, termasuk saat warga masuk antrean dan reservasinya dipromosikan FIFO.

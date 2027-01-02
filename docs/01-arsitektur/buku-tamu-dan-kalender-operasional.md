@@ -97,11 +97,10 @@ Tamu, kecuali kunjungan fisiknya juga dicatat.
 6. Jika anggota tidak ditemukan, sistem menolak pencatatan dan tidak mengubah
    kehadiran.
 
-Implementasi mencocokkan hasil reader USB HID dengan `nomor_induk` atau
+Implementasi mencocokkan hasil RFID Reader USB HID dengan `nomor_induk` atau
 `uid_rfid`. UID yang tidak terdaftar ditolak; Admin tidak memasangkan kartu dari
-Buku Tamu. Web NFC dan token NDEF lama tidak digunakan. Warga hanya dapat
-dicatat satu kali pada setiap sesi tanggal yang sama. Tap pertama yang sah
-dipertahankan.
+Buku Tamu. Warga hanya dapat dicatat satu kali pada setiap sesi tanggal yang
+sama. Tap pertama yang sah dipertahankan.
 
 ### 4.2 Pencatatan manual
 

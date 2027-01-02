@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  izinKameraAwalPerluDitampilkan,
   izinNotifikasiAwalPerluDitampilkan,
   izinPerangkatAwalPerluDitampilkan,
   perangkatPonselAtauTablet,
@@ -57,7 +58,7 @@ const NotifikasiPerangkatContext =
   React.createContext<NotifikasiPerangkatContextValue | null>(null);
 
 const KUNCI_PROMPT_IZIN_AWAL = "bilik:izin-perangkat:v1";
-const KUNCI_PROMPT_NOTIFIKASI_AWAL = "bilik:izin-notifikasi-awal:v1";
+const KUNCI_PROMPT_NOTIFIKASI_AWAL = "bilik:izin-notifikasi-awal:v2";
 const ACARA_PROMPT_IZIN_AWAL = "bilik:izin-perangkat:berubah";
 let gagalBacaPreferensiIzinSudahDicatat = false;
 
@@ -86,14 +87,6 @@ function dukunganKameraTersedia(): boolean {
   if (typeof window === "undefined" || !window.isSecureContext) return false;
   const mediaDevices = navigator.mediaDevices;
   return Boolean(mediaDevices && "getUserMedia" in mediaDevices);
-}
-
-function dukunganIzinNotifikasiTersedia(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.isSecureContext &&
-    typeof window.Notification !== "undefined"
-  );
 }
 
 function perangkatPonselAtauTabletSaatIni(): boolean {
@@ -132,9 +125,11 @@ function ambilPilihanPromptIzinAwal(penggunaId: string): string | null {
   }
 }
 
-function ambilPilihanPromptNotifikasiAwal(): string | null {
+function ambilPilihanPromptNotifikasiAwal(penggunaId: string): string | null {
   try {
-    return window.localStorage.getItem(KUNCI_PROMPT_NOTIFIKASI_AWAL);
+    return window.localStorage.getItem(
+      `${KUNCI_PROMPT_NOTIFIKASI_AWAL}:${penggunaId}`
+    );
   } catch (error) {
     if (!gagalBacaPreferensiIzinSudahDicatat) {
       console.error("Preferensi izin perangkat gagal dibaca.", error);
@@ -160,9 +155,15 @@ function simpanPilihanPromptIzinAwal(
   }
 }
 
-function simpanPilihanPromptNotifikasiAwal(pilihan: string): void {
+function simpanPilihanPromptNotifikasiAwal(
+  penggunaId: string,
+  pilihan: string
+): void {
   try {
-    window.localStorage.setItem(KUNCI_PROMPT_NOTIFIKASI_AWAL, pilihan);
+    window.localStorage.setItem(
+      `${KUNCI_PROMPT_NOTIFIKASI_AWAL}:${penggunaId}`,
+      pilihan
+    );
   } catch (error) {
     console.error("Preferensi izin notifikasi awal gagal disimpan.", error);
   } finally {
@@ -253,22 +254,23 @@ export function NotifikasiPerangkatProvider({
   });
   const [sedangMemproses, setSedangMemproses] = React.useState(false);
   const [penggunaDialog, setPenggunaDialog] = React.useState<string | null>(null);
+  const peranAktif = user?.konteks_peran_aktif ?? null;
   const promptIzinNotifikasiAwalPerluDitampilkan =
     React.useSyncExternalStore(
       berlanggananPromptIzinAwal,
       () =>
         typeof window !== "undefined" &&
         izinNotifikasiAwalPerluDitampilkan(
+          peranAktif,
           aplikasiTerpasang(),
-          Boolean(ambilPilihanPromptNotifikasiAwal())
+          Boolean(penggunaId && ambilPilihanPromptNotifikasiAwal(penggunaId))
         ),
       () => false
     );
-  const adminAktif =
-    user?.konteks_peran_aktif === "admin" ||
-    user?.konteks_peran_aktif === "admin_master";
-  const tampilkanIzinKamera =
-    adminAktif && perangkatPonselAtauTabletSaatIni();
+  const tampilkanIzinKamera = izinKameraAwalPerluDitampilkan(
+    peranAktif,
+    perangkatPonselAtauTabletSaatIni()
+  );
   const promptKameraAwalPerluDitampilkan =
     React.useSyncExternalStore(
       berlanggananPromptIzinAwal,
@@ -288,20 +290,9 @@ export function NotifikasiPerangkatProvider({
   const modeDialog: ModeDialogNotifikasi = promptIzinAwalPerluDitampilkan
     ? "izin_awal"
     : "notifikasi";
-  const [statusIzinNotifikasiAwal, setStatusIzinNotifikasiAwal] =
-    React.useState<StatusIzinAwal>("siap");
-  const [pesanIzinNotifikasiAwal, setPesanIzinNotifikasiAwal] =
-    React.useState("Izin notifikasi belum diminta.");
-  const [sedangMemintaIzinNotifikasiAwal, setSedangMemintaIzinNotifikasiAwal] =
-    React.useState(false);
   const dukunganKamera = React.useSyncExternalStore(
     berlanggananTanpaPerubahan,
     () => tampilkanIzinKamera && dukunganKameraTersedia(),
-    () => false
-  );
-  const dukunganIzinNotifikasiAwal = React.useSyncExternalStore(
-    berlanggananTanpaPerubahan,
-    dukunganIzinNotifikasiTersedia,
     () => false
   );
   const [statusKameraPermintaan, setStatusKameraPermintaan] =
@@ -350,25 +341,6 @@ export function NotifikasiPerangkatProvider({
         : status === "tidak_didukung"
           ? "Browser atau perangkat ini belum mendukung notifikasi aplikasi."
           : pesanLangganan;
-  const statusIzinNotifikasiAwalEfektif = penggunaId
-    ? status
-    : !dukunganIzinNotifikasiAwal
-      ? "tidak_didukung"
-      : window.Notification.permission === "granted"
-          ? "aktif"
-          : window.Notification.permission === "denied"
-            ? "ditolak"
-            : statusIzinNotifikasiAwal;
-  const pesanIzinNotifikasiAwalEfektif = penggunaId
-    ? pesan
-    : !dukunganIzinNotifikasiAwal
-      ? "Browser ini tidak mendukung izin notifikasi."
-      : window.Notification.permission === "granted"
-          ? "Izin diberikan. Masuk untuk mengaktifkan notifikasi BILIK."
-          : window.Notification.permission === "denied"
-            ? "Izin notifikasi diblokir di pengaturan browser atau perangkat."
-            : pesanIzinNotifikasiAwal;
-
   React.useEffect(() => {
     if (!penggunaId) {
       pendaftaranRef.current = null;
@@ -435,7 +407,7 @@ export function NotifikasiPerangkatProvider({
 
         if (
           window.Notification.permission === "granted" &&
-          ambilPilihanPromptNotifikasiAwal() === "aktif" &&
+          ambilPilihanPromptNotifikasiAwal(penggunaId) === "aktif" &&
           ambilPilihanPrompt(penggunaId) !== "ditunda"
         ) {
           const langgananBaru = await pendaftaranRef.current.pushManager.subscribe({
@@ -468,7 +440,9 @@ export function NotifikasiPerangkatProvider({
     setPenggunaDialog(null);
     if (modeDialog === "izin_awal") {
       if (promptIzinNotifikasiAwalPerluDitampilkan) {
-        simpanPilihanPromptNotifikasiAwal("ditunda");
+        if (penggunaId) {
+          simpanPilihanPromptNotifikasiAwal(penggunaId, "ditunda");
+        }
       }
       if (penggunaId && promptKameraAwalPerluDitampilkan) {
         simpanPilihanPromptIzinAwal(penggunaId, "ditunda");
@@ -482,50 +456,6 @@ export function NotifikasiPerangkatProvider({
     status,
     promptIzinNotifikasiAwalPerluDitampilkan,
     promptKameraAwalPerluDitampilkan,
-  ]);
-
-  const aktifkanIzinNotifikasiAwal = React.useCallback(async () => {
-    if (
-      penggunaId ||
-      sedangMemintaIzinNotifikasiAwal ||
-      !dukunganIzinNotifikasiAwal
-    ) {
-      return;
-    }
-
-    setSedangMemintaIzinNotifikasiAwal(true);
-    setStatusIzinNotifikasiAwal("meminta");
-    setPesanIzinNotifikasiAwal("Menunggu persetujuan izin notifikasi...");
-    try {
-      const izin = await window.Notification.requestPermission();
-      if (izin === "granted") {
-        setStatusIzinNotifikasiAwal("aktif");
-        setPesanIzinNotifikasiAwal(
-          "Izin diberikan. Masuk untuk mengaktifkan notifikasi BILIK."
-        );
-        simpanPilihanPromptNotifikasiAwal("aktif");
-      } else if (izin === "denied") {
-        setStatusIzinNotifikasiAwal("ditolak");
-        setPesanIzinNotifikasiAwal(
-          "Izin notifikasi diblokir di pengaturan browser atau perangkat."
-        );
-        simpanPilihanPromptNotifikasiAwal("ditolak");
-      } else {
-        setStatusIzinNotifikasiAwal("siap");
-        setPesanIzinNotifikasiAwal("Izin notifikasi belum diberikan.");
-        simpanPilihanPromptNotifikasiAwal("ditunda");
-      }
-    } catch (error) {
-      console.error("Permintaan izin notifikasi awal gagal.", error);
-      setStatusIzinNotifikasiAwal("gagal");
-      setPesanIzinNotifikasiAwal("Izin notifikasi gagal diminta. Coba lagi.");
-    } finally {
-      setSedangMemintaIzinNotifikasiAwal(false);
-    }
-  }, [
-    penggunaId,
-    sedangMemintaIzinNotifikasiAwal,
-    dukunganIzinNotifikasiAwal,
   ]);
 
   const aktifkan = React.useCallback(async () => {
@@ -546,6 +476,7 @@ export function NotifikasiPerangkatProvider({
       const izin = await window.Notification.requestPermission();
       if (izin !== "granted") {
         simpanPilihanPromptNotifikasiAwal(
+          penggunaId,
           izin === "denied" ? "ditolak" : "ditunda"
         );
         ubahStatus(
@@ -573,7 +504,7 @@ export function NotifikasiPerangkatProvider({
         }));
       await kirimLanggananPerangkat(langganan);
       ubahStatus("aktif", "Notifikasi aktif pada perangkat ini.");
-      simpanPilihanPromptNotifikasiAwal("aktif");
+      simpanPilihanPromptNotifikasiAwal(penggunaId, "aktif");
       simpanPilihanPrompt(penggunaId, "aktif");
       if (modeDialog !== "izin_awal") setPenggunaDialog(null);
     } catch (error) {
@@ -714,24 +645,17 @@ export function NotifikasiPerangkatProvider({
                         Notifikasi
                       </h3>
                       <p aria-live="polite" className="text-xs text-muted-foreground">
-                        {pesanIzinNotifikasiAwalEfektif}
+                        {pesan}
                       </p>
                     </div>
-                    {(statusIzinNotifikasiAwalEfektif === "siap" ||
-                      statusIzinNotifikasiAwalEfektif === "gagal") && (
+                    {(status === "siap" || status === "gagal") && (
                       <Button
                         type="button"
                         size="sm"
                         onClick={() =>
-                          penggunaId
-                            ? void aktifkan()
-                            : void aktifkanIzinNotifikasiAwal()
+                          void aktifkan()
                         }
-                        loading={
-                          penggunaId
-                            ? sedangMemproses
-                            : sedangMemintaIzinNotifikasiAwal
-                        }
+                        loading={sedangMemproses}
                         loadingText="Meminta izin..."
                         className="min-h-11 shrink-0"
                       >
@@ -744,10 +668,13 @@ export function NotifikasiPerangkatProvider({
                   <section className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 space-y-1">
                       <h3 className="text-sm font-semibold text-heading">
-                        Kamera
+                      Kamera untuk stock opname
                       </h3>
+                      <p className="text-xs text-muted-foreground">
+                      Digunakan untuk memindai QR eksemplar.
+                      </p>
                       <p aria-live="polite" className="text-xs text-muted-foreground">
-                        {pesanKamera}
+                      {pesanKamera}
                       </p>
                     </div>
                     {(statusKamera === "siap" || statusKamera === "gagal") && (
@@ -778,11 +705,12 @@ export function NotifikasiPerangkatProvider({
                   type="button"
                   onClick={() => {
                     if (promptIzinNotifikasiAwalPerluDitampilkan) {
-                      simpanPilihanPromptNotifikasiAwal(
-                        statusIzinNotifikasiAwalEfektif === "aktif"
-                          ? "aktif"
-                          : "ditunda"
-                      );
+                      if (penggunaId) {
+                        simpanPilihanPromptNotifikasiAwal(
+                          penggunaId,
+                          status === "aktif" ? "aktif" : "ditunda"
+                        );
+                      }
                     }
                     if (penggunaId && promptKameraAwalPerluDitampilkan) {
                       simpanPilihanPromptIzinAwal(penggunaId, "selesai");

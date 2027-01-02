@@ -78,7 +78,7 @@ Konfirmasi Peminjaman -> backend memeriksa ulang dan mencatat transaksi
 
 ### 3.1 Scan kartu warga
 
-Backend mencocokkan kartu ke satu warga yang terdaftar. Kartu harus sudah mempunyai nilai identitas yang dikenali, seperti UID RFID yang ditautkan ke warga, token NDEF yang masih didukung, atau identitas lain yang memang didukung kontrak sistem.
+Backend mencocokkan kartu ke satu warga yang terdaftar. RFID Reader mengirim UID RFID yang ditautkan ke warga; input manual menggunakan nomor induk.
 
 Kondisi pemeriksaan:
 
@@ -198,7 +198,7 @@ Setiap simpan atau ubah bacaan memeriksa ulang sesi, akses PIN, peserta yang ben
 
 Konteks Buku Tamu hanya aktif pada halaman Buku Tamu. Tap kartu tidak boleh dicatat sebagai peminjaman atau peserta Pekan Literasi.
 
-1. Baca UID RFID yang terdaftar, token NDEF yang masih didukung, atau nomor induk yang memang disediakan oleh metode input.
+1. Baca UID RFID terdaftar melalui RFID Reader atau gunakan nomor induk melalui input manual.
 2. Backend mencari warga yang aktif dan berperan sebagai warga. Kartu yang tidak dikenal ditolak.
 3. Waktu scan dikonversi menggunakan zona `Asia/Jakarta`.
 4. Sesi kunjungan ditentukan oleh waktu operasional: pagi sebelum pukul 12.00, siang mulai pukul 12.00.

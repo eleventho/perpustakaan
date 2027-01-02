@@ -731,13 +731,13 @@ kedaluwarsa dihapus dari daftar perangkat. Saat keluar, langganan pada perangkat
 tersebut dilepas. Isi notifikasi OS tidak memuat rincian transaksi agar data
 pribadi tidak tampil pada layar kunci.
 
-Pada penggunaan pertama PWA terpasang, BILIK dapat meminta izin notifikasi
-sebelum pengguna masuk; langganan push dikaitkan ke akun setelah login. Izin
-kamera hanya ditawarkan setelah peran diketahui dan hanya untuk Admin di ponsel
-atau tablet yang didukung. Warga dan komputer tidak diminta izin kamera. Tidak
-ada permintaan atau alur Web NFC. Menolak atau menunda izin tidak mengganggu
-penggunaan aplikasi. Web Push yang tidak didukung tetap menggunakan notifikasi
-in-app.
+Pada penggunaan pertama PWA terpasang, izin notifikasi hanya diminta setelah
+warga atau Admin masuk, dan pilihan prompt disimpan per akun. Izin kamera hanya
+ditawarkan kepada Admin di ponsel atau tablet untuk pemindaian QR stock opname;
+warga tidak diminta izin kamera. Komputer tidak menampilkan prompt kamera awal,
+tetapi pemindai stock opname meminta izin saat fitur itu digunakan. Menolak atau
+menunda izin tidak mengganggu penggunaan aplikasi. Web Push yang tidak
+didukung tetap menggunakan notifikasi in-app.
 
 Status antrean email belum digunakan karena kanal email belum diimplementasikan.
 Saat aktif, kegagalan email tidak boleh membatalkan transaksi bisnis dan

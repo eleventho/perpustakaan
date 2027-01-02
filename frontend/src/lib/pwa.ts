@@ -1,4 +1,5 @@
 export type PlatformPemasanganPwa = "android" | "iphone" | "lainnya";
+export type PeranAktifPwa = "warga" | "admin" | "admin_master";
 
 export function tentukanPlatformPemasanganPwa(
   identitasPeramban: string
@@ -20,10 +21,21 @@ export function perangkatPonselAtauTablet(
 }
 
 export function izinNotifikasiAwalPerluDitampilkan(
+  peranAktif: PeranAktifPwa | null,
   aplikasiTerpasang: boolean,
   pilihanSudahDisimpan: boolean
 ): boolean {
-  return aplikasiTerpasang && !pilihanSudahDisimpan;
+  return peranAktif !== null && aplikasiTerpasang && !pilihanSudahDisimpan;
+}
+
+export function izinKameraAwalPerluDitampilkan(
+  peranAktif: PeranAktifPwa | null,
+  perangkatPonselAtauTablet: boolean
+): boolean {
+  return (
+    (peranAktif === "admin" || peranAktif === "admin_master") &&
+    perangkatPonselAtauTablet
+  );
 }
 
 export function aplikasiPwaMandiri(): boolean {
