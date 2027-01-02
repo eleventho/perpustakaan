@@ -1110,7 +1110,137 @@ export default function StockOpnameDetailPage({
       )}
 
       {/* Tabel Snapshot Eksemplar */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
+      {filterMode === "terverifikasi" && (
+        <div className="space-y-3 md:hidden">
+          {filteredDetail.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+              Tidak ada eksemplar yang cocok dengan filter saat ini.
+            </div>
+          ) : (
+            filteredDetail.map((row) => (
+              <article
+                key={row.id}
+                className="space-y-3 rounded-xl border border-border bg-card p-3 shadow-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {canCancelVerification && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Pilih ${row.kode_barcode}`}
+                        checked={selectedVerificationIds.includes(row.id)}
+                        onChange={(event) => {
+                          if (
+                            event.target.checked &&
+                            selectedVerificationIds.length >=
+                              MAX_BULK_VERIFICATION_CANCELLATION
+                          ) {
+                            toast({
+                              message:
+                                "Maksimal 1.000 eksemplar dapat dipilih per aksi.",
+                              variant: "info",
+                            });
+                            return;
+                          }
+                          setSelectedVerificationIds((selected) =>
+                            event.target.checked
+                              ? [...selected, row.id]
+                              : selected.filter(
+                                  (selectedId) => selectedId !== row.id
+                                )
+                          );
+                        }}
+                        className="h-4 w-4 shrink-0 cursor-pointer accent-primary"
+                      />
+                    )}
+                    <span className="truncate font-mono text-xs font-bold text-heading">
+                      {row.kode_barcode}
+                    </span>
+                  </div>
+                  {canCancelVerification && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Aksi untuk ${row.kode_barcode}`}
+                          className="h-9 w-9 shrink-0"
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        side="bottom"
+                        align="end"
+                        collisionPadding={12}
+                      >
+                        <DropdownMenuItem
+                          onClick={() =>
+                            setPendingVerificationCancellation([row.id])
+                          }
+                          className="min-h-10 cursor-pointer"
+                        >
+                          <RotateCcw className="mr-2 h-4 w-4" />
+                          Batalkan verifikasi
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold text-heading">
+                    {row.judul_buku}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {row.lokasi_rak}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-muted-foreground">Status awal</p>
+                    <OpnameKondisiBadge kondisi={row.status_sistem_awal} />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-muted-foreground">Hasil pemeriksaan</p>
+                    <OpnameKondisiBadge kondisi={row.status_fisik_temuan} />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs">
+                  <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Terverifikasi
+                  </span>
+                  <span className="text-right text-muted-foreground">
+                    {row.dipindai_oleh_nama || "-"}
+                    {row.dipindai_pada
+                      ? ` · ${new Date(row.dipindai_pada).toLocaleString(
+                          "id-ID",
+                          {
+                            day: "numeric",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }
+                        )}`
+                      : ""}
+                  </span>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+      )}
+
+      <div
+        className={cn(
+          "rounded-xl border border-border bg-card overflow-hidden shadow-xs",
+          filterMode === "terverifikasi" && "hidden md:block"
+        )}
+      >
         <div
           className="overflow-x-auto"
           role="region"
